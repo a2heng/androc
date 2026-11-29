@@ -100,18 +100,22 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
             )
             Spacer(Modifier.width(6.dp))
-            if (single) {
-                // 固定宽度占位：命令名和时间长度变化时胶囊不会忽长忽短
-                Box(Modifier.width(150.dp)) {
-                    Text(
-                        "运行中 · " + name.ifBlank { "后台命令" }.take(60),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.width(54.dp), contentAlignment = Alignment.CenterEnd) {
+            // 单任务和多任务使用完全相同的 150dp + 60dp 两段宽度，胶囊不会变长变短
+            Box(Modifier.width(150.dp)) {
+                Text(
+                    if (single) {
+                        "运行中 · " + name.ifBlank { "后台命令" }.take(60)
+                    } else {
+                        "运行中"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+                if (single) {
                     Text(
                         elapsed,
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -121,14 +125,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                         maxLines = 1,
                         textAlign = TextAlign.End,
                     )
-                }
-            } else {
-                Text(
-                    "运行中 · ",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                // 多任务不显示时长，只显示数量；固定宽度避免 9→10 时跳
-                Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+                } else {
                     Text(
                         "${shells.size} 个任务",
                         style = MaterialTheme.typography.labelSmall,
