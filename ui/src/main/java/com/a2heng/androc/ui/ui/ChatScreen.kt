@@ -472,8 +472,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                 onStop = { confirmStop = true },
                 focusRequester = composerFocus,
                 showInput = innerPage == null,
-                runningShells = runningShells,
-                onOpenShells = { shellsExpanded = true },
                 onSend = {
                     val text = input.trim()
                     if (text.isNotEmpty() || attachments.isNotEmpty()) {
@@ -739,6 +737,18 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         PendingRows(model) { restored -> input = restored }
                     }
                 }
+            }
+        }
+
+        // 运行任务胶囊：悬浮在正文上、输入栏正上方；不占布局高度，
+        // 键盘/输入栏变高时随 Scaffold 的底部区域一起上移。
+        if (innerPage == null && runningShells.isNotEmpty()) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 4.dp),
+            ) {
+                ShellsPill(runningShells) { shellsExpanded = true }
             }
         }
 
@@ -1134,8 +1144,6 @@ private fun ChatComposer(
     onStop: () -> Unit,
     focusRequester: FocusRequester,
     showInput: Boolean = true,
-    runningShells: List<ShellInfo> = emptyList(),
-    onOpenShells: () -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
     var actionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -1246,16 +1254,6 @@ private fun ChatComposer(
                         index,
                         "附件图片",
                     ) { attachmentPreview = null }
-                }
-            }
-            if (runningShells.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(end = 12.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ShellsPill(runningShells, onOpenShells)
                 }
             }
             Row(
