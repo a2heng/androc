@@ -113,10 +113,10 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(6.dp))
-            Box(Modifier.width(38.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(54.dp), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     elapsed,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -353,9 +353,9 @@ private fun elapsedLabel(started: Long, now: Long): String {
     }
 }
 
-/** 胶囊里的固定宽度时长：MM:SS，超过 99:59 截断，避免长度跳动。 */
+/** 胶囊里的固定宽度时长：HH:MM:SS，超过 99:59:59 截断，避免长度跳动。 */
 private fun pillElapsed(started: Long, now: Long): String {
-    if (started <= 0L) return "00:00"
-    val s = ((now - started) / 1000L).coerceIn(0L, 99 * 60L + 59L)
-    return "%02d:%02d".format(s / 60, s % 60)
+    if (started <= 0L) return "00:00:00"
+    val s = ((now - started) / 1000L).coerceIn(0L, 99L * 3600L + 59L * 60L + 59L)
+    return "%02d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60)
 }
