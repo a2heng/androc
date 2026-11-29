@@ -222,10 +222,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
     var shellsExpanded by remember { mutableStateOf(false) }
     val runningShells = model.shells.filter { it.sessionID == session.id }
-    var pendingHeightPx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(model.queue.isEmpty()) {
-        if (model.queue.isEmpty()) pendingHeightPx = 0
-    }
     var confirmStop by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
@@ -740,25 +736,29 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                             // 工具/思考/文件详情一样居中、背景渐暗。
                         }
                     }
-                    if (model.queue.isNotEmpty()) {
-                        Box(Modifier.onSizeChanged { pendingHeightPx = it.height }) {
-                            PendingRows(model) { restored -> input = restored }
-                        }
-                    }
                 }
             }
         }
 
-        // 运行任务胶囊：悬浮在正文上、输入栏正上方；不占布局高度，
-        // 键盘/输入栏变高时随 Scaffold 的底部区域一起上移。
-        if (innerPage == null && runningShells.isNotEmpty()) {
-            val pendingLift = with(LocalDensity.current) { pendingHeightPx.toDp() }
-            Box(
+        // 底部胶囊栈：运行任务在最上面，Pending 在下面，再往下是输入栏。
+        // 整组是悬浮层，不参与布局测量，所以正文/底栏高度不变。
+        if (innerPage == null && (runningShells.isNotEmpty() || model.queue.isNotEmpty())) {
+            Column(
                 Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 4.dp + pendingLift),
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+                horizontalAlignment = Alignment.End,
             ) {
-                ShellsPill(runningShells) { shellsExpanded = true }
+                if (runningShells.isNotEmpty()) {
+                    Box(Modifier.padding(end = 12.dp)) {
+                        ShellsPill(runningShells) { shellsExpanded = true }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (model.queue.isNotEmpty()) {
+                    PendingRows(model) { restored -> input = restored }
+                }
             }
         }
 
