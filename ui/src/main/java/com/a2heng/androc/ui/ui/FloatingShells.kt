@@ -81,7 +81,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     }
     val single = shells.size == 1
     val name = shells.first().command.trim().lineSequence().firstOrNull().orEmpty()
-    val elapsed = elapsedLabel(shells.minOf { it.started }, nowMs)
+    val elapsed = pillElapsed(shells.minOf { it.started }, nowMs)
     Surface(
         color = AndrocColor.Medium,
         contentColor = MaterialTheme.colorScheme.primary,
@@ -99,26 +99,31 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
             )
             Spacer(Modifier.width(6.dp))
-            Text(
-                if (single) {
-                    "运行中 · " + name.ifBlank { "后台命令" }.take(26)
-                } else {
-                    "运行中 · ${shells.size} 个任务"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 210.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                elapsed,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            // 固定宽度占位：命令名和时间长度变化时胶囊不会忽长忽短
+            Box(Modifier.width(150.dp)) {
+                Text(
+                    if (single) {
+                        "运行中 · " + name.ifBlank { "后台命令" }.take(60)
+                    } else {
+                        "运行中 · ${shells.size} 个任务"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(38.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(
+                    elapsed,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                )
+            }
             if (!single) {
                 Spacer(Modifier.width(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -346,4 +351,11 @@ private fun elapsedLabel(started: Long, now: Long): String {
         s < 3600 -> "%dm%02ds".format(s / 60, s % 60)
         else -> "%dh%02dm".format(s / 3600, (s % 3600) / 60)
     }
+}
+
+/** 胶囊里的固定宽度时长：MM:SS，超过 99:59 截断，避免长度跳动。 */
+private fun pillElapsed(started: Long, now: Long): String {
+    if (started <= 0L) return "00:00"
+    val s = ((now - started) / 1000L).coerceIn(0L, 99 * 60L + 59L)
+    return "%02d:%02d".format(s / 60, s % 60)
 }

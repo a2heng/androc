@@ -751,10 +751,11 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                 horizontalAlignment = Alignment.End,
             ) {
                 if (runningShells.isNotEmpty()) {
-                    Box(Modifier.padding(end = 12.dp)) {
+                    // 与 Pending 胶囊的右边缘对齐（PendingRows 的 horizontal = 8dp）
+                    Box(Modifier.padding(end = 8.dp)) {
                         ShellsPill(runningShells) { shellsExpanded = true }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                 }
                 if (model.queue.isNotEmpty()) {
                     PendingRows(model) { restored -> input = restored }
@@ -3283,8 +3284,8 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
             .heightIn(max = 150.dp)
             .animateContentSize(tween(durationMillis = 100))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         model.queue.forEach { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
@@ -3292,12 +3293,13 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                 color = AndrocColor.Medium,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
+                shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 28.dp)
+                        .height(26.dp)
                         .padding(start = 3.dp, end = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3315,7 +3317,6 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                     Text(
                         item.text,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
