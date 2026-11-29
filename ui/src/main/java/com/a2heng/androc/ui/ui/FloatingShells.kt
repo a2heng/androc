@@ -93,11 +93,18 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-            )
+            // 左边不再用圆点，改成运行数量：两位等宽、右对齐（1 / 9 / 10 / 99）
+            Box(Modifier.width(12.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(
+                    shells.size.coerceIn(0, 99).toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                )
+            }
             Spacer(Modifier.width(6.dp))
             // 固定宽度占位：命令名和时间长度变化时胶囊不会忽长忽短
             Box(Modifier.width(150.dp)) {
