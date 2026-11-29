@@ -174,6 +174,7 @@ import com.a2heng.androc.ui.data.Msg
 import com.a2heng.androc.ui.data.Part
 import com.a2heng.androc.ui.data.PermissionReq
 import com.a2heng.androc.ui.data.SessionInfo
+import com.a2heng.androc.ui.data.ShellInfo
 import com.a2heng.androc.ui.data.Tokens
 import com.a2heng.androc.ui.data.formatCost
 import com.a2heng.androc.ui.data.friendlyError
@@ -471,6 +472,8 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                 onStop = { confirmStop = true },
                 focusRequester = composerFocus,
                 showInput = innerPage == null,
+                runningShells = runningShells,
+                onOpenShells = { shellsExpanded = true },
                 onSend = {
                     val text = input.trim()
                     if (text.isNotEmpty() || attachments.isNotEmpty()) {
@@ -736,18 +739,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         PendingRows(model) { restored -> input = restored }
                     }
                 }
-            }
-        }
-
-        // 运行中的后台任务：悬在顶栏下面（模型/模式卡片下方），不占顶栏高度，
-        // 也不推内容；打开文件/终端/Git 子页时随顶栏一起消失。
-        if (innerPage == null && runningShells.isNotEmpty()) {
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 58.dp, top = 4.dp),
-            ) {
-                ShellsPill(runningShells) { shellsExpanded = true }
             }
         }
 
@@ -1143,6 +1134,8 @@ private fun ChatComposer(
     onStop: () -> Unit,
     focusRequester: FocusRequester,
     showInput: Boolean = true,
+    runningShells: List<ShellInfo> = emptyList(),
+    onOpenShells: () -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
     var actionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -1253,6 +1246,16 @@ private fun ChatComposer(
                         index,
                         "附件图片",
                     ) { attachmentPreview = null }
+                }
+            }
+            if (runningShells.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(end = 12.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ShellsPill(runningShells, onOpenShells)
                 }
             }
             Row(
