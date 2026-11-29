@@ -93,57 +93,49 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 左边不再用圆点，改成运行数量：两位等宽、右对齐（1 / 9 / 10 / 99）
-            Box(Modifier.width(12.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(
-                    shells.size.coerceIn(0, 99).toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    textAlign = TextAlign.End,
-                )
-            }
+            // 左边固定是一个点：多任务时数量在右侧文字里，不再用数字占位
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
             Spacer(Modifier.width(6.dp))
-            // 固定宽度占位：命令名和时间长度变化时胶囊不会忽长忽短
-            Box(Modifier.width(150.dp)) {
-                Text(
-                    if (single) {
-                        "运行中 · " + name.ifBlank { "后台命令" }.take(60)
-                    } else {
-                        "运行中 · ${shells.size} 个任务"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.width(54.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(
-                    elapsed,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    textAlign = TextAlign.End,
-                )
-            }
-            if (!single) {
+            if (single) {
+                // 固定宽度占位：命令名和时间长度变化时胶囊不会忽长忽短
+                Box(Modifier.width(150.dp)) {
+                    Text(
+                        "运行中 · " + name.ifBlank { "后台命令" }.take(60),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.width(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(minOf(3, shells.size)) {
-                        Box(
-                            Modifier
-                                .size(4.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                    CircleShape,
-                                ),
-                        )
-                    }
+                Box(Modifier.width(54.dp), contentAlignment = Alignment.CenterEnd) {
+                    Text(
+                        elapsed,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            } else {
+                Text(
+                    "运行中 · ",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                // 多任务不显示时长，只显示数量；固定宽度避免 9→10 时跳
+                Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+                    Text(
+                        "${shells.size} 个任务",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                    )
                 }
             }
         }
