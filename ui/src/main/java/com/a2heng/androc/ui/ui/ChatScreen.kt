@@ -65,7 +65,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -135,6 +137,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -219,6 +222,10 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
     var shellsExpanded by remember { mutableStateOf(false) }
     val runningShells = model.shells.filter { it.sessionID == session.id }
+    var pendingHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(model.queue.isEmpty()) {
+        if (model.queue.isEmpty()) pendingHeightPx = 0
+    }
     var confirmStop by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
@@ -734,7 +741,9 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         }
                     }
                     if (model.queue.isNotEmpty()) {
-                        PendingRows(model) { restored -> input = restored }
+                        Box(Modifier.onSizeChanged { pendingHeightPx = it.height }) {
+                            PendingRows(model) { restored -> input = restored }
+                        }
                     }
                 }
             }
@@ -743,10 +752,11 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
         // 运行任务胶囊：悬浮在正文上、输入栏正上方；不占布局高度，
         // 键盘/输入栏变高时随 Scaffold 的底部区域一起上移。
         if (innerPage == null && runningShells.isNotEmpty()) {
+            val pendingLift = with(LocalDensity.current) { pendingHeightPx.toDp() }
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 4.dp),
+                    .padding(end = 12.dp, bottom = 4.dp + pendingLift),
             ) {
                 ShellsPill(runningShells) { shellsExpanded = true }
             }
@@ -3277,29 +3287,35 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         model.queue.forEach { item ->
+            // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
                 color = AndrocColor.Medium,
-                shape = RoundedCornerShape(8.dp),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 28.dp)
+                        .padding(start = 3.dp, end = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
                         onClick = { model.withdrawQueued(item.id) { restored -> onWithdraw(restored) } },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             androidx.compose.ui.res.painterResource(com.a2heng.androc.ui.R.drawable.ic_return_horizontal),
                             contentDescription = "撤回编辑",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(13.dp),
                         )
                     }
                     Text(
                         item.text,
                         style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -3307,13 +3323,13 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                     )
                     IconButton(
                         onClick = { model.cancelQueued(item.id) },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = "移除",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(13.dp),
                         )
                     }
                 }

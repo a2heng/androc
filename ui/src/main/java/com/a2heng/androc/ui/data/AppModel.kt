@@ -279,9 +279,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         viewModelScope.launch {
             try {
-                // 只保留正在跑的；跑完的在服务端队列里自然消失，不需要本地留档
-                shells = withContext(Dispatchers.IO) { c.shells(directory) }
-                    .filter { it.status.isEmpty() || it.status == "running" }
+                // 只保留正在跑的；跑完的在服务端队列里自然消失，不需要本地留档。
+                // 服务端的 shell 是 location 作用域的：会话目录和默认 location 各查一次再合并，
+                // 避免同一个会话的 shell 因为创建时的 location 不同而漏掉。
+                shells = withContext(Dispatchers.IO) {
+                    val scoped = runCatching { c.shells(directory) }.getOrDefault(emptyList())
+                    val fallback = if (directory != null) {
+                        runCatching { c.shells(null) }.getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                    (scoped + fallback).distinctBy { it.id }
+                }.filter { it.status.isEmpty() || it.status == "running" }
             } catch (_: Exception) {
             }
         }
