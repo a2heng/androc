@@ -1,0 +1,80 @@
+name: Bump opencode
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-opencode
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
+      - name: Resolve latest opencode
+        id: latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current=$(tr -d '[:space:]' < opencode.version)
+          latest=$(python3 scripts/check-opencode-latest.py 2>&1 | sed -n 's/.*latest \([0-9][^ ]*\).*/\1/p' | tail -1)
+          if [ -z "$latest" ]; then
+            latest=$(python3 - <<'PY'
+import json, os, urllib.request
+req = urllib.request.Request('https://api.github.com/repos/anomalyco/opencode/releases/latest',
+  headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ.get('GITHUB_TOKEN',''),'User-Agent':'androc-ci'})
+with urllib.request.urlopen(req, timeout=30) as r:
+    print(json.load(r)['tag_name'].lstrip('v'))
+PY
+)
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$current" = "$latest" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "opencode already latest: $current"
+          else
+            printf '%s\n' "$latest" > opencode.version
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "opencode $current -> $latest"
+          fi
+
+      - name: Create pull request
+        if: steps.latest.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="ci/bump-opencode-${{ steps.latest.outputs.latest }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add opencode.version
+          git commit -m "build(opencode): 更新 opencode 到 ${{ steps.latest.outputs.latest }}"
+          git push -f origin "$branch"
+          body="自动检测到 opencode 新版本。
+
+- 当前：\`${{ steps.latest.outputs.current }}\`
+- 最新：\`${{ steps.latest.outputs.latest }}\`
+
+只更新 \`opencode.version\`；CI 会在构建时下载对应运行时。"
+          if gh pr view "$branch" >/dev/null 2>&1; then
+            gh pr edit "$branch" --title "build(opencode): 更新 opencode 到 ${{ steps.latest.outputs.latest }}" --body "$body"
+          else
+            gh pr create --base main --head "$branch" --title "build(opencode): 更新 opencode 到 ${{ steps.latest.outputs.latest }}" --body "$body"
+          fi
