@@ -34,14 +34,7 @@ jobs:
           current=$(tr -d '[:space:]' < opencode.version)
           latest=$(python3 scripts/check-opencode-latest.py 2>&1 | sed -n 's/.*latest \([0-9][^ ]*\).*/\1/p' | tail -1)
           if [ -z "$latest" ]; then
-            latest=$(python3 - <<'PY'
-import json, os, urllib.request
-req = urllib.request.Request('https://api.github.com/repos/anomalyco/opencode/releases/latest',
-  headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ.get('GITHUB_TOKEN',''),'User-Agent':'androc-ci'})
-with urllib.request.urlopen(req, timeout=30) as r:
-    print(json.load(r)['tag_name'].lstrip('v'))
-PY
-)
+            latest=$(python3 -c "import json,os,urllib.request; r=urllib.request.Request('https://api.github.com/repos/anomalyco/opencode/releases/latest', headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ.get('GITHUB_TOKEN',''),'User-Agent':'androc-ci'}); print(json.load(urllib.request.urlopen(r,timeout=30))['tag_name'].lstrip('v'))")
           fi
           echo "current=$current" >> "$GITHUB_OUTPUT"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
@@ -67,12 +60,7 @@ PY
           git add opencode.version
           git commit -m "build(opencode): 更新 opencode 到 ${{ steps.latest.outputs.latest }}"
           git push -f origin "$branch"
-          body="自动检测到 opencode 新版本。
-
-- 当前：\`${{ steps.latest.outputs.current }}\`
-- 最新：\`${{ steps.latest.outputs.latest }}\`
-
-只更新 \`opencode.version\`；CI 会在构建时下载对应运行时。"
+          body=$(printf '自动检测到 opencode 新版本。\n\n- 当前：`%s`\n- 最新：`%s`\n\n只更新 `opencode.version`；CI 会在构建时下载对应运行时。' "${{ steps.latest.outputs.current }}" "${{ steps.latest.outputs.latest }}")
           if gh pr view "$branch" >/dev/null 2>&1; then
             gh pr edit "$branch" --title "build(opencode): 更新 opencode 到 ${{ steps.latest.outputs.latest }}" --body "$body"
           else
