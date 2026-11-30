@@ -17,8 +17,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * full flavor 内置的 Android 工具链包（assets/android/pack.tar.xz）。
- * 包结构与市场 android 包一致：顶层含 skills/ 和 rootfs/。
+ * apk flavor 内置的 Android 工具链包（assets/android/pack.tar.zst）。
+ * 包结构与内置包规范一致：顶层含 skills/ 和 rootfs/。
  */
 final class AndroidAssets {
     private static final String TAG = "OpenCodeAndroidAssets";
@@ -65,6 +65,7 @@ final class AndroidAssets {
         synchronized (LOCK) {
             File existing = rootfs(ctx);
             if (existing != null) {
+                repairPermissions(existing);
                 ensureSkillsInstalled(ctx, packDir(ctx));
                 return existing;
             }
@@ -95,17 +96,61 @@ final class AndroidAssets {
         }
     }
 
-    /** 把包里的 skills 复制到两个 opencode 配置目录。 */
+    private static void repairPermissions(File rootfs) {
+        chmod755(new File(rootfs, "opt/android-sdk/build-tools/36.0.0"),
+                "aapt", "aapt2", "aidl", "dexdump", "split-select", "zipalign",
+                "apksigner", "d8", "dx", "sdkmanager", "avdmanager");
+        chmod755(new File(rootfs, "opt/android-sdk/platform-tools"),
+                "adb", "fastboot", "sqlite3", "mke2fs");
+        chmod755(new File(rootfs, "opt/platform-tools"),
+                "adb", "fastboot", "sqlite3", "mke2fs");
+        chmod755(new File(rootfs, "opt/gradle/gradle-9.9.1/bin"),
+                "gradle");
+        File fixexec = new File(rootfs, "usr/local/lib/fixexec.so");
+        if (fixexec.isFile()) fixexec.setReadable(true, false);
+    }
+
+    private static void chmod755(File dir, String... names) {
+        if (dir == null || !dir.isDirectory()) return;
+        for (String name : names) {
+            File f = new File(dir, name);
+            if (f.isFile()) {
+                f.setExecutable(true, false);
+                f.setReadable(true, false);
+            }
+        }
+    }
+
+    /** 把 APK assets/skills 和包内 skills 复制到两个 opencode 配置目录。 */
     static void ensureSkillsInstalled(Context ctx, File dir) {
-        if (dir == null) return;
-        File src = new File(dir, "skills");
-        File[] children = src.listFiles(File::isDirectory);
-        if (children == null || children.length == 0) return;
         File home = LocalRuntime.homeDir(ctx);
         File[] configDirs = new File[] {
                 new File(home, ".config/opencode"),
                 new File(home, ".config/opencode-android"),
         };
+        // New layout: skills shipped as APK assets (decoupled from toolchain tar).
+        try {
+            String[] names = ctx.getAssets().list("skills");
+            if (names != null && names.length > 0) {
+                for (File config : configDirs) {
+                    File dest = new File(config, "skills");
+                    for (String name : names) {
+                        try {
+                            copyAssetTree(ctx, "skills/" + name, new File(dest, name));
+                        } catch (IOException e) {
+                            Log.w(TAG, "copy asset skill failed: " + name, e);
+                        }
+                    }
+                }
+                return;
+            }
+        } catch (IOException ignored) {
+        }
+        // Backward compat: old packs bundled skills/ inside the extracted dir.
+        if (dir == null) return;
+        File src = new File(dir, "skills");
+        File[] children = src.listFiles(File::isDirectory);
+        if (children == null || children.length == 0) return;
         for (File config : configDirs) {
             File dest = new File(config, "skills");
             for (File child : children) {
@@ -115,6 +160,27 @@ final class AndroidAssets {
                     Log.w(TAG, "copy skill failed: " + child.getName(), e);
                 }
             }
+        }
+    }
+
+    private static void copyAssetTree(Context ctx, String assetPath, File dest) throws IOException {
+        String[] children = ctx.getAssets().list(assetPath);
+        if (children != null && children.length > 0) {
+            if (!dest.isDirectory() && !dest.mkdirs() && !dest.isDirectory()) {
+                throw new IOException("cannot create " + dest);
+            }
+            for (String child : children) {
+                copyAssetTree(ctx, assetPath + "/" + child, new File(dest, child));
+            }
+            return;
+        }
+        File parent = dest.getParentFile();
+        if (parent != null) parent.mkdirs();
+        try (InputStream in = ctx.getAssets().open(assetPath);
+             OutputStream out = new FileOutputStream(dest)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
     }
 
@@ -147,7 +213,14 @@ final class AndroidAssets {
                     int n;
                     while ((n = tar.read(buf)) > 0) os.write(buf, 0, n);
                 }
-                if ((entry.getMode() & 0b001_000_000) != 0) out.setExecutable(true, true);
+                int mode = entry.getMode();
+                if ((mode & 0111) != 0) {
+                    out.setExecutable(true, false);
+                    out.setReadable(true, false);
+                    if ((mode & 0444) != 0) out.setReadable(true, false);
+                } else if ((mode & 0444) != 0) {
+                    out.setReadable(true, false);
+                }
             }
         }
     }

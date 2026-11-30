@@ -531,7 +531,7 @@ public final class LocalRuntime {
                     new File(nd, "libopencode2_bin.so"), proot, env, home.getAbsolutePath());
             cmd.add("/bin/sh");
             cmd.add("-c");
-            cmd.add(command);
+            cmd.add("if [ -f /usr/local/lib/fixexec.so ] && [ -d /system ]; then export LD_PRELOAD=/usr/local/lib/fixexec.so; fi; " + command);
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.directory(home);
             pb.redirectErrorStream(true);
@@ -595,8 +595,9 @@ public final class LocalRuntime {
         env.put("ANDROID_ROOT", "/system");
         env.put("ANDROID_DATA", "/data");
         env.put("PATH", "/opt/android-sdk/build-tools/36.0.0:"
-                + "/opt/android-sdk/platform-tools:"
-                + "/opt/gradle/gradle-9.9.0/bin:"
+                + "/opt/android-sdk/platform-tools:/opt/platform-tools:"
+                + "/opt/gradle/gradle-9.9.1/bin:"
+                + "/usr/lib/jvm/java-21-openjdk/bin:"
                 + "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
         env.put("SHELL", "/bin/bash");
         env.put("LANG", "C.UTF-8");
@@ -620,6 +621,8 @@ public final class LocalRuntime {
         // proot itself runs on the host and needs libtalloc/libstdc++ from
         // the app native lib dir; the guest also needs /opt/androc/lib.
         env.put("LD_LIBRARY_PATH", nd.getAbsolutePath() + ":/opt/androc/lib");
+        // LD_PRELOAD=fixexec.so is for guest JVMs only; setting it on the host
+        // breaks proot/sh because /usr/local/lib/fixexec.so is inside rootfs.
         env.put("PROOT_LOADER", loader.getAbsolutePath());
         env.put("PROOT_TMP_DIR", prootTmp.getAbsolutePath());
         mkdirs(new File(home, ".local/share"));

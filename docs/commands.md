@@ -17,8 +17,11 @@
 |---|---|---|
 | `python scripts/fetch-opencode.py` | 按 `opencode.version` 下载官方 linux-arm64-musl 二进制 | `app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so` |
 | `python scripts/fetch-opencode.py --latest` | 取上游最新稳定版并改写 `opencode.version` | 同上 |
-| `python scripts/fetch-runtime.py` | 下载 oc 内置 musl rootfs | `app/src/oc/assets/runtime/rootfs.tar.xz` |
-| `python scripts/fetch-android-pack.py` | 按 `android-pack.version`+`android-pack.sha256` 下载 apk 内置 Android 工具链 | `app/src/apk/assets/android/pack.tar.xz` |
+| `python scripts/fetch-runtime.py` | 从 androc release 下载 oc 内置 musl rootfs（校验 `runtime-pack.sha256`） | `app/src/oc/assets/runtime/rootfs.tar.zst` |
+| `python scripts/fetch-android-pack.py` | 从 androc release 下载 apk 内置 Android 工具链包（校验 `android-pack.sha256`） | `app/src/apk/assets/android/pack.tar.zst` |
+| `sudo python3 scripts/build-runtime-pack.py --stage all --install --validate` | 本地构建 ARM64 runtime rootfs | 同上产物 + `runtime-pack.version/sha256` |
+| `sudo python3 scripts/build-android-pack.py --stage all --install --validate` | 本地构建 ARM64 Android 工具链包 | 同上产物 + `android-pack.version/sha256` |
+| `scripts/publish-packs.sh` | 把本地包发布到 androc release，供 CI 下载 | GitHub release assets |
 | `python scripts/check-opencode-latest.py --strict` | 检查 `opencode.version` 是否最新 | 退出码 1 表示落后 |
 | `python scripts/check-16kb.py <apk…>` | 检查 APK 内 64 位 ELF 16 KB 页对齐 | 退出码 1 表示不合格 |
 
@@ -99,8 +102,9 @@ curl -s -H "$H" "$B/local"
 ```sh
 python scripts/check-opencode-latest.py --strict
 python scripts/fetch-opencode.py
-python scripts/fetch-runtime.py
-# apk 还需要 assets/android/pack.tar.xz
+# 本地开发：用 build-*-pack.py 构建；CI：用 fetch-*.py 从 release 下载
+sudo python3 scripts/build-runtime-pack.py --stage all --install --validate
+sudo python3 scripts/build-android-pack.py --stage all --install --validate
 ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
 ```
 

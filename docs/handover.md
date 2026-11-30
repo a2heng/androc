@@ -11,27 +11,28 @@
 | 项 | 值 |
 |---|---|
 | 应用 | Androc，`com.a2heng.androc`（debug `.debug`，beta `.beta`） |
-| 发行版 | `thin` / `bundle`，同一份代码、同一个 `applicationId` |
+| 发行版 | `ui` / `oc` / `apk`，同一份代码、同一个 `applicationId` |
 | 运行时 | proot + Alpine musl rootfs |
 | opencode | `2.4.0`，唯一来源 `opencode.version` |
-| 内置组件 | `a2heng/androc-market`：`index.json` + `index.json.sig`（Ed25519） |
-| 内置包 | 只有 `android`（工具链 + skills），全量 tar.xz，无增量 |
+| 内置组件 | 无运行时市场；资源在打包时并入 APK flavor |
+| 内置包 | `android`（工具链 + skills），全量 tar.zst，无增量 |
 | 测试机 | OPPO PKB110，Android 17，arm64，4 KB 页 |
 
 | 发行版 | 内容 | 体积 | 用途 |
 |---|---|---:|---|
-| **thin** | 只有 UI | 约 7 MB | 远程客户端：连接电脑或远程 opencode，不带内置组件 |
-| **bundle** | UI + 内置 musl rootfs + opencode | 约 164 MB | 本机开箱可用，首次启动解压内置 rootfs |
+| **ui** | 只有 UI | 约 7 MB | 远程客户端：连接电脑或远程 opencode，不带内置组件 |
+| **oc** | UI + 内置 musl rootfs + opencode | 约 164 MB | 本机开箱可用，首次启动解压内置 rootfs |
+| **apk** | oc + Android 工具链（JDK 21、SDK 36、Gradle 9.9、静态 aarch64 build-tools + 20 个 `android-*` 技能） | 约 550 MB | 手机内直接编译 Android 项目 |
 
-两个包只在内置资源上不同：`bundle` 带 `assets/runtime/rootfs.tar.xz` 和
-opencode 二进制，`thin` 两者都不带。OpenCode 与 runtime 随 App 更新。
+`oc`/`apk` 带 `assets/runtime/rootfs.tar.zst` 和 opencode 二进制；`apk` 另带
+`assets/android/pack.tar.zst`。`ui` 都不带。OpenCode 与 runtime 随 App 更新。
 
 ### 组件
 
 | 组件 | 内容 | 安装位置 |
 |---|---|---|
 | OpenCode | 二进制（jniLibs）+ 内置 rootfs（Alpine；bash/git/python/node） | `nativeLibraryDir`、`files/runtime-core/` |
-| `android` | `android-*` skills + musl rootfs（JDK 21、SDK 36、Gradle 9.9、静态 aarch64 aapt2/adb） | `files/packs/android/<version>/` |
+| `android` | `android-*` skills + musl rootfs（JDK 21、SDK 37、Gradle 9.9.1、静态 aarch64 aapt2/adb） | `files/packs/android/<version>/` |
 
 rootfs 选择顺序（`MuslRootfs.dir`）：
 
@@ -57,7 +58,9 @@ app/         宿主：启动、运行时、内置组件安装、自动化 API
 ui/          Compose 前端：连接/设置、会话、聊天、文件、终端
 （market 已移除；组件内置到 APK flavor）
 contracts/   共享契约：PluginInfo/PluginManager、RuntimeConnection、Pairing
-scripts/     fetch-opencode / fetch-runtime / check-opencode-latest / check-16kb
+scripts/     fetch-opencode / build-runtime-pack / build-android-pack /
+             publish-packs / fetch-runtime / fetch-android-pack /
+             check-opencode-latest / check-16kb
 docs/        文档
 third_party/ 静态 aarch64 build-tools（aapt2 等）
 reference/   只读参考项目
@@ -69,10 +72,9 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 | `app/.../MobileFrontendActivity.java` | launcher；挂载 `:ui`，注入本机 launcher/shell |
 | `app/.../LocalRuntime.java` | proot 启动、bind、server、终端、密码 |
 | `app/.../MuslRootfs.java` | rootfs 选择与 proot 命令 |
-| `app/.../RuntimeAssets.java` | 解压 bundle 内置 `assets/runtime/rootfs.tar.xz` |
-| `app/.../AndroidAssets.java` | 内置组件目录包安装、skills 复制 |
+| `app/.../RuntimeAssets.java` | 解压 oc/apk 内置 `assets/runtime/rootfs.tar.zst` |
+| `app/.../AndroidAssets.java` | apk 内置 Android 包解压与 skills 复制 |
 | `app/.../AppPluginManager.java` | `opencode` / `android` 两个插件条目 |
-| `app/.../MarketConfig.java` | 内置组件索引地址覆盖（调试/镜像） |
 | `app/.../RuntimeAssets.java` | 前台更新 OpenCode 组件 |
 | `app/.../AutomationServer.java` | 回环自动化 API（`:42100`） |
 | `app/.../AndroidAssets.java` | full 内置 Android 包解压与 skills 复制 |
@@ -91,7 +93,7 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 2. **用户点“本机”。** `LocalRuntimeDialog`（只有 bundle 有）显示“启动并登录”。
 3. **启动本机 server。**
    - `bundle`：`LocalServerService` 先 `RuntimeAssets.ensure()`，把
-     `assets/runtime/rootfs.tar.xz` 解到 `files/runtime-core/rootfs`；
+     `assets/runtime/rootfs.tar.zst` 解到 `files/runtime-core/rootfs`；
    - `LocalRuntime.start(port)` 用 `MuslRootfs.dir` 选 rootfs；
    - `proot -r <rootfs>`，绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、
      组件目录 → `/opt/androc/bin`、`/dev`、`/proc`、`/sys`、`/system`、

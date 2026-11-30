@@ -14,8 +14,8 @@ Androc 不再使用市场。运行时和 Android 工具链随 APK flavor 内置�
 
 | 组件 | flavor | APK 内位置 | 解压位置 | 版本固定 | 运行时入口 |
 |---|---|---|---|---|---|
-| OpenCode musl rootfs | `oc`,`apk` | `assets/runtime/rootfs.tar.xz` | `files/runtime-core/rootfs` | `opencode.version` + `scripts/fetch-runtime.py` | `RuntimeAssets.ensure()` |
-| Android 工具链 | `apk` | `assets/android/pack.tar.xz` | `files/packs/android/bundled/` | `android-pack.version` + `android-pack.sha256` + `scripts/fetch-android-pack.py` | `AndroidAssets.ensure()` |
+| OpenCode musl rootfs | `oc`,`apk` | `assets/runtime/rootfs.tar.zst` | `files/runtime-core/rootfs` | `runtime-pack.version` + `runtime-pack.sha256` + `scripts/build-runtime-pack.py` / `fetch-runtime.py` | `RuntimeAssets.ensure()` |
+| Android 工具链 | `apk` | `assets/android/pack.tar.zst` | `files/packs/android/bundled/` | `android-pack.version` + `android-pack.sha256` + `scripts/build-android-pack.py` / `fetch-android-pack.py` | `AndroidAssets.ensure()` |
 
 ## 3. 包格式
 
@@ -51,8 +51,8 @@ Androc 不再使用市场。运行时和 Android 工具链随 APK flavor 内置�
 ## 4. APK 内放置
 
 ```text
-app/src/oc/assets/runtime/rootfs.tar.xz      # oc/apk 共用
-app/src/apk/assets/android/pack.tar.xz       # apk 专用
+app/src/oc/assets/runtime/rootfs.tar.zst     # oc/apk 共用
+app/src/apk/assets/android/pack.tar.zst      # apk 专用
 ```
 
 规则：
@@ -104,15 +104,22 @@ androidResources {
 | `opencode.version` | OpenCode 上游版本 |
 | `android-pack.version` | Android 工具链包版本 |
 | `android-pack.sha256` | Android 工具链包 sha256 |
+| `runtime-pack.version` | runtime rootfs 版本 |
+| `runtime-pack.sha256` | runtime rootfs sha256 |
+| `packs/android/manifest.json` | Android 包输入版本/URL/sha（Alpine、platform、build-tools、Gradle、fixexec） |
+| `packs/runtime/manifest.json` | runtime 包输入版本/URL/sha |
+| `scripts/build-android-pack.py` | 本地构建 Android 工具链包（ARM64 chroot） |
+| `scripts/build-runtime-pack.py` | 本地构建 runtime rootfs（ARM64 chroot） |
+| `scripts/publish-packs.sh` | 把本地包发布到 androc release |
 | `scripts/fetch-opencode.py` | 拉取 OpenCode 二进制 |
-| `scripts/fetch-runtime.py` | 拉取 runtime rootfs |
-| `scripts/fetch-android-pack.py` | 拉取 Android 工具链包并校验 sha256 |
+| `scripts/fetch-runtime.py` | 从 androc release 拉取 runtime rootfs 并校验 |
+| `scripts/fetch-android-pack.py` | 从 androc release 拉取 Android 工具链包并校验 |
 
 规则：
 
-- 仓库不提交大型 tar.xz 产物，只提交版本/校验文件和 fetch 脚本。
-- CI/发版前先 fetch，再 assemble。
-- 更新包时同时更新版本文件、marker 版本（如格式变化）、文档和 RELEASE_NOTES。
+- 仓库不提交大型 `.tar.zst` 产物，只提交版本/校验文件、manifest 和构建/拉取脚本。
+- 本地开发用 `build-*-pack.py`；CI 发版用 `fetch-*.py` 下载本地已发布的包。
+- 包版本变化要同时更新版本文件、sha、manifest、marker 版本（如格式变化）、文档和 RELEASE_NOTES。
 
 ## 7. 未来新增 bundle 清单
 

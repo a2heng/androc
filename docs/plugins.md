@@ -16,8 +16,8 @@ Androc 不再使用市场。组件随 APK flavor 内置：UI 只负责连接、�
 
 | 组件 | 来源 | 说明 |
 |---|---|---|
-| OpenCode 运行时 | `oc`/`apk` 内置 | `libopencode2_bin.so` + `assets/runtime/rootfs.tar.xz`，首次启动解压到 `files/runtime-core/rootfs` |
-| Android 工具链 | `apk` 内置 | `assets/android/pack.tar.xz`，首次启动解压到 `files/packs/android/bundled/`；包含 `skills/` + rootfs（JDK 21、Android SDK 36、Gradle 9.9、静态 aarch64 aapt2/adb） |
+| OpenCode 运行时 | `oc`/`apk` 内置 | `libopencode2_bin.so` + `assets/runtime/rootfs.tar.zst`，首次启动解压到 `files/runtime-core/rootfs` |
+| Android 工具链 | `apk` 内置 | `assets/android/pack.tar.zst`，首次启动解压到 `files/packs/android/bundled/`；包含 `skills/` + rootfs（JDK 21、Android SDK 37、Gradle 9.9.1、静态 aarch64 aapt2/adb） |
 
 `apk` 解压 Android 包后，skills 复制到两个配置目录：
 

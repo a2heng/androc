@@ -104,7 +104,15 @@ public final class DebugApi {
                         respond(s, 400, error("cmd required"));
                         return;
                     }
-                    respond(s, 200, output(LocalRuntime.runInSandbox(ctx, command, 30_000, 4_000_000)));
+                    int timeout = 30_000;
+                    try {
+                        String t = params.get("timeout");
+                        if (t != null) {
+                            timeout = Math.max(1_000, Math.min(900_000, Integer.parseInt(t)));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                    respond(s, 200, output(LocalRuntime.runInSandbox(ctx, command, timeout, 12_000_000)));
                     return;
                 }
                 default:

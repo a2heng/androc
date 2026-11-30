@@ -12,8 +12,8 @@ rootfs 内运行。
 | OpenCode | `kernel-opencode` 包：`opencode` 二进制 + 同一份 rootfs |
 | Android | `android` 包：android-* skills + rootfs 增量（JDK 21、SDK 36、Gradle 9.9、静态 aarch64 build-tools） |
 
-`bundle` APK 内置 `assets/runtime/rootfs.tar.xz`，首次启动解压到
-`files/runtime-core/rootfs`；`thin` 不带 runtime，也不下载 OpenCode。
+`oc`/`apk` 内置 `assets/runtime/rootfs.tar.zst`，首次启动解压到
+`files/runtime-core/rootfs`；`ui` 不带 runtime，也不下载 OpenCode。
 Android 包解压到 `files/packs/android/<ver>/`。
 
 ## 工具链布局
@@ -22,7 +22,7 @@ Android 包解压到 `files/packs/android/<ver>/`。
 |---|---|
 | JDK 21 | `/usr/lib/jvm/java-21-openjdk` |
 | SDK | `/opt/android-sdk`（platform 36、build-tools 36.0.0） |
-| Gradle | `/opt/gradle/gradle-9.9.0` |
+| Gradle | `/opt/gradle/gradle-9.9.1` |
 | 环境脚本 | `/opt/androc/env.sh` |
 | JVM shim | `/usr/local/lib/fixexec.so`（`LD_PRELOAD`） |
 
@@ -31,15 +31,15 @@ Android 包解压到 `files/packs/android/<ver>/`。
 
 ## 实测（真机，2026-11-20）
 
-- bundle：本机 opencode 启动、对话、Python、终端正常。
+- oc/apk：本机 opencode 启动、对话、Python、终端正常。
 - android 包：`assembleDebug` 在手机内完成，APK 安装并启动。
-- 单项验证：`aapt2 version`、`java -version`、Gradle 9.9 启动、`zipalign` 可用。
+- 单项验证：`aapt2 version`、`java -version`、Gradle 9.9.1 启动、`zipalign` 可用。
 
 ## 体积
 
 - OpenCode 包 128 MB（压缩），解压 410 MB。
 - Android 包 300 MB（压缩），解压 607 MB。
-- bundle APK 164 MB（内含 runtime 压缩包 + opencode 二进制）。
+- oc APK 164 MB（内含 runtime 压缩包 + opencode 二进制）。
 
 ## 已知限制
 

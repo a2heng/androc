@@ -5,8 +5,8 @@ package com.a2heng.androc.ui.data
  *
  * The UI only asks: is it installed, and can you start it for me? The host
  * owns proot, the server process and the password; it hands back the same
- * RuntimeConnection the remote path uses. Thin builds leave this null until
- * the market has installed the component.
+ * RuntimeConnection the remote path uses. UI-only builds leave this null;
+ * oc/apk bundle the component.
  */
 interface LocalRuntimeLauncher {
     val installed: Boolean

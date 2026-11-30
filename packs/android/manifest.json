@@ -1,0 +1,76 @@
+{
+  "pack": "android",
+  "version": "3-0",
+  "arch": "arm64-v8a",
+  "packages": [
+    "alpine-baselayout",
+    "alpine-keys",
+    "apk-tools",
+    "bash",
+    "busybox",
+    "ca-certificates",
+    "coreutils",
+    "curl",
+    "fontconfig",
+    "freetype",
+    "gcompat",
+    "git",
+    "libc-utils",
+    "libgcc",
+    "libstdc++",
+    "make",
+    "ncurses",
+    "nodejs",
+    "npm",
+    "openjdk21",
+    "openssh",
+    "py3-pip",
+    "python3",
+    "readline",
+    "tar",
+    "tzdata",
+    "unzip",
+    "util-linux",
+    "wget",
+    "xz",
+    "zstd"
+  ],
+  "inputs": {
+    "alpine": {
+      "version": "3.24.4",
+      "branch": "v3.24",
+      "url": "https://mirrors.nju.edu.cn/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz",
+      "sha256": "4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de"
+    },
+    "platform": {
+      "version": "android-37.0",
+      "url": "https://dl.google.com/android/repository/platform-37.0_r02.zip",
+      "sha1": "ed8ebf7f8822a4de5686d427f237d2fa30ff7410",
+      "sha256": "840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d"
+    },
+    "build_tools": {
+      "version": "36.0.0",
+      "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+      "sha1": "b0b6376977657e8ad9b969bacf4093601da2c6fb",
+      "sha256": "5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b"
+    },
+    "static_tools": {
+      "version": "36.0.0",
+      "url": "https://github.com/lzhiyong/android-sdk-tools/releases/download/36.0.0/android-sdk-tools-static-aarch64.zip",
+      "sha256": "cbe5446eedfe788d7fe01af3681f18d1544dce1bf5064e4847e150a95c8f44e4"
+    },
+    "gradle": {
+      "version": "9.9.1",
+      "url": "https://mirrors.cloud.tencent.com/gradle/gradle-9.9.1-bin.zip",
+      "sha256": "d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228"
+    },
+    "fixexec": {
+      "path": "third_party/fixexec/fixexec.so",
+      "sha256": "21f029dd4b00a6416240988887b51a9ab152cfc51e9b052c1e7eac2d12467e4b"
+    },
+    "baksmali_jar": {
+      "path": "third_party/baksmali/baksmali.jar",
+      "sha256": "d3116248cce4f82ec5a31eb7f95ee75daff42ddf6eed0ab573973dc53fbad2e5"
+    }
+  }
+}

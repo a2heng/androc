@@ -8,8 +8,8 @@ Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都�
 | 发行版 | applicationId 后缀 | APK 内容 | 首次启动 |
 |---|---|---|---|
 | `ui` | `.ui` | 只有 UI | 只连远程；不带 runtime |
-| `oc` | （无） | ui 全部 + `assets/runtime/rootfs.tar.xz` + `libopencode2_bin.so` | 装完即可离线起本机 OpenCode |
-| `apk` | `.apk` | oc 全部 + `assets/android/pack.tar.xz` | 装完即可离线起本机 OpenCode + Android 工具链 |
+| `oc` | （无） | ui 全部 + `assets/runtime/rootfs.tar.zst` + `libopencode2_bin.so` | 装完即可离线起本机 OpenCode |
+| `apk` | `.apk` | oc 全部 + `assets/android/pack.tar.zst` | 装完即可离线起本机 OpenCode + Android 工具链 |
 
 三个发行版可并存安装。`applicationId` 为 `com.a2heng.androc`（debug `.debug`，beta `.beta`，ui/apk 再加 flavor 后缀）。
 
@@ -81,7 +81,7 @@ Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都�
 
 ## 6. 关键环境变量
 
-`PATH` 包含 `/opt/android-sdk/*`、`/opt/gradle/gradle-9.9.0/bin`、常规系统路径。
+`PATH` 包含 `/opt/android-sdk/*`、`/opt/gradle/gradle-9.9.1/bin`、常规系统路径。
 `JAVA_HOME=/usr/lib/jvm/java-21-openjdk`，`ANDROID_HOME=/opt/android-sdk`。
 `OPENCODE_SERVER_USERNAME=opencode`，密码随机生成存 prefs。
 

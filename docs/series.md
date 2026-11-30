@@ -4,6 +4,10 @@
 运行时与路径见 [`paths.md`](paths.md)，插件条目见 [`plugins.md`](plugins.md)，
 musl rootfs 的组成与实测见 [`android-musl.md`](android-musl.md)。
 
+> **状态（2026-11-30）**：运行时市场（`androc-market`）已移除；`ui`/`oc`/`apk`
+> 的资源在打包时并入 APK。下面关于 `index.json`、下载和验签的章节是历史设计
+> 留档，不再参与启动链路。
+
 ---
 
 ## 1. 分层
@@ -32,14 +36,15 @@ musl rootfs 的组成与实测见 [`android-musl.md`](android-musl.md)。
 
 | 发行版 | 内容 | 体积 | 适用 |
 |---|---|---:|---|
-| **thin** | UI only | 约 7 MB | 远程客户端：连接电脑或远程 opencode，不带内置组件 |
-| **bundle** | UI + `assets/runtime/rootfs.tar.xz` + opencode | 约 164 MB | 本机开箱即用，不依赖网络装内核 |
+| **ui** | UI only | 约 7 MB | 远程客户端：连接电脑或远程 opencode，不带内置组件 |
+| **oc** | UI + `assets/runtime/rootfs.tar.zst` + opencode | 约 164 MB | 本机开箱即用，不依赖网络装内核 |
+| **apk** | oc + `assets/android/pack.tar.zst`（JDK 21、SDK 36、Gradle 9.9、静态 aarch64 build-tools + 20 个 `android-*` 技能） | 约 550 MB | 手机内直接编译 Android 项目 |
 
 同源规则：
 
 - 同一个 `applicationId`、同一套 `versionCode` / `versionName`；
 - 只有资源和 `BuildConfig.THIN` 不同，行为代码不复制；
-- 自更新按当前发行版取包：thin 只下 thin APK，bundle 只下 bundle APK；
+- 自更新按当前发行版取包：ui 只下 ui APK，oc 只下 oc APK，apk 只下 apk APK；
 - bundle 内置的 rootfs 解压一次后，后续以内置组件组件为准。
 
 ---
@@ -164,7 +169,7 @@ androc-bundled/
 
 - `index.json.sig` 是 Ed25519 对 `index.json` **原始字节**的签名；
 - 公钥编译进 App（`（已移除市场；组件内置）`）；
-- 默认索引强制验签；调试/镜像地址可经 `MarketConfig` 覆盖，覆盖时按调试路径处理。
+- 市场已移除；组件在打包时内置到 APK flavor。
 
 安装布局：
 

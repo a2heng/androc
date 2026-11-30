@@ -15,10 +15,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 
 /**
- * 内置 runtime-core（assets/runtime/rootfs.tar.xz）的解压与定位。
+ * 内置 runtime-core（assets/runtime/rootfs.tar.zst）的解压与定位。
  *
- * bundle 自带这一份，所以装完就能起本机 OpenCode；thin 没有这个 asset，
- * 走市场安装的 runtime-core。
+ * oc/apk 自带这一份，装完就能起本机 OpenCode；ui 不带，只能连远程。
  */
 final class RuntimeAssets {
     private static final String TAG = "OpenCodeRuntimeAssets";
@@ -117,7 +116,13 @@ final class RuntimeAssets {
                     int n;
                     while ((n = tar.read(buf)) > 0) os.write(buf, 0, n);
                 }
-                if ((entry.getMode() & 0b001_000_000) != 0) out.setExecutable(true, true);
+                int mode = entry.getMode();
+                if ((mode & 0111) != 0) {
+                    out.setExecutable(true, false);
+                    out.setReadable(true, false);
+                } else if ((mode & 0444) != 0) {
+                    out.setReadable(true, false);
+                }
             }
         }
     }

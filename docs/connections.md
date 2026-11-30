@@ -15,7 +15,7 @@
 
 | 项 | 值 |
 |---|---|
-| 地址 | `http://127.0.0.1:<port>`；bundle 默认 4096，thin 在 4098–4199 选可用端口并记住 |
+| 地址 | `http://127.0.0.1:<port>`；oc/apk 默认 4096，ui 在 4098–4199 选可用端口并记住 |
 | 密码 | 首次使用本机服务时随机生成 32 字节（base64url），存本机偏好 |
 | 启动 | `LocalRuntimeLauncher` 启动 proot + `opencode serve`；健康检查通过后回调 URL + 密码 |
 | 登录 | 与远程相同，走 URL + Basic auth；凭据由 App 注入 |
