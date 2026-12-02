@@ -230,15 +230,15 @@ fun SessionsScreen(
                             .entries
                             .sortedBy { entry -> entry.value.maxOf { it.updated } }
                     }
-                    val listState = rememberLazyListState()
+                    // 把初始位置直接设在最后一条（最新）上，避免先画最旧的一条再跳到底部造成抖动。
                     val totalRows = if (grouped) {
                         orderedGroups.sumOf { it.value.size + 1 } // +1 folder header
                     } else {
                         ordered.size
                     }
-                    LaunchedEffect(totalRows, grouped) {
-                        if (totalRows > 0) listState.scrollToItem(totalRows - 1)
-                    }
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = if (totalRows > 0) totalRows - 1 else 0,
+                    )
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         if (grouped) {
                             orderedGroups.forEach { (dir, groupItems) ->
