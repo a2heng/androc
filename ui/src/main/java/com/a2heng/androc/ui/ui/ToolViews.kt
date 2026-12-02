@@ -164,7 +164,16 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
     val plus = if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
     val minus = if (dark) Color(0xFFF87171) else Color(0xFFC0323D)
     val hunk = if (dark) Color(0xFF7DD3FC) else Color(0xFF1D7FA6)
-    val lines = remember(diff) { meaningfulDiffLines(diff) }
+    val lines = remember(diff, maxLines) {
+        val all = meaningfulDiffLines(diff)
+        if (maxLines == Int.MAX_VALUE) {
+            all
+        } else {
+            // 预览优先显示真正的改动行，避免 4 行全被 @@ 头和上下文占满。
+            val changes = all.filter { it.startsWith("+") || it.startsWith("-") }
+            (changes.ifEmpty { all }).take(maxLines)
+        }
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -172,7 +181,7 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
             .background(AndrocColor.Medium, RoundedCornerShape(8.dp))
             .padding(vertical = 4.dp),
     ) {
-        lines.take(minOf(maxLines, 400)).forEach { line ->
+        lines.forEach { line ->
             val color = when {
                 line.startsWith("@@") -> hunk
                 line.startsWith("+") -> plus

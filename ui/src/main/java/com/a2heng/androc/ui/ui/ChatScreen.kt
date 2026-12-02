@@ -694,14 +694,22 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                                     }
                                 }
                             }
-                            items(model.messages.asReversed(), key = { it.id }) { msg ->
-                                // 卡片出现/消失统一用 CardMotion（淡入淡出，不位移）
+                            items(
+                                items = model.messages.asReversed(),
+                                key = { it.id },
+                                contentType = { if (it.isUser) "user" else "assistant" },
+                            ) { msg ->
+                                // 卡片出现/消失统一用 CardMotion（淡入淡出，不位移）。
+                                // 精简模式行更密，关掉逐项淡入，避免快速滑动时像卡顿/闪烁。
                                 Box(
                                     Modifier
-                                        .animateItem(
-                                            fadeInSpec = CardMotion.FadeIn,
-                                            placementSpec = null,
-                                            fadeOutSpec = CardMotion.FadeOut,
+                                        .then(
+                                            if (model.detailLevel == "compact") Modifier
+                                            else Modifier.animateItem(
+                                                fadeInSpec = CardMotion.FadeIn,
+                                                placementSpec = null,
+                                                fadeOutSpec = CardMotion.FadeOut,
+                                            ),
                                         )
                                         .clipToBounds(),
                                 ) {
