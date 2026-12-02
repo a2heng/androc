@@ -53,6 +53,9 @@ include(":ui")
 | 文件预览只此一份 | `FilePreview.kt` + `ImageViewer.kt` | 聊天里的文件卡片、文件页、Markdown 里的文件引用都调 `FilePreviewContent`；图片统一 `ClickableBitmap` → `ZoomableImageDialog`（手势用 Telephoto），不要在各页面里再写一份 |
 | Markdown 渲染 | `Markdown.kt` | 表格网格线只有一套 1dp（每格各画 0.5dp 会叠成粗细不齐的接缝）；代码块右上角有复制；独占一行的 `![alt](src)` 渲染成图片卡片，点击全屏缩放 |
 | Go 额度 | `GoUsageCard.kt` + `AppModel.loadGoUsage` | 只在 `providerID == "opencode-go"` 时显示：设置页在模型/模式卡片下、对话 `/usage`、以及命中率右侧的消费胶囊（Go 会话 cost=0 时改用本月额度百分比）；Credential 只在内存里用于读 Console 每日用量，不持久化 |
+| 平板模式 | `AppRoot.MainScreen` + `AppModel.tabletMode/sidebarCollapsed` | 设置手动开启（默认关）；关闭时横屏也是手机布局；收起 = rail + 完整手机版，列表必须垫在聊天下面（预测式返回不闪）；窄列自动隐藏命中率/菜单 |
+| 目标 /goal | `AppModel.goal*` + `FloatingShells.GoalPill/FloatingGoal` | 状态取 `opencode.goal` RPC 和 `rpc.opencode.goal.changed`；active/paused/complete 都要显示气泡，暂停/完成也要能点开恢复或清除 |
+| 回退 | `AppModel.revertTo/clearRevert/commitRevert` | 和官方一致：只 stage，消息从边界起隐藏、文本回填输入框、可撤销；发送新消息/切模型/切 Agent 时才 commit（永久删除） |
 
 ## 构建
 

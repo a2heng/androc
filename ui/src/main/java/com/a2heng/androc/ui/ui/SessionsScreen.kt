@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.SessionInfo
 import com.a2heng.androc.ui.data.formatTokens
@@ -400,52 +402,65 @@ private fun SessionRow(
     var confirmDelete by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     val active = model.isActive(session.id)
-    val shape = RoundedCornerShape(12.dp)
 
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // 分栏极窄时（手机开平板模式）：按可用宽度丢掉次要元素，宽度用 dp 判断，与 DPI 无关。
+    val narrow = maxWidth < 280.dp
+    val hideRate = narrow
+    val rowShape = RoundedCornerShape(if (narrow) 8.dp else 12.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .padding(horizontal = if (narrow) 3.dp else 8.dp, vertical = if (narrow) 1.dp else 2.dp)
             .then(
                 if (active) {
                     Modifier
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f), shape)
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), shape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f), rowShape)
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), rowShape)
                 } else {
                     Modifier
                 },
             )
             .clickableNoRipple { model.openSession(session) }
-            .padding(start = 8.dp, end = 2.dp, top = 5.dp, bottom = 5.dp),
+            .padding(
+                start = if (narrow) 5.dp else 8.dp,
+                end = if (narrow) 1.dp else 2.dp,
+                top = if (narrow) 4.dp else 5.dp,
+                bottom = if (narrow) 4.dp else 5.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val rate = session.tokens?.hitRate ?: 0.0
-        val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-        val rateTint = if (rate <= 0.0) MaterialTheme.colorScheme.onSurfaceVariant else rateColor(rate, dark)
-        // 左：命中率按钮（整块可点，进入缓存页）
-        Surface(
-            color = rateTint.copy(alpha = 0.12f),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.clickableNoRipple { onOpenCache(session) },
-        ) {
-            Text(
-                rateLabelSafe(rate),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = rateTint,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier
-                    .width(44.dp)
-                    .padding(vertical = 4.dp),
-            )
+        if (!hideRate) {
+            val rate = session.tokens?.hitRate ?: 0.0
+            val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+            val rateTint = if (rate <= 0.0) MaterialTheme.colorScheme.onSurfaceVariant else rateColor(rate, dark)
+            // 左：命中率按钮（整块可点，进入缓存页）
+            Surface(
+                color = rateTint.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.clickableNoRipple { onOpenCache(session) },
+            ) {
+                Text(
+                    rateLabelSafe(rate),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = rateTint,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .width(44.dp)
+                        .padding(vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
         }
-        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 session.shortTitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (narrow) MaterialTheme.typography.bodySmall
+                else MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                fontSize = if (narrow) 11.5.sp else 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -459,43 +474,54 @@ private fun SessionRow(
                     add(formatRelative(session.updated))
                 }.joinToString("  ·  "),
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = if (narrow) 9.sp else 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        // 右：三个点（尽量紧凑，避免抢走命中率按钮的可点区域）
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "更多", modifier = Modifier.size(17.dp))
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("重命名") },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = {
-                        menu = false
-                        rename = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        menu = false
-                        confirmDelete = true
-                    },
-                )
+        // 右：三个点；极窄分栏时直接去掉，把宽度全给文字
+        if (!narrow) {
+            Box {
+                IconButton(
+                    onClick = { menu = true },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("重命名") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            menu = false
+                            rename = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menu = false
+                            confirmDelete = true
+                        },
+                    )
+                }
             }
         }
+    }
     }
 
     if (confirmDelete) {

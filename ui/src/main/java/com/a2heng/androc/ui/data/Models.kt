@@ -114,6 +114,8 @@ data class SessionInfo(
     val updated: Long = 0,
     val busySince: Long = 0,
     val outcome: String? = null,
+    /** 已暂存（但还没提交）的回退边界；非空时这条及之后的消息在 UI 里隐藏。 */
+    val revertMessageID: String = "",
 ) {
     val busy: Boolean get() = busySince > 0
     val shortTitle: String get() = title.ifBlank { "未命名会话" }
@@ -134,6 +136,7 @@ data class SessionInfo(
                 updated = time?.long("updated") ?: 0,
                 busySince = time?.long("busy") ?: 0,
                 outcome = o.str("outcome"),
+                revertMessageID = o.obj("revert")?.str("messageID").orEmpty(),
             )
         }
     }
@@ -503,6 +506,35 @@ data class ShellInfo(
     // 服务端 time.started（毫秒时间戳），用来在悬浮球里显示已经跑了多久
     val started: Long = 0L,
 )
+
+/**
+ * 服务端 `/goal` 插件的目标状态（`opencode.goal` RPC）。
+ * 只在 status == "active" 时显示气泡；paused/complete 由卡片或消息体现。
+ */
+data class GoalState(
+    val id: String,
+    val objective: String,
+    val status: String,
+    val reason: String = "",
+    val rounds: Int = 0,
+    val maxRounds: Int = 0,
+    val updatedAt: Long = 0L,
+) {
+    val isActive: Boolean get() = status == "active"
+}
+
+fun parseGoal(o: JsonObject): GoalState? {
+    val id = o.str("id") ?: return null
+    return GoalState(
+        id = id,
+        objective = o.str("objective") ?: "",
+        status = o.str("status") ?: "",
+        reason = o.str("reason") ?: "",
+        rounds = o.long("rounds").toInt(),
+        maxRounds = o.long("maxRounds").toInt(),
+        updatedAt = o.long("updatedAt"),
+    )
+}
 
 /** 通过 prompt 的 files 字段发送的图片（inline base64）。 */
 data class Attachment(val name: String, val mime: String, val base64: String)

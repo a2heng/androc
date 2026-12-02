@@ -221,13 +221,18 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     var openMenu by remember { mutableStateOf(false) }
     var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
     var shellsExpanded by remember { mutableStateOf(false) }
+    var goalExpanded by remember { mutableStateOf(false) }
     val runningShells = model.shells.filter { it.sessionID == session.id }
+    val goal = model.goal
     var confirmStop by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     LaunchedEffect(innerPage, runningShells.isEmpty()) {
         if (innerPage != null || runningShells.isEmpty()) shellsExpanded = false
+    }
+    LaunchedEffect(innerPage, goal?.id) {
+        if (innerPage != null || goal == null) goalExpanded = false
     }
     val enterProgress by animateFloatAsState(
         targetValue = if (entered) 0f else 1f,
@@ -462,6 +467,10 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
             }
         }},
         bottomBar = {
+            Column {
+            if (innerPage == null && model.current?.revertMessageID?.isNotBlank() == true) {
+                RevertNoticeBar(onUndo = { model.clearRevert() })
+            }
             ChatComposer(
                 model = model,
                 busy = model.sending,
@@ -566,6 +575,7 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         }
                     },
                 )
+            }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -740,25 +750,50 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
             }
         }
 
-        // 底部胶囊栈：运行任务在最上面，Pending 在下面，再往下是输入栏。
-        // 整组是悬浮层，不参与布局测量，所以正文/底栏高度不变。
-        if (innerPage == null && (runningShells.isNotEmpty() || model.queue.isNotEmpty())) {
+        // 气泡栈：位置可在设置里选右下角或右上角。
+        // 从边缘往里的顺序固定是 Pending → 后台 Shell → 目标，目标优先级最高。
+        if (innerPage == null && (runningShells.isNotEmpty() || model.queue.isNotEmpty() || goal != null)) {
+            val atTop = model.bubblePosition == "top"
             Column(
                 Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 2.dp),
+                    .padding(top = if (atTop) 2.dp else 0.dp, bottom = if (atTop) 0.dp else 2.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                if (runningShells.isNotEmpty()) {
-                    // 与 Pending 胶囊的右边缘对齐（PendingRows 的 horizontal = 8dp）
-                    Box(Modifier.padding(end = 8.dp)) {
-                        ShellsPill(runningShells) { shellsExpanded = true }
+                if (atTop) {
+                    if (model.queue.isNotEmpty()) {
+                        PendingRows(model) { restored -> input = restored }
                     }
-                    Spacer(Modifier.height(2.dp))
-                }
-                if (model.queue.isNotEmpty()) {
-                    PendingRows(model) { restored -> input = restored }
+                    if (runningShells.isNotEmpty()) {
+                        if (model.queue.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                        Box(Modifier.padding(end = 8.dp)) {
+                            ShellsPill(runningShells) { shellsExpanded = true }
+                        }
+                    }
+                    if (goal != null) {
+                        if (model.queue.isNotEmpty() || runningShells.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                        Box(Modifier.padding(end = 8.dp)) {
+                            GoalPill(goal) { goalExpanded = true }
+                        }
+                    }
+                } else {
+                    if (goal != null) {
+                        Box(Modifier.padding(end = 8.dp)) {
+                            GoalPill(goal) { goalExpanded = true }
+                        }
+                        if (model.queue.isNotEmpty() || runningShells.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                    }
+                    if (runningShells.isNotEmpty()) {
+                        // 与 Pending 胶囊的右边缘对齐（PendingRows 的 horizontal = 8dp）
+                        Box(Modifier.padding(end = 8.dp)) {
+                            ShellsPill(runningShells) { shellsExpanded = true }
+                        }
+                        if (model.queue.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                    }
+                    if (model.queue.isNotEmpty()) {
+                        PendingRows(model) { restored -> input = restored }
+                    }
                 }
             }
         }
@@ -925,6 +960,13 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
         )
     }
 
+    FloatingGoal(
+        goal = goal,
+        expanded = goalExpanded,
+        onExpandedChange = { goalExpanded = it },
+        onCommand = { action -> model.goalControl(action) },
+    )
+
     if (pickModel) {
         ModelPickerSheet(
             model = model,
@@ -964,35 +1006,41 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
             onDismissRequest = { revertTarget = null },
             title = { Text("回退到这条消息？") },
             text = {
-                Text(
-                    "会用 opencode 的 revert 撤销这条消息及其之后的内容。" +
-                        "「回退并还原文件」会把这一段的文件改动一起还原。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.revertTo(msg.id, false)
-                    revertTarget = null
-                }) { Text("回退对话") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RevertOptionRow(
+                        title = "回退对话",
+                        desc = "隐藏这条消息及之后的对话，保留文件改动。" +
+                            "发送新消息后才会永久生效，之前可以撤销回退。",
                         onClick = {
-                            copyToClipboard(context, msg.text)
+                            model.revertTo(msg.id, files = false, text = msg.text)
                             revertTarget = null
                         },
+                    )
+                    RevertOptionRow(
+                        title = "回退并还原文件",
+                        desc = "隐藏消息的同时，把这段对话修改过的文件还原到回退点。" +
+                            "撤销回退时文件也会一起恢复。",
+                        danger = true,
+                        onClick = {
+                            model.revertTo(msg.id, files = true, text = msg.text)
+                            revertTarget = null
+                        },
+                    )
+                    RevertOptionRow(
+                        title = "复制这条消息",
+                        desc = "只把文字复制到剪贴板，不改变对话。",
                         enabled = msg.text.isNotBlank(),
-                    ) { Text("复制") }
-                    TextButton(onClick = { revertTarget = null }) { Text("取消") }
-                    TextButton(onClick = {
-                        model.revertTo(msg.id, true)
-                        revertTarget = null
-                    }) {
-                        Text("回退并还原文件", color = MaterialTheme.colorScheme.error)
-                    }
+                        onClick = {
+                            if (msg.text.isNotBlank()) {
+                                copyToClipboard(context, msg.text)
+                                revertTarget = null
+                            }
+                        },
+                    )
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { revertTarget = null }) { Text("取消") }
             },
         )
     }
@@ -2302,6 +2350,7 @@ private fun ReasoningDetailCard(
     }
     Surface(
         color = AndrocColor.Medium,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
@@ -2723,34 +2772,8 @@ private fun ToolBlock(
                     if (isExpanded) {
                         DiffView(cleanPatch)
                     } else {
-                        val longDiff = cleanPatch.lineSequence().count() > TOOL_PREVIEW_LINES
-                        Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 340.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                            ) {
-                                DiffView(cleanPatch)
-                            }
-                            if (longDiff) {
-                                Surface(
-                                    color = AndrocColor.Medium,
-                                    shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 6.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .clickableNoRipple { onOpen(part) },
-                                ) {
-                                    Text(
-                                        "展开",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
-                                }
-                            }
-                        }
+                        // 和其它工具一致：适中模式统一预览 4 行；点击整张卡片看完整 diff。
+                        DiffView(cleanPatch, maxLines = 4)
                     }
                 }
                 if (isWriteTool && part.payload.isNotBlank()) {
@@ -2863,6 +2886,7 @@ private fun ToolDetailCard(
     }
     Surface(
                 color = AndrocColor.Medium,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)
@@ -3271,6 +3295,71 @@ private fun LiveBubble(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RevertOptionRow(
+    title: String,
+    desc: String,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = AndrocColor.Medium,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickableNoRipple { onClick() },
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                    danger -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                desc,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 暂存回退期间输入框上方的提示条：发送消息即确认，之前可以撤销。 */
+@Composable
+private fun RevertNoticeBar(onUndo: () -> Unit) {
+    Surface(
+        color = AndrocColor.Medium,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "已回退，发送新消息后生效",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onUndo,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp),
+            ) {
+                Text("撤销回退", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

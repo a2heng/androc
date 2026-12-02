@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -370,6 +371,20 @@ class OcClient(
 
     suspend fun stopShell(id: String, directory: String? = null) {
         delete("/api/shell/$id" + locationQuery(directory))
+    }
+
+    /**
+     * 读取会话的 /goal 状态（插件 RPC `opencode.goal/get`）。
+     * 老版本服务端没有这个 RPC 时返回 null，不影响其它功能。
+     */
+    suspend fun goal(sessionID: String, directory: String? = null): GoalState? {
+        val body = buildJsonObject {
+            put("input", buildJsonObject { put("sessionID", sessionID) })
+        }
+        val resp = post("/api/rpc/opencode.goal/get" + locationQuery(directory), body) as? JsonObject
+            ?: return null
+        val output = resp.obj("output") ?: return null
+        return parseGoal(output)
     }
 
     suspend fun runCommand(

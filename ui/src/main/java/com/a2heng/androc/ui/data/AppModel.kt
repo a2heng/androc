@@ -241,6 +241,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var sessionsGroupByFolder by mutableStateOf(prefs.getBoolean("sessions_group_by_folder", true))
         private set
 
+    /**
+     * 平板模式：开启后左右分栏（列表 + 聊天，文件/终端也是双列）；
+     * 关闭时哪怕横屏也和手机一样。默认关闭，用户可在设置里打开。
+     */
+    var tabletMode by mutableStateOf(prefs.getBoolean("tablet_mode", false))
+        private set
+
+    /** 平板模式的分栏是否收起（收起后只留最左侧 rail，主区域单列）。 */
+    var sidebarCollapsed by mutableStateOf(prefs.getBoolean("sidebar_collapsed", false))
+        private set
+
+    /** 聊天底部气泡的位置：bottom（右下角）/ top（右上角）。 */
+    var bubblePosition by mutableStateOf(prefs.getString("bubble_position", "bottom") ?: "bottom")
+        private set
+
     /** 主题色：mono（默认）/ dynamic（Material You）/ blue / purple / orange / cyan */
     var themeMode by mutableStateOf(prefs.getString("theme_mode", "mono") ?: "mono")
         private set
@@ -274,6 +289,40 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var shells by mutableStateOf<List<ShellInfo>>(emptyList())
         private set
+
+    /** 当前会话的 /goal 状态；没有目标或服务端不支持时是 null。 */
+    var goal by mutableStateOf<GoalState?>(null)
+        private set
+
+    fun loadGoal(sessionID: String = current?.id.orEmpty(), directory: String? = current?.directory) {
+        if (sessionID.isBlank()) {
+            goal = null
+            return
+        }
+        val c = client ?: return
+        viewModelScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                runCatching { c.goal(sessionID, directory) }.getOrNull()
+            }
+            if (current?.id == sessionID) goal = fresh
+        }
+    }
+
+    /** 目标的 pause / resume / clear：走服务端 `/goal` 命令，和手动输入命令完全同一条路径。 */
+    fun goalControl(action: String) {
+        val c = client ?: return
+        val s = current ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.runCommand(s.id, "goal", action) }
+                if (action == "clear") goal = null
+                loadGoal(s.id, s.directory)
+                refreshSessions()
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
 
     fun refreshShells(directory: String? = current?.directory) {
         val c = client ?: return
@@ -917,6 +966,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         detachPty()
         client = null
         connected = false
+        connectionError = null
+        lastError = null
+        statusNotice = null
         current = null
         messages = emptyList()
         sessions = emptyList()
@@ -995,6 +1047,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun updateSessionsGroupByFolder(grouped: Boolean) {
         sessionsGroupByFolder = grouped
         prefs.edit().putBoolean("sessions_group_by_folder", grouped).apply()
+    }
+
+    fun updateTabletMode(enabled: Boolean) {
+        tabletMode = enabled
+        prefs.edit().putBoolean("tablet_mode", enabled).apply()
+    }
+
+    fun updateSidebarCollapsed(collapsed: Boolean) {
+        sidebarCollapsed = collapsed
+        prefs.edit().putBoolean("sidebar_collapsed", collapsed).apply()
+    }
+
+    fun updateBubblePosition(position: String) {
+        bubblePosition = if (position == "top") "top" else "bottom"
+        prefs.edit().putString("bubble_position", bubblePosition).apply()
     }
 
     fun updateThemeMode(mode: String) {
@@ -1434,6 +1501,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             loadMessages(silent = true)
             loadInbox()
             refreshShells(current?.directory)
+            loadGoal()
         }
     }
 
@@ -1477,6 +1545,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val fsStateByServer = mutableMapOf<String, FsState>()
 
     fun openSession(session: SessionInfo) {
+        // 已经在当前会话里再点一次列表：不要重新打开、重新拉消息（右侧会闪）。
+        if (current?.id == session.id) return
         current?.let { prev ->
             if (prev.id != session.id) {
                 saveMessageCache(prev.id)
@@ -1489,7 +1559,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openSessions = (listOf(session) + openSessions.filterNot { it.id == session.id }).take(20)
         persistOpenSessions()
         val cached = sessionMessageCache[session.id]
-        messages = cached?.messages ?: emptyList()
+        messages = applyRevertBoundary(cached?.messages ?: emptyList(), session.revertMessageID)
         olderCursor = cached?.cursor
         hasOlderMessages = olderCursor != null
         loadingOlderMessages = false
@@ -1497,6 +1567,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         liveReasoning = ""
         sending = isActive(session.id)
         queue = emptyList()
+        goal = null
         lastError = null
         // 有缓存就先显示，再静默刷新最新一页（只拉最新 40 条）
         loadMessages(silent = cached != null)
@@ -1506,6 +1577,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (current?.id == session.id) {
                 loadForms(session.id)
                 loadInbox()
+                loadGoal(session.id, session.directory)
             }
         }
     }
@@ -1520,6 +1592,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         liveText = ""
         liveReasoning = ""
         forms = emptyList()
+        goal = null
     }
 
     private fun saveMessageCache(id: String?) {
@@ -1567,7 +1640,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val known = messages.map { it.id }.toHashSet()
                 val added = fresh.filterNot { it.id in known }
                 val merged = existing + added
-                messages = merged
+                messages = applyRevertBoundary(merged, current?.revertMessageID)
                 autoBackgroundIfPending()
                 if (olderCursor == null || merged.size == fresh.size) {
                     olderCursor = page.next
@@ -1592,6 +1665,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 messagesLoading = false
             }
         }
+    }
+
+    /** 服务端不会替客户端隐藏已回退的消息：从回退边界（含）开始全部不显示。 */
+    private fun applyRevertBoundary(list: List<Msg>, boundary: String?): List<Msg> {
+        if (boundary.isNullOrBlank()) return list
+        val index = list.indexOfFirst { it.id == boundary }
+        return if (index < 0) list else list.subList(0, index).toList()
     }
 
     /** 往更早翻一页（滚动到消息列表顶部时调用）。 */
@@ -1685,6 +1765,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val bodyText = text.ifBlank { if (attachments.isNotEmpty()) "请看这张图片" else "" }
         viewModelScope.launch {
             try {
+                // 有暂存回退时，发送新消息 = 确认回退（和官方 UI 一致）
+                if (s.revertMessageID.isNotBlank()) {
+                    withContext(Dispatchers.IO) { runCatching { c.commitRevert(s.id) } }
+                    current = current?.copy(revertMessageID = "")
+                }
                 when (mode) {
                     "queue" -> {
                         // 排队 / 引导都不改动 statusLine：用户已经知道消息进了队列，
@@ -1730,6 +1815,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             try {
+                if (s.revertMessageID.isNotBlank()) {
+                    withContext(Dispatchers.IO) { runCatching { c.commitRevert(s.id) } }
+                    current = current?.copy(revertMessageID = "")
+                }
                 when (mode) {
                     "queue" -> {
                         withContext(Dispatchers.IO) { c.runCommand(s.id, name, text, "queue", attachments) }
@@ -1812,20 +1901,67 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      * opencode 的 revert：长按已发出的用户消息时使用。
      * files=true 连文件改动一起还原；false 只回退对话。
      */
-    fun revertTo(messageID: String, files: Boolean) {
+    /**
+     * 回退（暂存，不提交）：和官方 UI 一样，先把边界 stage 到服务端，消息在界面上隐藏，
+     * 输入框回填这条消息；发送新消息时才 commit（永久删除），在那之前可以“撤销回退”。
+     */
+    fun revertTo(messageID: String, files: Boolean, text: String = "") {
         val c = client ?: return
         val s = current ?: return
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    // 正在跑的时候 stage 会失败；先停一下（官方也是 interrupt + wait）
+                    runCatching { c.interrupt(s.id) }
                     c.stageRevert(s.id, messageID, files)
-                    c.commitRevert(s.id)
                 }
                 queue = emptyList()
+                liveText = ""
+                liveReasoning = ""
+                // 立即本地截断，列表里不再看到回退点之后的内容
+                messages = messages.takeWhile { it.id != messageID }
+                current = current?.copy(revertMessageID = messageID)
+                sessions = sessions.map { if (it.id == s.id) it.copy(revertMessageID = messageID) else it }
+                if (text.isNotBlank()) pendingDraft = text
                 loadMessages(silent = true)
                 refreshSessions()
             } catch (e: Exception) {
                 lastError = "回退失败：" + (e.message ?: "")
+            }
+        }
+    }
+
+    /** 撤销回退：清掉暂存边界，消息重新出现（文件如果 stage 时还原过，也会一起恢复）。 */
+    fun clearRevert() {
+        val c = client ?: return
+        val s = current ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.clearRevert(s.id) }
+                current = current?.copy(revertMessageID = "")
+                sessions = sessions.map { if (it.id == s.id) it.copy(revertMessageID = "") else it }
+                loadMessages(silent = true)
+                refreshSessions()
+            } catch (e: Exception) {
+                lastError = "撤销回退失败：" + (e.message ?: "")
+            }
+        }
+    }
+
+    /** 提交暂存回退：永久删除边界之后的消息。官方在发送新消息时自动做这一步。 */
+    fun commitRevert() {
+        val c = client ?: return
+        val s = current ?: return
+        if (s.revertMessageID.isBlank()) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.commitRevert(s.id) }
+                current = current?.copy(revertMessageID = "")
+                sessions = sessions.map { if (it.id == s.id) it.copy(revertMessageID = "") else it }
+                loadMessages(silent = true)
+                refreshSessions()
+            } catch (e: Exception) {
+                lastError = "提交回退失败：" + (e.message ?: "")
             }
         }
     }
@@ -1936,8 +2072,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val s = current ?: return
         viewModelScope.launch {
             try {
+                // 官方行为：切模型前先提交暂存回退，避免旧消息留下来
+                var base = s
+                if (s.revertMessageID.isNotBlank()) {
+                    withContext(Dispatchers.IO) { runCatching { c.commitRevert(s.id) } }
+                    base = s.copy(revertMessageID = "")
+                }
                 withContext(Dispatchers.IO) { c.setModel(s.id, model) }
-                current = s.copy(model = model)
+                current = base.copy(model = model)
                 rememberRecentModel(model)
                 refreshSessions()
             } catch (e: Exception) {
@@ -1951,8 +2093,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val s = current ?: return
         viewModelScope.launch {
             try {
+                var base = s
+                if (s.revertMessageID.isNotBlank()) {
+                    withContext(Dispatchers.IO) { runCatching { c.commitRevert(s.id) } }
+                    base = s.copy(revertMessageID = "")
+                }
                 withContext(Dispatchers.IO) { c.setAgent(s.id, agent) }
-                current = s.copy(agent = agent)
+                current = base.copy(agent = agent)
                 refreshSessions()
             } catch (e: Exception) {
                 lastError = friendlyError(e.message)
@@ -2015,6 +2162,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             clearNotice()
             refreshSessions()
             loadPermissions()
+            loadGoal()
+            return
+        }
+
+        // /goal 插件在每次写入时广播：状态、轮次、完成/暂停原因都在 data.goal 里。
+        if (type == "rpc.opencode.goal.changed") {
+            val sid = data.str("sessionID") ?: return
+            if (current?.id == sid) {
+                goal = data.obj("goal")?.let { parseGoal(it) }
+            }
+            return
+        }
+
+        // 回退的暂存/撤销/提交：刷新会话里的 revert 边界，消息列表由 loadMessages 过滤。
+        if (type == "session.revert.staged" || type == "session.revert.cleared" ||
+            type == "session.revert.committed"
+        ) {
+            val sid = data.str("sessionID") ?: return
+            if (current?.id == sid) {
+                refreshSessions()
+                if (type != "session.revert.staged") loadMessages(silent = true)
+            }
             return
         }
 

@@ -84,6 +84,7 @@ fun FilesScreen(
     model: AppModel,
     wide: Boolean = false,
     startDir: String? = null,
+    listWidth: androidx.compose.ui.unit.Dp = 320.dp,
 ) {
     // 对话内打开时直接用当前会话目录；外层「文件」页没给 startDir，保持原行为。
     LaunchedEffect(startDir) {
@@ -104,7 +105,7 @@ fun FilesScreen(
     if (wide) {
         // 横屏：左边目录/文件列表，右边预览，选文件不再把列表顶掉
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(320.dp).fillMaxHeight()) { FsListPane(model) }
+            Box(Modifier.width(listWidth).fillMaxHeight()) { FsListPane(model) }
             androidx.compose.material3.VerticalDivider(
                 Modifier.fillMaxHeight(),
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),

@@ -159,7 +159,7 @@ fun DataUriImageStrip(
 
 /** 统一 diff：+ 绿、- 红、@@ 蓝；跳过 Index/---/+++ 这些噪声头。 */
 @Composable
-fun DiffView(diff: String) {
+fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
     val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
     val plus = if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
     val minus = if (dark) Color(0xFFF87171) else Color(0xFFC0323D)
@@ -172,7 +172,7 @@ fun DiffView(diff: String) {
             .background(AndrocColor.Medium, RoundedCornerShape(8.dp))
             .padding(vertical = 4.dp),
     ) {
-        lines.take(400).forEach { line ->
+        lines.take(minOf(maxLines, 400)).forEach { line ->
             val color = when {
                 line.startsWith("@@") -> hunk
                 line.startsWith("+") -> plus

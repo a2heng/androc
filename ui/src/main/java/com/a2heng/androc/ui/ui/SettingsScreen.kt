@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -230,6 +231,39 @@ fun SettingsScreen(model: AppModel) {
                 )
             },
         )
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        CouiSectionTitle("气泡位置")
+        TripleOptionRow(
+            titles = listOf("底部", "顶部"),
+            subtitles = listOf("右下角对齐", "右上角对齐"),
+            selected = if (model.bubblePosition == "top") 1 else 0,
+            onSelect = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
+        )
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        CouiSectionTitle("平板模式")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickableNoRipple { model.updateTabletMode(!model.tabletMode) }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("平板模式（分栏）", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "关闭时横屏也和手机一样；开启后左侧多一列，可用左下箭头收起",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = model.tabletMode,
+                onCheckedChange = { model.updateTabletMode(it) },
+            )
+        }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         CouiSectionTitle("更新")

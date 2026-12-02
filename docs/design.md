@@ -106,6 +106,9 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 - 文件子页默认打开当前会话目录；外层「文件」tab 才默认 home。
 - 后台任务胶囊**悬浮在正文上、输入栏正上方（右对齐）**，不占布局高度，随输入框/键盘一起上移；单任务显示命令名和已运行时长，多任务显示数量；没有任务或打开子页时隐藏。
 - 运行胶囊与 Pending 组成**底部悬浮胶囊栈**（不占布局高度）：运行任务在最上面，Pending 在下面，再下面是输入栏；Pending 为 28dp 胶囊行，左侧撤回、右侧红色 X。
+- 气泡位置可在设置里切换：底部=右下角对齐，顶部=右上角对齐；从屏幕边缘向内的顺序固定为 **Pending → 后台 Shell → 目标**。
+- 目标胶囊在 `active / paused / complete` 三种状态都显示，状态灯：蓝=进行中、黄=已暂停、绿=已完成；点开可暂停、恢复或清除（清除有确认）。
+- 平板模式由设置手动开启（默认关闭，关闭时横屏也是手机布局）：开启后左侧 rail + 分栏，文件/终端同样双列；左下圆形双箭头收起，收起后保留侧边栏，右侧回到完整手机版（会话列表垫在聊天下方，返回不闪）。
 
 ### 4.3 卡片
 
@@ -141,6 +144,9 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 | 详情弹层 | `DetailOverlay` + `ReasoningDetailCard` / `ToolDetailCard` / `GitDiffPopup` |
 | 子页 | `ChatScreen.innerPage`（1 文件 / 2 终端 / 3 Git） |
 | Shell 行数 | `ShellBlock.onLines` 回传渲染行数，输出拿剩余行 |
+| 平板分栏 | `AppRoot.MainScreen`（`tabletMode` / `sidebarCollapsed`），文件/终端共用左侧列 |
+| 目标卡片 | `GoalPill` / `FloatingGoal`（`opencode.goal` RPC + `rpc.opencode.goal.changed`） |
+| 暂存回退 | `AppModel.revertTo / clearRevert / commitRevert`（stage 隐藏、发送/切模型时 commit） |
 
 ### 4.6 反例
 

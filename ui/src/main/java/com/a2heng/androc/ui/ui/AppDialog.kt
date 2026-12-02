@@ -3,6 +3,8 @@ package com.a2heng.androc.ui.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -57,6 +60,13 @@ fun AppDialog(
 ) {
     var backProgress by remember { mutableFloatStateOf(0f) }
     val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+    // 横屏/矮窗口：把外边距和内边距收一收，内容超高时滚动，保证底部按钮始终可见。
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    val short = screenH < 600.dp
+    val outerTop = if (short) 12.dp else outerTopPadding
+    val outerBottom = if (short) 12.dp else outerBottomPadding
+    val innerPad = if (short) 16.dp else contentPadding
+    val contentMax = minOf(maxContentHeight, (screenH * 0.62f).coerceAtLeast(140.dp))
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -80,8 +90,8 @@ fun AppDialog(
                 .padding(
                     start = outerHorizontalPadding,
                     end = outerHorizontalPadding,
-                    top = outerTopPadding,
-                    bottom = outerBottomPadding,
+                    top = outerTop,
+                    bottom = outerBottom,
                 )
                 .imePadding()
                 .fillMaxWidth()
@@ -93,12 +103,13 @@ fun AppDialog(
                     alpha = 1f - 0.35f * backProgress
                 },
         ) {
-            Column(Modifier.padding(contentPadding)) {
+            Column(Modifier.padding(innerPad)) {
                 title()
                 Column(
                     Modifier
                         .padding(top = 16.dp)
-                        .heightIn(max = maxContentHeight),
+                        .heightIn(max = contentMax)
+                        .verticalScroll(rememberScrollState()),
                 ) { text() }
                 if (confirmButton != null || dismissButton != null) {
                     Row(

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.GoalState
 import com.a2heng.androc.ui.data.ShellInfo
 import kotlin.math.roundToInt
 
@@ -139,6 +141,203 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     }
 }
 
+/**
+ * 目标胶囊：和运行胶囊同一套样式和宽度，优先级更高（排在运行上面/外侧）。
+ * 点击后打开目标卡片。active/paused/complete 三种状态都显示，暂停/完成的也要能点开处理。
+ */
+@Composable
+fun GoalPill(goal: GoalState, onClick: () -> Unit) {
+    val dot = goalStatusColor(goal.status)
+    Surface(
+        color = AndrocColor.Medium,
+        contentColor = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(50),
+        shadowElevation = 4.dp,
+        modifier = Modifier.clickableNoRipple(onClick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .background(dot, CircleShape),
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(150.dp)) {
+                Text(
+                    goalPillTitle(goal),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(
+                    if (goal.maxRounds > 0) "${goal.rounds}/${goal.maxRounds} 轮" else "第 ${goal.rounds} 轮",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+    }
+}
+
+private fun goalStatusLabel(status: String): String = when (status) {
+    "active" -> "进行中"
+    "paused" -> "已暂停"
+    "complete" -> "已完成"
+    else -> status
+}
+
+private fun goalPillTitle(goal: GoalState): String {
+    val objective = goal.objective.lineSequence().firstOrNull().orEmpty().ifBlank { goalStatusLabel(goal.status) }
+    return when (goal.status) {
+        "active" -> "目标 · $objective"
+        "paused" -> "目标暂停 · $objective"
+        "complete" -> "目标完成 · $objective"
+        else -> "目标 · $objective"
+    }.take(70)
+}
+
+/** active = 蓝，paused = 黄，complete = 绿。 */
+@Composable
+private fun goalStatusColor(status: String): Color {
+    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    return when (status) {
+        "paused" -> Warn
+        "complete" -> if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
+        else -> Sky
+    }
+}
+
+/** 目标详情卡：风格与后台 shell 卡片一致（居中、背景渐暗、点外面关闭）。 */
+@Composable
+fun FloatingGoal(
+    goal: GoalState?,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onCommand: (String) -> Unit = {},
+) {
+    if (!expanded || goal == null) return
+    var confirmClear by remember { mutableStateOf(false) }
+    val dot = goalStatusColor(goal.status)
+    DetailOverlay(onDismiss = { onExpandedChange(false) }) { close ->
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .padding(horizontal = 8.dp, vertical = 12.dp)
+                .fillMaxWidth()
+                .widthIn(max = 560.dp),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .background(dot, CircleShape),
+                    )
+                    Icon(
+                        Icons.Rounded.Flag,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "目标 · ${goalStatusLabel(goal.status)} · 第 ${goal.rounds}${if (goal.maxRounds > 0) "/${goal.maxRounds}" else ""} 轮",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .weight(1f),
+                    )
+                    IconButton(onClick = close, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "关闭（不会暂停目标）",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Text(
+                    goal.objective,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (goal.reason.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = AndrocColor.Medium,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            when (goal.status) {
+                                "paused" -> "暂停原因：${goal.reason}"
+                                "complete" -> "完成原因：${goal.reason}"
+                                else -> "最近进展：${goal.reason}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (goal.status) {
+                        "active" -> TextButton(onClick = { onCommand("pause") }) { Text("暂停") }
+                        "paused" -> TextButton(onClick = { onCommand("resume") }) { Text("恢复") }
+                    }
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text("清除", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AppDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清除目标？") },
+            text = {
+                Text(
+                    "清除后不会撤回已经产生的对话，只是不再自动继续这个目标。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onCommand("clear")
+                }) { Text("清除目标", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
 @Composable
 fun FloatingShells(
     model: AppModel,
@@ -205,6 +404,7 @@ fun FloatingShells(
     DetailOverlay(onDismiss = { onExpandedChange(false) }) { close ->
         Surface(
             color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,

@@ -71,9 +71,41 @@ import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.TerminalEmulator
 
 @Composable
-fun TerminalScreen(model: AppModel) {
+fun TerminalScreen(
+    model: AppModel,
+    wide: Boolean = false,
+    listWidth: androidx.compose.ui.unit.Dp = 320.dp,
+) {
     LaunchedEffect(Unit) {
         if (model.ptys.isEmpty()) model.loadPtys()
+    }
+
+    if (wide) {
+        // 平板：左侧终端列表，右侧始终是手机布局的终端页（键盘条在下面）。
+        // 这样终端只需要维护「上下」一种布局，平板只是多一列。
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(listWidth).fillMaxHeight()) { PtyList(model) }
+            androidx.compose.material3.VerticalDivider(
+                Modifier.fillMaxHeight(),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+            )
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val active = model.ptyActive
+                if (active != null) {
+                    BackHandler { model.detachPty() }
+                    TerminalView(model, active, forceCompactControls = true)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "选一个终端在这里操作",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     val active = model.ptyActive
@@ -221,13 +253,14 @@ private val controlKeys = listOf(
 )
 
 @Composable
-private fun TerminalView(model: AppModel, pty: PtyInfo) {
+private fun TerminalView(model: AppModel, pty: PtyInfo, forceCompactControls: Boolean = false) {
     TerminalPane(
         emulator = model.ptyEmulator,
         fontSize = model.ptyFontSize,
         onFontSize = model::updatePtyFontSize,
         onInput = model::sendPty,
         placeholder = "正在连接终端…",
+        forceCompactControls = forceCompactControls,
     )
 }
 
@@ -245,6 +278,7 @@ internal fun TerminalPane(
     onFontSize: (Float) -> Unit,
     onInput: (String) -> Unit,
     placeholder: String,
+    forceCompactControls: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     val appContext = LocalContext.current.applicationContext
@@ -254,7 +288,8 @@ internal fun TerminalPane(
     var alt by remember { mutableStateOf(false) }
 
     val cfg = LocalConfiguration.current
-    val wide = cfg.screenWidthDp >= 600
+    // 平板的右栏也用「上下」布局，只有整页横屏才把按键放到右侧。
+    val wide = !forceCompactControls && cfg.screenWidthDp >= 600
     // 固定键盘占位（不随键盘高度变化）：竖屏底部 46% 高，横屏右侧 37% 宽
     val reserved = if (wide) (cfg.screenWidthDp * 0.37f).dp else (cfg.screenHeightDp * 0.46f).dp
     val controls: @Composable (Boolean) -> Unit = { compact ->
