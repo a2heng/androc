@@ -1,5 +1,9 @@
 name: Bump opencode
 
+# Requires Settings → Actions → General → Workflow permissions:
+# "Allow GitHub Actions to create and approve pull requests" must be enabled,
+# otherwise `gh pr create` fails with "GitHub Actions is not permitted to
+# create or approve pull requests".
 on:
   schedule:
     - cron: "17 3 * * *"

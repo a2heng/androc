@@ -110,6 +110,24 @@ sudo python3 scripts/build-android-pack.py --stage all --install --validate
 
 发布前至少确认：三个 APK 都能装；oc/apk 能离线起本机 server；apk 能在设备内完成一次 Android 构建。
 
+### CI 自动更新 opencode
+
+`.github/workflows/bump-opencode.yml` 每天检查上游稳定版，只改 `opencode.version`
+并通过 PR 提交。它依赖仓库设置：
+
+- Settings → Actions → General → Workflow permissions；
+- 勾选 **Allow GitHub Actions to create and approve pull requests**。
+
+没开这一项时，分支能推上去，但 `gh pr create` 会报
+`GitHub Actions is not permitted to create or approve pull requests`。也可以手动触发：
+`gh workflow run bump-opencode.yml`。合并 PR 后本地 `git pull --rebase`，再跑
+`python scripts/fetch-opencode.py` 取对应二进制。
+
+`opencode.version` 由 `.github/workflows/bump-opencode.yml` 每天检查上游并开 PR。
+该工作流要求仓库开启 **Settings → Actions → General → Workflow permissions →
+Allow GitHub Actions to create and approve pull requests**，否则
+`gh pr create` 会报 `GitHub Actions is not permitted to create or approve pull requests`。
+
 ## 7. 报错对照
 
 | 现象 | 原因 | 处理 |
