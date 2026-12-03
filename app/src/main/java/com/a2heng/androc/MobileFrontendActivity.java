@@ -96,33 +96,73 @@ public class MobileFrontendActivity extends AppCompatActivity {
         }
     }
 
-    private LinearLayout buildLoading() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.parseColor("#0E1116"));
+    private FrameLayout buildLoading() {
+        boolean dark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int background = dark ? 0xFF0A0A0B : 0xFFF5F5F7;
+        int cardColor = dark ? 0xFF1E1E1E : 0xFFFFFFFF;
+        int textColor = dark ? 0xFFEDEDEF : 0xFF141416;
+        int subColor = dark ? 0xFFA0A0A8 : 0xFF6B6B73;
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(background);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setMinimumWidth(dp(280));
+        card.setPadding(dp(28), dp(26), dp(28), dp(22));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(cardColor);
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(dp(1), dark ? 0x33FFFFFF : 0x1F000000);
+        card.setBackground(bg);
+
+        TextView title = new TextView(this);
+        title.setText("本机 OpenCode");
+        title.setTextColor(textColor);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
+
         ProgressBar bar = new ProgressBar(this);
-        root.addView(bar, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        bar.getIndeterminateDrawable().setTint(dark ? 0xFFEDEDEF : 0xFF16181C);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        blp.topMargin = dp(18);
+        card.addView(bar, blp);
+
         status = new TextView(this);
         status.setText("正在启动 opencode…");
-        status.setTextColor(Color.parseColor("#C7CDD6"));
+        status.setTextColor(subColor);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         status.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(14);
-        root.addView(status, lp);
+        lp.topMargin = dp(12);
+        card.addView(status, lp);
+
         android.widget.Button cancel = new android.widget.Button(this);
         cancel.setText("取消");
         cancel.setAllCaps(false);
+        cancel.setTextColor(textColor);
+        cancel.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                dark ? 0xFF2C2C31 : 0xFFEFEFF2));
         cancel.setOnClickListener(v -> {
             preparingCancelled = true;
             finish();
         });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = dp(18);
-        root.addView(cancel, clp);
+        clp.topMargin = dp(14);
+        card.addView(cancel, clp);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.gravity = Gravity.CENTER;
+        cardLp.leftMargin = dp(28);
+        cardLp.rightMargin = dp(28);
+        root.addView(card, cardLp);
         return root;
     }
 

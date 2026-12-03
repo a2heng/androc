@@ -401,7 +401,8 @@ fun CouiCard(
             .fillMaxWidth()
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .background(if (opaque) CouiTheme.colors.surfaceVariant else CouiTheme.colors.card)
+            // 页面卡片保持实色：深色主题下透出背景会让输入区/本机卡片显得脏。
+            .background(if (opaque) CouiTheme.colors.surfaceVariant else CouiTheme.colors.surface)
             .border(1.dp, CouiTheme.colors.outlineVariant, shape)
             .padding(vertical = 4.dp),
         content = content,
@@ -764,7 +765,7 @@ fun CouiLoadingDialog(
             dismissOnClickOutside = false,
         ),
     ) {
-        CouiCard(Modifier.width(220.dp)) {
+        CouiCard(Modifier.width(220.dp), opaque = true) {
             Column(
                 Modifier
                     .fillMaxWidth()

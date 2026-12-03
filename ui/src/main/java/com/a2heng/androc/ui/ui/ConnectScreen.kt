@@ -182,7 +182,7 @@ fun ConnectScreen(model: AppModel) {
             Spacer(Modifier.height(6.dp))
             CouiText(
                 when (selected) {
-                    LoginMode.Local -> "在本机启动 OpenCode，不经过网络。"
+                    LoginMode.Local -> "OpenCode 运行在安卓手机上。"
                     LoginMode.Lan -> "手机和电脑在同一个 Wi-Fi / 局域网。"
                     LoginMode.Remote -> "用配对链接或二维码，连接任意位置的服务器。"
                 },
@@ -532,9 +532,9 @@ private fun LocalPanel(model: AppModel) {
     Spacer(Modifier.height(14.dp))
     CouiCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            CouiText("不经过网络", style = type.label)
+            CouiText("OpenCode 运行在安卓手机上", style = type.label)
             CouiText(
-                "服务和会话都在这台手机上；占用的存储与内存比远程连接多。",
+                "服务和会话都在这台手机里；占用的存储与内存比远程连接多。",
                 style = type.bodySmall,
                 color = colors.onSurfaceVariant,
             )
