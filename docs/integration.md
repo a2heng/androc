@@ -84,6 +84,16 @@ KernelConfig.builder()
 4. 官方 App 消费一次性 code，拿到 30 天会话令牌；
 5. 看到本机会话列表，新建会话并收到流式输出。
 
+反过来（Androc 作为客户端连远程）走同一套协议：
+
+- 服务端 `opencode pair` / `opencode pair --remote` 输出链接和二维码；
+- Androc 登录页「远程」签到「粘贴」或「扫描二维码」；
+- `GET /auth/connect/<code>` 返回 `{"token":"…"}`，令牌保存为密码；
+- 二维码 JSON 的 `urls` 有多个地址时逐个尝试，401 表示 code 已失效。
+
+`ui`、`oc`、`apk` 三个发行版都能作为远程客户端；只有 `oc` / `apk`
+多一个「本机」标签页。
+
 验收脚本（真机）：
 
 ```sh

@@ -6,6 +6,7 @@ plugins {
 android {
     namespace 'com.a2heng.androc.plugin'
     compileSdk 37
+    compileSdkMinor 1
 
     defaultConfig {
         minSdk 26

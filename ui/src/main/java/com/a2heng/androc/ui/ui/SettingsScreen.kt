@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.connectionKindOf
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,6 +99,7 @@ fun SettingsScreen(model: AppModel) {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LabelValue("服务器", model.serverUrl)
+                    LabelValue("来源", connectionKindOf(model.serverUrl).label)
                     LabelValue("服务端版本", if (model.serverVersion.isBlank()) "未知" else "v${model.serverVersion}")
                     LabelValue("认证", if (model.password.isBlank()) "无密码" else "Basic · opencode")
                 }

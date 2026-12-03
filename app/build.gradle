@@ -12,15 +12,16 @@ if (!opencodeVersion) {
 // CI passes -PandrocVersionName / -PandrocVersionCode / -PandrocRequireSigning.
 // The old -Padia* names are still accepted so an existing release job keeps working.
 def androcVersionCode = (findProperty("androcVersionCode")
-        ?: findProperty("adiaVersionCode") ?: "17").toInteger()
+        ?: findProperty("adiaVersionCode") ?: "18").toInteger()
 def androcVersionName = findProperty("androcVersionName")
-        ?: findProperty("adiaVersionName") ?: "0.7.7-androc"
+        ?: findProperty("adiaVersionName") ?: "0.7.8-androc"
 def androcRequireSigning = (findProperty("androcRequireSigning")
         ?: findProperty("adiaRequireSigning")) == "1"
 
 android {
     namespace 'com.a2heng.androc'
     compileSdk 37
+    compileSdkMinor 1
 
     defaultConfig {
         applicationId "com.a2heng.androc"
@@ -171,12 +172,12 @@ android {
 dependencies {
     implementation project(':ui')
     // El tema del cliente usa Theme.SplashScreen; sus attrs deben entrar en el APK.
-    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.core:core-splashscreen:1.2.0'
     implementation 'androidx.appcompat:appcompat:1.8.0'
-    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'com.google.android.material:material:1.14.0'
     // Descompresion xz en Java: Android no trae el binario xz y el tar de
     // Toybox lo necesita para los .deb de Termux.
-    implementation 'org.tukaani:xz:1.10'
-    implementation 'org.apache.commons:commons-compress:1.26.2'
-    implementation 'com.github.luben:zstd-jni:1.5.6-8@aar'
+    implementation 'org.tukaani:xz:1.12'
+    implementation 'org.apache.commons:commons-compress:1.28.0'
+    implementation 'com.github.luben:zstd-jni:1.6.0-1@aar'
 }

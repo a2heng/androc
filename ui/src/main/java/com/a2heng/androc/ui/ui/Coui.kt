@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,8 +35,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -68,7 +73,10 @@ object Coui {
 
 /* ------------------------------------------------------------------- icons */
 
-enum class CouiIcon { ArrowDown, Check, Close, Back, Terminal, Lock, Delete, CheckCircle, More, Server, ChevronRight }
+enum class CouiIcon {
+    ArrowDown, Check, Close, Back, Terminal, Lock, Delete, CheckCircle, More, Server,
+    ChevronRight, Scan, Camera, Link, Wifi, Cloud, Phone, Send,
+}
 
 @Composable
 fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
@@ -154,6 +162,88 @@ fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
                 drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.5f))
                 drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.74f))
             }
+            CouiIcon.Scan -> {
+                val l = w * 0.16f
+                val r = w * 0.84f
+                val t = h * 0.16f
+                val b = h * 0.84f
+                val arm = w * 0.18f
+                for (corner in listOf(
+                    floatArrayOf(l, t, 1f, 1f), floatArrayOf(r, t, -1f, 1f),
+                    floatArrayOf(l, b, 1f, -1f), floatArrayOf(r, b, -1f, -1f),
+                )) {
+                    val x = corner[0]
+                    val y = corner[1]
+                    val dx = corner[2]
+                    val dy = corner[3]
+                    drawLine(tint, Offset(x, y), Offset(x + arm * dx, y), stroke.width, StrokeCap.Round)
+                    drawLine(tint, Offset(x, y), Offset(x, y + arm * dy), stroke.width, StrokeCap.Round)
+                }
+                drawLine(tint, Offset(w * 0.26f, h * 0.5f), Offset(w * 0.74f, h * 0.5f), stroke.width, StrokeCap.Round)
+            }
+            CouiIcon.Camera -> {
+                drawRoundRect(
+                    tint, topLeft = Offset(w * 0.14f, h * 0.3f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.5f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.1f),
+                    style = Stroke(width = stroke.width),
+                )
+                drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.5f, h * 0.55f), style = Stroke(width = stroke.width))
+                drawLine(tint, Offset(w * 0.34f, h * 0.3f), Offset(w * 0.4f, h * 0.2f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.4f, h * 0.2f), Offset(w * 0.6f, h * 0.2f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.6f, h * 0.2f), Offset(w * 0.66f, h * 0.3f), stroke.width, StrokeCap.Round)
+            }
+            CouiIcon.Link -> {
+                rotate(45f, Offset(w * 0.5f, h * 0.5f)) {
+                    drawRoundRect(
+                        tint, topLeft = Offset(w * 0.3f, h * 0.14f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
+                        style = Stroke(width = stroke.width),
+                    )
+                    drawRoundRect(
+                        tint, topLeft = Offset(w * 0.3f, h * 0.56f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
+                        style = Stroke(width = stroke.width),
+                    )
+                }
+            }
+            CouiIcon.Wifi -> {
+                drawArc(
+                    tint, startAngle = 210f, sweepAngle = 120f, useCenter = false,
+                    topLeft = Offset(w * 0.1f, h * 0.18f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.8f, h * 0.8f),
+                    style = Stroke(width = stroke.width, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    tint, startAngle = 210f, sweepAngle = 120f, useCenter = false,
+                    topLeft = Offset(w * 0.26f, h * 0.36f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.48f, h * 0.48f),
+                    style = Stroke(width = stroke.width, cap = StrokeCap.Round),
+                )
+                drawCircle(tint, radius = w * 0.075f, center = Offset(w * 0.5f, h * 0.76f))
+            }
+            CouiIcon.Cloud -> {
+                drawCircle(tint, radius = w * 0.16f, center = Offset(w * 0.36f, h * 0.48f), style = Stroke(width = stroke.width))
+                drawCircle(tint, radius = w * 0.2f, center = Offset(w * 0.56f, h * 0.42f), style = Stroke(width = stroke.width))
+                drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.72f, h * 0.52f), style = Stroke(width = stroke.width))
+                drawLine(tint, Offset(w * 0.34f, h * 0.64f), Offset(w * 0.72f, h * 0.64f), stroke.width, StrokeCap.Round)
+            }
+            CouiIcon.Phone -> {
+                drawRoundRect(
+                    tint, topLeft = Offset(w * 0.3f, h * 0.14f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.72f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.1f),
+                    style = Stroke(width = stroke.width),
+                )
+                drawLine(tint, Offset(w * 0.44f, h * 0.76f), Offset(w * 0.56f, h * 0.76f), stroke.width, StrokeCap.Round)
+            }
+            CouiIcon.Send -> {
+                drawLine(tint, Offset(w * 0.22f, h * 0.78f), Offset(w * 0.78f, h * 0.22f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.44f, h * 0.22f), Offset(w * 0.78f, h * 0.22f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.78f, h * 0.56f), stroke.width, StrokeCap.Round)
+            }
         }
     }
 }
@@ -167,10 +257,11 @@ fun CouiText(
     color: Color = CouiTheme.colors.onSurface,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    textAlign: TextAlign? = null,
 ) {
     BasicText(
         text = text,
-        style = style.copy(color = color),
+        style = style.copy(color = color, textAlign = textAlign ?: TextAlign.Unspecified),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
@@ -309,7 +400,7 @@ fun CouiCard(
             .fillMaxWidth()
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .background(Coui.surface())
+            .background(CouiTheme.colors.card)
             .border(1.dp, CouiTheme.colors.outlineVariant, shape)
             .padding(vertical = 4.dp),
         content = content,
@@ -567,5 +658,124 @@ fun CouiProgressBar(modifier: Modifier = Modifier) {
             size = androidx.compose.ui.geometry.Size(w, size.height),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
         )
+    }
+}
+
+/* -------------------------------------------------------------- segmented */
+
+/**
+ * COUI 胶囊分段选择器（普通填色版，API 26+）。
+ * 40dp 高、4dp 内边距，指示器是白色半透明，选中项文字用 onSurface。
+ */
+@Composable
+fun CouiSegmented(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (labels.isEmpty()) return
+    val colors = CouiTheme.colors
+    val shape = RoundedCornerShape(percent = 50)
+    val index = selectedIndex.coerceIn(labels.indices)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(shape)
+            .background(if (colors.dark) Color(0x1FFFFFFF) else Color(0x0F000000))
+            .padding(4.dp),
+    ) {
+        val cell = maxWidth / labels.size
+        val offset by androidx.compose.animation.core.animateDpAsState(
+            targetValue = cell * index,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.78f,
+                stiffness = 420f,
+            ),
+            label = "coui-segment",
+        )
+        Box(
+            Modifier
+                .offset(x = offset)
+                .width(cell)
+                .fillMaxHeight()
+                .clip(shape)
+                .background(if (colors.dark) Color(0x33FFFFFF) else Color(0xB2FFFFFF)),
+        )
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { i, label ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelected(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CouiText(
+                        label,
+                        style = CouiTheme.type.label,
+                        color = if (i == index) colors.onSurface else colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------- tag */
+
+@Composable
+fun CouiTag(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = CouiTheme.colors.onSurfaceVariant,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        CouiText(text, style = CouiTheme.type.labelSmall, color = color, maxLines = 1)
+    }
+}
+
+/* ----------------------------------------------------------- loading dialog */
+
+/** COUI alpha11 的 LoadingDialog：居中转圈 + 单行提示，默认不可点外关闭。 */
+@Composable
+fun CouiLoadingDialog(
+    text: String,
+    onCancel: (() -> Unit)? = null,
+) {
+    Dialog(
+        onDismissRequest = { onCancel?.invoke() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = onCancel != null,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        CouiCard(Modifier.width(220.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CouiSpinner(size = 30)
+                Spacer(Modifier.height(14.dp))
+                CouiText(
+                    text,
+                    style = CouiTheme.type.bodySmall,
+                    color = CouiTheme.colors.onSurfaceVariant,
+                )
+                if (onCancel != null) {
+                    Spacer(Modifier.height(10.dp))
+                    CouiTextButton("取消", filled = false, onClick = onCancel)
+                }
+            }
+        }
     }
 }

@@ -542,11 +542,40 @@ data class Attachment(val name: String, val mime: String, val base64: String)
 /** 从系统分享面板进来的一次性内容。 */
 data class SharedPayload(val text: String?, val image: Attachment?)
 
+/** 连接的三种来源：本机内核 / 局域网 / 公网远程。 */
+enum class ConnectionKind(val label: String) {
+    Local("本机"),
+    Lan("局域网"),
+    Remote("远程"),
+}
+
 /**
  * 登录页保存的连接。只在真正连上过服务端之后才写入，
- * 下拉列表里选中即可把地址和密码一起填回来。
+ * 列表里选中即可把地址和密码一起填回来。
  */
-data class SavedConnection(val url: String, val password: String)
+data class SavedConnection(
+    val url: String,
+    val password: String,
+    val kind: ConnectionKind = ConnectionKind.Lan,
+)
+
+/** 按地址给连接分类：回环是本机，私网/单标签主机是局域网，其余算远程。 */
+fun connectionKindOf(url: String): ConnectionKind {
+    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return ConnectionKind.Lan
+    if (host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]") {
+        return ConnectionKind.Local
+    }
+    if (host == "localhost" || host.endsWith(".local") || !host.contains('.')) return ConnectionKind.Lan
+    val parts = host.trim('[', ']').split('.')
+    if (parts.size == 4 && parts.all { it.toIntOrNull()?.let { v -> v in 0..255 } == true }) {
+        val a = parts[0].toInt()
+        val b = parts[1].toInt()
+        if (a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || a == 127) {
+            return ConnectionKind.Lan
+        }
+    }
+    return ConnectionKind.Remote
+}
 
 /** 模型 Provider / 集成（官方 /api/integration）。 */
 data class IntegrationMethod(

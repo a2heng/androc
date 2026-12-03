@@ -48,7 +48,7 @@ fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 CouiText(hostLabel(saved.url), style = CouiTheme.type.body, maxLines = 1)
                                 CouiText(
-                                    saved.url,
+                                    "${saved.kind.label} · ${saved.url}",
                                     style = CouiTheme.type.bodySmall,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,

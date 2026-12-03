@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -102,16 +103,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 SavedConnection(
                     OcClient.normalize(legacyUrl),
                     prefs.getString("password", "").orEmpty(),
+                    connectionKindOf(legacyUrl),
                 ),
             )
         }
         return raw.lineSequence().mapNotNull { line ->
-            val parts = line.split('|', limit = 2)
-            if (parts.size != 2) return@mapNotNull null
+            val parts = line.split('|')
+            if (parts.size < 2) return@mapNotNull null
             runCatching {
                 val url = String(android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP))
                 val pwd = String(android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP))
-                if (url.isBlank()) null else SavedConnection(url, pwd)
+                val kind = parts.getOrNull(2)
+                    ?.let { String(android.util.Base64.decode(it, android.util.Base64.NO_WRAP)) }
+                    ?.let { name -> ConnectionKind.entries.firstOrNull { it.name == name } }
+                    ?: connectionKindOf(url)
+                if (url.isBlank()) null else SavedConnection(url, pwd, kind)
             }.getOrNull()
         }.toList()
     }
@@ -123,21 +129,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         prefs.edit()
             .putString(
                 "saved_connections",
-                savedConnections.joinToString("\n") { enc(it.url) + "|" + enc(it.password) },
+                savedConnections.joinToString("\n") {
+                    val kind = android.util.Base64.encodeToString(
+                        it.kind.name.toByteArray(),
+                        android.util.Base64.NO_WRAP,
+                    )
+                    enc(it.url) + "|" + enc(it.password) + "|" + kind
+                },
             )
             .putBoolean("saved_connections_v1", true)
             .apply()
     }
 
     /** 连接成功后调用：同地址只保留一条，最近使用的排在最前。 */
-    fun rememberConnection(url: String, pwd: String) {
+    fun rememberConnection(
+        url: String,
+        pwd: String,
+        kind: ConnectionKind? = null,
+    ) {
         val normalized = OcClient.normalize(url)
         if (normalized.isBlank()) return
-        val next = listOf(SavedConnection(normalized, pwd)) +
-            savedConnections.filterNot { it.url == normalized }
+        val entry = SavedConnection(normalized, pwd, kind ?: connectionKindOf(normalized))
+        val next = listOf(entry) + savedConnections.filterNot { it.url == normalized }
         savedConnections = next.take(12)
         persistSavedConnections()
     }
+
+    /** 某个分类下的已保存连接（本机 / 局域网 / 远程），最近使用在前。 */
+    fun savedConnectionsOf(kind: ConnectionKind): List<SavedConnection> =
+        savedConnections.filter { it.kind == kind }
 
     fun forgetConnection(url: String) {
         savedConnections = savedConnections.filterNot { it.url == url }
@@ -208,7 +228,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun switchTo(url: String, pwd: String) {
-        switchTo(SavedConnection(OcClient.normalize(url), pwd))
+        val normalized = OcClient.normalize(url)
+        switchTo(SavedConnection(normalized, pwd, connectionKindOf(normalized)))
     }
 
     /**
@@ -805,6 +826,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var reloadJob: Job? = null
     private var sessionsJob: Job? = null
     private var connectJob: Job? = null
+    private var pairingJob: Job? = null
     private var hadConnected = false
     private val mainHandler = android.os.Handler(Looper.getMainLooper())
 
@@ -839,6 +861,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         pwd: String,
         remember: Boolean = true,
         fromLauncher: Boolean = false,
+        kind: ConnectionKind? = null,
     ) {
         // 本机地址统一走 launcher：先启动/准备，再连；不要直接 connect 到还没起来
         // 的 127.0.0.1，避免登录页出现 “Failed to connect”。
@@ -912,7 +935,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (remember) {
                     prefs.edit().putString("url", target).putString("password", pwd).apply()
                     // 只有真正连上才进「已保存」，避免把打错的地址留在列表里
-                    rememberConnection(target, pwd)
+                    rememberConnection(target, pwd, kind)
                 }
                 retryJob?.cancel()
                 retryDelay = 5_000L
@@ -941,6 +964,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun cancelConnect() {
         connectJob?.cancel()
         connectJob = null
+        pairingJob?.cancel()
+        pairingJob = null
+        pairing = false
         stopRetry()
         hadConnected = false
         connecting = false
@@ -956,6 +982,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         connectJob?.cancel()
         connectJob = null
+        pairingJob?.cancel()
+        pairingJob = null
+        pairing = false
+        pairingError = null
         stopRetry()
         hadConnected = false
         connecting = false
@@ -1016,6 +1046,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         connect(url, pwd, remember)
+    }
+
+    // ---- 远程配对 -----------------------------------------------------------
+    // 官方 opencode 的远程接入是「一次性配对链接 / 二维码」：链接里只有 code，
+    // 兑换后服务端发一个 30 天会话令牌，令牌直接当 Basic auth 密码保存。
+    // 与手动填地址+密码共用同一套 savedConnections，只是 kind = Remote。
+
+    var pairing by mutableStateOf(false)
+        private set
+    var pairingError by mutableStateOf<String?>(null)
+        private set
+
+    /** 粘贴或扫码得到的配对内容：链接或 `{code,urls}` JSON。 */
+    fun connectPairingLink(raw: String) {
+        val link = Pairing.parse(raw)
+        if (link == null) {
+            pairing = false
+            pairingError = "不是有效的配对链接：应为 http(s)://…/auth/connect/<code>，或二维码里的 JSON"
+            return
+        }
+        pairingJob?.cancel()
+        pairing = true
+        pairingError = null
+        connectionError = null
+        pairingJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { Pairing.redeem(link) }
+            if (!isActive) return@launch
+            pairing = false
+            result.onSuccess { session ->
+                connect(session.url, session.token, remember = true, kind = ConnectionKind.Remote)
+            }.onFailure { e ->
+                pairingError = e.message ?: friendlyError(e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun cancelPairing() {
+        pairingJob?.cancel()
+        pairingJob = null
+        pairing = false
+    }
+
+    fun clearPairingError() {
+        pairingError = null
     }
 
     fun clearError() {

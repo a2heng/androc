@@ -225,7 +225,15 @@ fun OcTheme(
             }
         }
     }
-    CouiTheme(dark = dark) {
+    CouiTheme(
+        dark = dark,
+        accent = colors.primary,
+        onAccent = colors.onPrimary,
+        background = colors.background,
+        surface = colors.surface,
+        container = colors.surfaceVariant,
+        card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = CouiTypography,

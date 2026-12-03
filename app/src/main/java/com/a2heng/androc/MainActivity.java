@@ -1323,7 +1323,7 @@ public class MainActivity extends AppCompatActivity {
         int outline = MaterialColors.getColor(this,
                 com.google.android.material.R.attr.colorOutlineVariant, 0xFF49454F);
         int primary = MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorPrimary, 0xFFD0BCFF);
+                androidx.appcompat.R.attr.colorPrimary, 0xFFD0BCFF);
         int onSurface = MaterialColors.getColor(this,
                 com.google.android.material.R.attr.colorOnSurface, 0xFFE6E1E5);
         int onSurfaceVariant = MaterialColors.getColor(this,

@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.a2heng.androc.ui"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 26
@@ -41,15 +42,15 @@ dependencies {
     api(project(":contracts"))
 
 
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
 
-    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     // theme 里引用了 Theme.SplashScreen，必须暴露给宿主（Androc）一起合并资源
-    api("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.activity:activity-compose:1.12.4")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    api("androidx.core:core-splashscreen:1.2.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -57,14 +58,23 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    implementation("org.connectbot:termlib:0.3.14")
+    implementation("org.connectbot:termlib:0.3.16")
 
     // 图片缩放手势（双指缩放 / 双击 / 边界回弹）直接用 Telephoto，
     // 比自己写 TransformableState 手感好得多，图片和文件预览共用。
-    implementation("me.saket.telephoto:zoomable:0.19.0")
+    implementation("me.saket.telephoto:zoomable:1.0.0-alpha02")
 
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+
+    // 远程配对二维码：CameraX 取景 + ZXing 纯 Java 解码（不引入 ML Kit / Play 服务）。
+    implementation("androidx.camera:camera-core:1.7.0")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
+    implementation("com.google.zxing:core:3.5.4")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

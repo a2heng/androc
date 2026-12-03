@@ -5,11 +5,30 @@
 | 字段 | 说明 |
 |---|---|
 | `url` | `http://host:port`；规范化后作为唯一键 |
-| `password` | Basic auth 密码，可为空 |
+| `password` | Basic auth 密码，可为空；远程配对时是 30 天会话令牌 |
 | `username` | 固定 `opencode` |
+| `kind` | `Local` / `Lan` / `Remote`，登录页按来源分区展示 |
 | `lastUsedAt` | 用列表顺序表示，最近成功连接在最前 |
 
-保存的连接只有 URL + 密码，最多 12 条。本机连接始终排在最前，其余按最近使用排序。
+保存的连接只有 URL + 密码 + 来源，最多 12 条。本机连接始终排在最前，其余按最近使用排序。
+
+### 1.1 三种来源
+
+| 来源 | 判定 | 登录方式 |
+|---|---|---|
+| 本机 | 回环地址（`127.0.0.1` / `localhost` / `::1`） | App 启动 proot + `opencode serve`，凭据自动注入 |
+| 局域网 | 私网 IPv4、`*.local`、单标签主机名 | 地址 + 端口 + 密码；可扫码配对 |
+| 远程 | 其余公网域名 / IP | 配对链接 / 二维码，或地址 + 密码 |
+
+登录页按发行版显示标签页：
+
+| 发行版 | 标签页 |
+|---|---|
+| `ui` | 局域网、远程 |
+| `oc` / `apk` | 本机、局域网、远程 |
+
+标签页只影响展示与默认项，不复制连接逻辑；底层仍是 `connect(url, password)`。
+
 
 ## 2. 本机连接
 
@@ -41,6 +60,30 @@
 | `https://` 且对方是纯 HTTP、地址在私有网段 | 自动降级为 `http://` 并提示 |
 | 密码 | 只从密码框读取 |
 
+### 远程配对
+
+远程标签页有两条路：配对链接 / 二维码，或手动地址 + 密码。协议与官方客户端一致。
+
+| 形状 | 例子 |
+|---|---|
+| 链接 | `http://host:4096/auth/connect/<code>` |
+| 二维码 JSON | `{"code":"…","urls":["http://192.168.1.5:4096","https://abc.example"]}` |
+
+流程：
+
+1. 电脑上运行 `opencode pair`（远程场景加 `--remote`），得到链接或二维码；
+2. 手机点「扫描二维码」（CameraX + ZXing，本地解码）或「粘贴」；
+3. `GET <url>/auth/connect/<code>`，成功返回 `{"token":"…"}`；
+4. 令牌直接作为 Basic auth 密码保存，`kind = Remote`，有效期 30 天；
+5. 二维码里有多个 `urls` 时按顺序尝试，任一成功即停；`401` 表示 code 已过期或已被使用。
+
+| 规则 | 说明 |
+|---|---|
+| 一次性 | code 只能用一次；服务端 5 分钟过期，令牌 30 天 |
+| 不落日志 | 链接和令牌只进 `SharedPreferences`，不进日志/分享内容 |
+| 相机 | `CAMERA` 权限按需申请；拒绝或无相机时保留粘贴路径 |
+| 手动兜底 | 公网地址 + 密码仍可直接登录，不强制配对 |
+
 ### 切换
 
 | 步骤 | 行为 |
@@ -52,7 +95,7 @@
 
 ### 删除
 
-- 登录页地址栏下拉列表右侧的删除按钮移除单条记录。
+- 登录页「最近连接」卡片右侧的删除按钮移除单条记录。
 - 删除只影响保存列表；服务器数据与当前已建立的连接保持不变。
 
 ## 5. 自动重连与保活
@@ -81,9 +124,11 @@
 
 | 责任 | 文件 |
 |---|---|
-| 连接状态、保存列表、重连 | `ui/src/main/java/com/a2heng/androc/ui/data/AppModel.kt` |
+| 连接状态、保存列表、重连、配对兑换 | `ui/src/main/java/com/a2heng/androc/ui/data/AppModel.kt` |
+| 配对链接解析与令牌兑换 | `ui/src/main/java/com/a2heng/androc/ui/data/Pairing.kt` |
 | URL 规范化、HTTP 客户端 | `ui/src/main/java/com/a2heng/androc/ui/data/OcClient.kt` |
-| 登录页与已保存连接下拉 | `ui/src/main/java/com/a2heng/androc/ui/ui/ConnectScreen.kt` |
+| 登录页、三类标签页、已保存连接 | `ui/src/main/java/com/a2heng/androc/ui/ui/ConnectScreen.kt` |
+| 二维码扫描（CameraX + ZXing） | `ui/src/main/java/com/a2heng/androc/ui/ui/QrScanDialog.kt` |
 | 本机组件启动与凭据注入 | `ui/src/main/java/com/a2heng/androc/ui/ui/LocalRuntimeDialog.kt`、`app/src/main/java/com/a2heng/androc/ThinRuntimeLauncher.java`、`app/src/main/java/com/a2heng/androc/MobileFrontendActivity.java` |
 | 前台保活 | `ui/src/main/java/com/a2heng/androc/ui/ConnectionService.kt` |
 | 本机密码 | `app/src/main/java/com/a2heng/androc/LocalRuntime.java` |

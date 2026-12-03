@@ -22,15 +22,15 @@ include(":ui")
   接收服务器地址和凭据，不启动任何进程。
 - 需要独立 UI APK 时，从同一个 `:ui` 模块组装，不复制代码。
 
-## 登录和设置合并
+## 登录和设置
 
-下一阶段 `ConnectScreen` 会合并进 `SettingsScreen`，统一为 **Setup**：
+登录页按连接来源分标签：`ui` 只有**局域网 / 远程**，`oc` / `apk` 多一个**本机**。
+远程标签支持配对链接、二维码扫描和地址+密码三种入口；保存的连接带来源标签，
+登录页与设置页的「管理」共用同一份列表。
 
-- 连接：本机内核 / 局域网 / 远程 / 官方 App 配对；
+- 连接：本机内核 / 局域网 / 远程 / 官方 App 配对链接；
 - 能力包：kernel pack、tools pack 的安装、更新、修复、卸载；
 - 存储与诊断。
-
-首次启动和“设置”打开的是同一个 Composable，不再有两套入口。
 
 ## UI 行为约定
 
@@ -39,7 +39,8 @@ include(":ui")
 | 能力 | 位置 | 说明 |
 | --- | --- | --- |
 | 默认模型 | `SettingsScreen.kt` + `AppModel.updateDefaultModel` | 选择页必须放在滚动 Column **外面**（用 `Box`），否则 `fillMaxSize` 被压成 0 高度，表现为「点默认模型没反应」；新建会话后调 `POST /api/session/{id}/model` 真正落到服务端 |
-| 保存连接 | `ConnectScreen.kt` + `AppModel.savedConnections` | 只有 ping 通过才写入；地址栏右侧箭头下拉、回填密码、可删除；改地址/密码或取消立即 `cancelConnect()` |
+| 保存连接 | `ConnectScreen.kt` + `AppModel.savedConnections` | 只有 ping 通过才写入；登录页「最近连接」可直接重连、可删除；改地址/密码或取消立即 `cancelConnect()`；每条带 `Local/Lan/Remote` 来源 |
+| 远程配对 | `AppModel.connectPairingLink` + `Pairing.kt` + `QrScanDialog.kt` | 与官方一致：`…/auth/connect/<code>` 或 `{code,urls}` JSON；`GET` 兑换出 30 天令牌当密码保存；code 一次性，401 提示过期；多地址逐个尝试；扫码只在本地解码，拒绝相机权限时保留粘贴 |
 | 连接重试 | `AppModel.connect` | 登录页第一次连不上停在原地（`hadConnected=false`），用过之后掉线才退避重连；`ON_RESUME` 补一次 |
 | 后台保活 | `ConnectionService.kt` + `OpenCodeRoot.kt` | 连上后前台服务保持 SSE；`ON_RESUME` 调 `ensureKeepAlive()` 补启动（宿主在 `onCreate` 自动连接时可能被系统拒绝 FGS） |
 | 路径统一 | `Models.kt` → `normPath` / `isAbsolutePath` / `joinPath` | 服务端返回的 `\` 统一成 `/`；`C:` 的上一级是 `C:/` |
