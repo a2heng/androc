@@ -1323,166 +1323,156 @@ private fun ChatComposer(
                     ) { attachmentPreview = null }
                 }
             }
-            // COUI MessageInputBar 风格：附件动作在上，整条输入栏是一颗悬浮胶囊。
-            AnimatedVisibility(
-                visible = actionsOpen,
-                enter = androidx.compose.animation.fadeIn(
-                    animationSpec = tween(durationMillis = 110),
-                ) + androidx.compose.animation.scaleIn(
-                    initialScale = 0.94f,
-                    animationSpec = tween(
-                        durationMillis = 140,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                    ),
-                ),
-                exit = androidx.compose.animation.fadeOut(
-                    animationSpec = tween(durationMillis = 90),
-                ),
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 22.dp, end = 12.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ComposerAction(Icons.Rounded.AddPhotoAlternate, "图片", 26, MaterialTheme.colorScheme.primary, onPickImage)
-                    ComposerAction(Icons.Rounded.NoteAdd, "文件", 24, MaterialTheme.colorScheme.primary, onPickFile)
-                    ComposerAction(Icons.Rounded.Terminal, "命令", 23, MaterialTheme.colorScheme.primary, onPickCommand)
-                }
-            }
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickableNoRipple { actionsOpen = !actionsOpen },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = if (actionsOpen) "收起" else "添加",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp).rotate(rotation),
+                    )
+                }
+                AnimatedVisibility(
+                    visible = actionsOpen,
+                    enter = androidx.compose.animation.fadeIn(
+                        animationSpec = tween(durationMillis = 110),
+                    ) + androidx.compose.animation.scaleIn(
+                        initialScale = 0.92f,
+                        animationSpec = tween(
+                            durationMillis = 140,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
                     ),
-                    shadowElevation = 6.dp,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.weight(1f),
+                    exit = androidx.compose.animation.fadeOut(
+                        animationSpec = tween(durationMillis = 90),
+                    ) + androidx.compose.animation.scaleOut(
+                        targetScale = 0.92f,
+                        animationSpec = tween(
+                            durationMillis = 100,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    ),
                 ) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .padding(horizontal = 5.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.Bottom,
+                        Modifier.padding(start = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickableNoRipple { actionsOpen = !actionsOpen },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = if (actionsOpen) "收起" else "添加",
-                                tint = if (actionsOpen) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp).rotate(rotation),
-                            )
-                        }
-                        val hint = when {
-                            !busy -> "发消息给 opencode…"
-                            model.sendMode == "steer" -> "运行中 · 引导当前回答"
-                            model.sendMode == "interrupt" -> "运行中 · 中断后发送"
-                            else -> "运行中 · 结束后再发"
-                        }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            BasicTextField(
-                                value = value,
-                                onValueChange = onChange,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                maxLines = 5,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequester)
-                                    .padding(end = if (value.isEmpty()) 0.dp else 22.dp),
-                                decorationBox = { inner ->
-                                    Box {
-                                        if (value.isEmpty() && !actionsOpen) {
-                                            Text(
-                                                hint,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        inner()
+                        ComposerAction(Icons.Rounded.AddPhotoAlternate, "图片", 26, MaterialTheme.colorScheme.primary, onPickImage)
+                        ComposerAction(Icons.Rounded.NoteAdd, "文件", 24, MaterialTheme.colorScheme.primary, onPickFile)
+                        ComposerAction(Icons.Rounded.Terminal, "命令", 23, MaterialTheme.colorScheme.primary, onPickCommand)
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                val hint = when {
+                    !busy -> "发消息给 opencode…"
+                    model.sendMode == "steer" -> "运行中 · 引导当前回答"
+                    model.sendMode == "interrupt" -> "运行中 · 中断后发送"
+                    else -> "运行中 · 结束后再发"
+                }
+                // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
+                Surface(
+                    color = AndrocColor.Medium,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    ),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                ) {
+                    Box(
+                        Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onChange,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            maxLines = 5,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .padding(end = if (value.isEmpty()) 0.dp else 24.dp),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (value.isEmpty() && !actionsOpen) {
+                                        Text(
+                                            hint,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                },
-                            )
-                            // 清空按钮贴在输入框右上角；点了先弹确认，避免误删刚打的字
-                            if (value.isNotEmpty()) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .clickableNoRipple { confirmClear = true },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "清空输入",
-                                        modifier = Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    inner()
                                 }
+                            },
+                        )
+                        // 清空按钮贴在输入框右上角；点了先弹确认，避免误删刚打的字
+                        if (value.isNotEmpty()) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .clickableNoRipple { confirmClear = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "清空输入",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        val hasContent = value.isNotBlank() || attachments.isNotEmpty()
-                        val stopMode = !hasContent && busy
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        hasContent -> MaterialTheme.colorScheme.primary
-                                        stopMode -> MaterialTheme.colorScheme.error
-                                        else -> Color.Transparent
-                                    },
-                                )
-                                .then(
-                                    if (hasContent || stopMode) {
-                                        Modifier.clickableNoRipple {
-                                            if (hasContent) onSend() else onStop()
-                                        }
-                                    } else Modifier,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (stopMode) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = if (stopMode) "停止" else "发送",
-                                tint = when {
-                                    hasContent -> MaterialTheme.colorScheme.onPrimary
-                                    stopMode -> MaterialTheme.colorScheme.onError
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                },
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
                     }
+                }
+                Spacer(Modifier.width(6.dp))
+                val hasContent = value.isNotBlank() || attachments.isNotEmpty()
+                val stopMode = !hasContent && busy
+                FloatingActionButton(
+                    onClick = {
+                        when {
+                            hasContent -> onSend()
+                            stopMode -> onStop()
+                        }
+                    },
+                    modifier = Modifier
+                        .size(42.dp)
+                        .alpha(if (hasContent || stopMode) 1f else 0.45f),
+                    containerColor = when {
+                        hasContent -> MaterialTheme.colorScheme.primary
+                        stopMode -> MaterialTheme.colorScheme.error
+                        else -> AndrocColor.Medium
+                    },
+                    contentColor = when {
+                        hasContent -> MaterialTheme.colorScheme.onPrimary
+                        stopMode -> MaterialTheme.colorScheme.onError
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        if (stopMode) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = if (stopMode) "停止" else "发送",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
             }
