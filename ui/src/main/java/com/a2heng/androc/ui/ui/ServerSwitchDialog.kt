@@ -40,6 +40,7 @@ fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
                             onDismiss()
                             model.switchTo(saved)
                         },
+                        opaque = true,
                     ) {
                         Row(
                             Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

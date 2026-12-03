@@ -392,6 +392,7 @@ fun CouiPrimaryButton(
 fun CouiCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    opaque: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(Coui.radiusCard)
@@ -400,7 +401,7 @@ fun CouiCard(
             .fillMaxWidth()
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .background(CouiTheme.colors.card)
+            .background(if (opaque) CouiTheme.colors.surfaceVariant else CouiTheme.colors.card)
             .border(1.dp, CouiTheme.colors.outlineVariant, shape)
             .padding(vertical = 4.dp),
         content = content,
@@ -585,12 +586,18 @@ fun CouiDialog(
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CouiCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    CouiText(title, style = CouiTheme.type.title)
-                    Spacer(Modifier.height(12.dp))
-                    content()
-                }
+            val shape = RoundedCornerShape(Coui.radiusDialog)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(CouiTheme.colors.surface)
+                    .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                CouiText(title, style = CouiTheme.type.title)
+                Spacer(Modifier.height(12.dp))
+                content()
             }
         }
     }
