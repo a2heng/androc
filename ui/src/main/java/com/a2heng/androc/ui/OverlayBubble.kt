@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -19,6 +20,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import com.a2heng.androc.ui.ui.themeAccentColor
 import kotlin.math.abs
 
 /**
@@ -37,6 +40,8 @@ object OverlayBubble {
 
     private var view: View? = null
     private var root: View? = null
+    private var iconView: ImageView? = null
+    private var bubbleContainer: FrameLayout? = null
     private var dot: View? = null
     private var label: TextView? = null
     private var windowManager: WindowManager? = null
@@ -45,7 +50,6 @@ object OverlayBubble {
     private var baseState = State.Idle
     private val handler = Handler(Looper.getMainLooper())
     private var restoreJob: Runnable? = null
-    private var fadeJob: Runnable? = null
 
     fun canShow(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(context)
@@ -93,7 +97,6 @@ object OverlayBubble {
                     runCatching { wm.updateViewLayout(r, lp) }
                 }
             }
-            scheduleFade()
         }
     }
 
@@ -105,23 +108,25 @@ object OverlayBubble {
         windowManager = wm
         val density = app.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
+        val prefs = app.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
         val night = (app.resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val bubbleColor = if (night) 0xFF1C1C1E.toInt() else 0xFFF7F7F8.toInt()
-        val iconColor = if (night) Color.WHITE else 0xFF16181C.toInt()
+        val style = prefs.getString("overlay_style", "follow") ?: "follow"
+        val (bubbleColor, iconColor) = styleColors(style, night, prefs, app)
         val borderColor = if (night) 0x33FFFFFF else 0x1F000000
+        val alpha = opacityValue(prefs.getString("overlay_opacity", "semi"))
 
         val row = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipToPadding = false
-            // 刚出现时必须是不透明的，只有空闲计时到了才淡出。
-            alpha = 1f
+            // 固定透明度，由设置决定，不随触摸/状态变化。
+            this.alpha = alpha
         }
 
         val labelView = TextView(app).apply {
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.WHITE)
             setPadding(dp(10), dp(5), dp(10), dp(5))
             background = GradientDrawable().apply {
@@ -138,6 +143,7 @@ object OverlayBubble {
         ).apply { rightMargin = dp(8) })
 
         val bubble = FrameLayout(app)
+        bubbleContainer = bubble
         val icon = ImageView(app).apply {
             setImageResource(R.drawable.ic_bubble_terminal)
             setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
@@ -148,9 +154,10 @@ object OverlayBubble {
                 setColor(bubbleColor)
                 setStroke(dp(1), borderColor)
             }
-            setPadding(dp(13), dp(13), dp(13), dp(13))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
         }
-        bubble.addView(icon, FrameLayout.LayoutParams(dp(52), dp(52)))
+        iconView = icon
+        bubble.addView(icon, FrameLayout.LayoutParams(dp(42), dp(42)))
 
         val dotView = View(app).apply {
             background = GradientDrawable().apply {
@@ -161,12 +168,12 @@ object OverlayBubble {
         }
         dot = dotView
         // 状态点放在圆内部右下角，不突到圆外。
-        bubble.addView(dotView, FrameLayout.LayoutParams(dp(11), dp(11), Gravity.BOTTOM or Gravity.END).apply {
-            bottomMargin = dp(6)
-            rightMargin = dp(6)
+        bubble.addView(dotView, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.BOTTOM or Gravity.END).apply {
+            bottomMargin = dp(8)
+            rightMargin = dp(8)
         })
 
-        row.addView(bubble, LinearLayout.LayoutParams(dp(52), dp(52)))
+        row.addView(bubble, LinearLayout.LayoutParams(dp(42), dp(42)))
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -183,7 +190,7 @@ object OverlayBubble {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val prefs = app.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
-            x = prefs.getInt("overlay_x", app.resources.displayMetrics.widthPixels - dp(76))
+            x = prefs.getInt("overlay_x", app.resources.displayMetrics.widthPixels - dp(66))
             y = prefs.getInt("overlay_y", dp(240))
             clamp(
                 app.resources.displayMetrics.widthPixels,
@@ -201,7 +208,6 @@ object OverlayBubble {
         bubble.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    wake()
                     downX = event.rawX
                     downY = event.rawY
                     startX = lp.x
@@ -230,7 +236,6 @@ object OverlayBubble {
                         app.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
                             .edit().putInt("overlay_x", lp.x).putInt("overlay_y", lp.y).apply()
                     }
-                    scheduleFade()
                     true
                 }
                 else -> false
@@ -239,6 +244,7 @@ object OverlayBubble {
 
         view = row
         root = row
+        row.alpha = alpha
         runCatching { wm.addView(row, lp) }
         row.post {
             clamp(
@@ -249,14 +255,13 @@ object OverlayBubble {
             runCatching { wm.updateViewLayout(row, lp) }
         }
         apply(state)
-        wake()
-        scheduleFade()
     }
 
     fun hide() {
         val v = view ?: return
-        fadeJob?.let { handler.removeCallbacks(it) }
         view = null
+        iconView = null
+        bubbleContainer = null
         root = null
         dot = null
         label = null
@@ -278,22 +283,69 @@ object OverlayBubble {
     private fun dp(v: View, value: Int): Int =
         (value * v.resources.displayMetrics.density).toInt()
 
-    /** 空闲一段时间后半透明，不挡视线；有操作或运行中恢复不透明。 */
-    private fun scheduleFade() {
-        fadeJob?.let { handler.removeCallbacks(it) }
-        val r = root ?: return
-        if (state != State.Idle) {
-            r.animate().alpha(1f).setDuration(150).start()
-            return
+    /** 设置变化后立即套用到已显示的悬浮球。 */
+    fun refresh(context: Context) {
+        val v = root ?: return
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
+        val night = (app.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val style = prefs.getString("overlay_style", "follow") ?: "follow"
+        val (bubbleColor, iconColor) = styleColors(style, night, prefs, app)
+        v.alpha = opacityValue(prefs.getString("overlay_opacity", "semi"))
+        iconView?.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+        val density = app.resources.displayMetrics.density
+        bubbleContainer?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(bubbleColor)
+            setStroke((1 * density).toInt(), if (night) 0x33FFFFFF else 0x1F000000)
         }
-        fadeJob = Runnable {
-            if (state == State.Idle) r.animate().alpha(0.45f).setDuration(350).start()
-        }.also { handler.postDelayed(it, 3000) }
     }
 
-    private fun wake() {
-        fadeJob?.let { handler.removeCallbacks(it) }
-        root?.animate()?.alpha(1f)?.setDuration(120)?.start()
+    private fun opacityValue(key: String?): Float = when (key) {
+        "solid" -> 1f
+        "very" -> 0.45f
+        else -> 0.75f
+    }
+
+    private fun styleColors(
+        style: String,
+        night: Boolean,
+        prefs: SharedPreferences,
+        context: Context,
+    ): Pair<Int, Int> {
+        if (style == "black") return 0xFF000000.toInt() to Color.WHITE
+        if (style == "white") return 0xFFFFFFFF.toInt() to 0xFF111111.toInt()
+
+        // 跟随主题：严格用 App 当前主题，不去壁纸取色；
+        // 只有主题本身选的是「跟随系统取色」时才用系统 accent。
+        val mode = prefs.getString("theme_mode", "mono") ?: "mono"
+        val appearance = prefs.getString("appearance", "system") ?: "system"
+        val dark = when (appearance) {
+            "dark" -> true
+            "light" -> false
+            else -> night
+        }
+        if (mode == "mono") {
+            return if (dark) 0xFF1C1C1E.toInt() to Color.WHITE
+            else 0xFFF7F7F8.toInt() to 0xFF111111.toInt()
+        }
+        val accent = if (mode == "dynamic" && Build.VERSION.SDK_INT >= 31) {
+            runCatching {
+                context.getColor(android.R.color.system_accent1_500)
+            }.getOrDefault(if (dark) 0xFF1A8CFF.toInt() else 0xFF0080FF.toInt())
+        } else {
+            themeAccentColor(mode, dark).toArgb()
+        }
+        return accent to if (luminance(accent) > 0.65f) 0xFF111111.toInt() else Color.WHITE
+    }
+
+    private fun luminance(color: Int): Float {
+        val r = android.graphics.Color.red(color) / 255f
+        val g = android.graphics.Color.green(color) / 255f
+        val b = android.graphics.Color.blue(color) / 255f
+        return 0.299f * r + 0.587f * g + 0.114f * b
     }
 
     private fun openApp(context: Context) {

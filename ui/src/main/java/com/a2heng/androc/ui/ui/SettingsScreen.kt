@@ -11,15 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,11 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +36,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -326,6 +318,35 @@ fun SettingsScreen(model: AppModel) {
                         model.updateOverlayBubble(checked)
                     }
                 },
+            )
+        }
+
+        if (model.overlayBubble && overlayAllowed) {
+            Text(
+                "透明度",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            val opacityKeys = listOf("very", "semi", "solid")
+            CouiSegmented(
+                labels = listOf("极透明", "半透明", "不透明"),
+                selectedIndex = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
+                onSelected = { model.updateOverlayOpacity(opacityKeys[it]) },
+            )
+            Text(
+                "颜色",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            val styleKeys = listOf("black", "white", "follow")
+            CouiSegmented(
+                labels = listOf("黑色", "白色", "跟随主题"),
+                selectedIndex = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
+                onSelected = { model.updateOverlayStyle(styleKeys[it]) },
             )
         }
 

@@ -1,14 +1,10 @@
 package com.a2heng.androc.ui.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,14 +31,14 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +79,8 @@ fun SessionsScreen(
     val grouped = model.sessionsGroupByFolder
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showServers by rememberSaveable { mutableStateOf(false) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val list = remember(model.sessions, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) model.sessions
@@ -105,10 +103,24 @@ fun SessionsScreen(
             .sortedByDescending { entry -> entry.value.maxOf { it.updated } }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 排序也当成普通按钮，和其余按钮一起右对齐、一起参与收纳。
+        // 左右内边距 20dp，每个按钮 40dp、间隔 10dp：k 个按钮 + 「⋯」需要 60 + 50k；
+        // 七个按钮全显示（无需「⋯」）需要 360dp。放不下时从左边整组往「⋯」里收。
+        val totalActions = 7
+        val visibleCount = when {
+            maxWidth >= 360.dp -> 7
+            maxWidth >= 310.dp -> 5
+            maxWidth >= 260.dp -> 4
+            maxWidth >= 210.dp -> 3
+            maxWidth >= 160.dp -> 2
+            maxWidth >= 110.dp -> 1
+            else -> 0
+        }
+        val firstVisible = totalActions - visibleCount
         Column(Modifier.fillMaxSize()) {
-            // 顶部：搜索时整行变成搜索栏，最右侧是关闭叉（与加号同位置）；
-            // 平时：数量 + 排序在左，搜索/服务器/加号在右。
+            // 顶部：搜索时整行变成搜索栏，最右侧是关闭叉；
+            // 平时：所有按钮（含排序）统一右对齐，放不下时一起收进「⋯」。
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -167,32 +179,174 @@ fun SessionsScreen(
                         query = ""
                     }
                 } else {
-                    Text(
-                        "共 ${list.size} 个会话",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    SortToggle(grouped) { model.updateSessionsGroupByFolder(!grouped) }
+                    // 所有按钮一视同仁，统一右对齐；宽度不够时从左往右依次收进「⋯」。
                     Spacer(Modifier.weight(1f))
-                    TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
-                    Spacer(Modifier.width(6.dp))
-                    TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .background(AndrocColor.Soft, CircleShape)
-                            .clickableNoRipple(onNewSession),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Add,
-                            contentDescription = "新建会话",
-                            modifier = Modifier.size(21.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                    if (firstVisible <= 0) {
+                        TopBarCircle(
+                            if (grouped) Icons.Rounded.FolderOpen else Icons.Rounded.Schedule,
+                            if (grouped) "按文件夹排序" else "按时间排序",
+                            onClick = { model.updateSessionsGroupByFolder(!grouped) },
                         )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 1) {
+                        TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 2) {
+                        TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 3) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .background(AndrocColor.Soft, CircleShape)
+                                .clickableNoRipple(onNewSession),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = "新建会话",
+                                modifier = Modifier.size(21.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 4) {
+                        TopBarCircle(Icons.Rounded.FolderOpen, "文件") {
+                            com.a2heng.androc.ui.FilesActivity.start(context)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 5) {
+                        TopBarCircle(Icons.Rounded.Terminal, "终端") {
+                            com.a2heng.androc.ui.TerminalActivity.start(context)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (firstVisible <= 6) {
+                        TopBarCircle(Icons.Rounded.Settings, "设置") {
+                            com.a2heng.androc.ui.SettingsActivity.start(context)
+                        }
+                    }
+                    if (firstVisible > 0) {
+                        if (firstVisible <= 6) Spacer(Modifier.width(10.dp))
+                        Box {
+                            TopBarCircle(Icons.Rounded.MoreVert, "更多") { showMore = true }
+                            DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                if (firstVisible > 0) {
+                                    // 两种排序都列出来，当前使用的标色，点击直接切到对应方式。
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "按时间排序",
+                                                color = if (!grouped) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Schedule,
+                                                null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = if (!grouped) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                        onClick = {
+                                            showMore = false
+                                            model.updateSessionsGroupByFolder(false)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "按文件夹排序",
+                                                color = if (grouped) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.FolderOpen,
+                                                null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = if (grouped) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                        onClick = {
+                                            showMore = false
+                                            model.updateSessionsGroupByFolder(true)
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                }
+                                if (firstVisible > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text("搜索") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            searchOpen = true
+                                        },
+                                    )
+                                }
+                                if (firstVisible > 2) {
+                                    DropdownMenuItem(
+                                        text = { Text("切换服务器") },
+                                        leadingIcon = { Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            showServers = true
+                                        },
+                                    )
+                                }
+                                if (firstVisible > 3) {
+                                    DropdownMenuItem(
+                                        text = { Text("新建会话") },
+                                        leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            onNewSession()
+                                        },
+                                    )
+                                }
+                                if (firstVisible > 4) HorizontalDivider()
+                                if (firstVisible > 4) {
+                                    DropdownMenuItem(
+                                        text = { Text("文件") },
+                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            com.a2heng.androc.ui.FilesActivity.start(context)
+                                        },
+                                    )
+                                }
+                                if (firstVisible > 5) {
+                                    DropdownMenuItem(
+                                        text = { Text("终端") },
+                                        leadingIcon = { Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            com.a2heng.androc.ui.TerminalActivity.start(context)
+                                        },
+                                    )
+                                }
+                                if (firstVisible > 6) {
+                                    DropdownMenuItem(
+                                        text = { Text("设置") },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showMore = false
+                                            com.a2heng.androc.ui.SettingsActivity.start(context)
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -280,56 +434,6 @@ private fun TopBarCircle(
             contentDescription = description,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-@Composable
-private fun SortToggle(grouped: Boolean, onToggle: () -> Unit) {
-    Surface(
-        color = AndrocColor.MediumStrong,
-        contentColor = MaterialTheme.colorScheme.primary,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-        modifier = Modifier
-            .height(36.dp)
-            .clickableNoRipple(onToggle),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                if (grouped) Icons.Rounded.FolderOpen else Icons.Rounded.Schedule,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                if (grouped) "按文件夹" else "按时间",
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SortLabel(text: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) AndrocColor.MediumStrong
-        else AndrocColor.Medium,
-        contentColor = if (selected) AndrocColor.Deep
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-        modifier = Modifier.clickableNoRipple(onClick),
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         )
     }
 }

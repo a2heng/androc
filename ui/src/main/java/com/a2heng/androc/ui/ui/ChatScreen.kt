@@ -4,16 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.ui.platform.LocalView
-import android.view.View
-import android.graphics.Rect
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,9 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -33,7 +26,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,8 +42,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,7 +59,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -88,38 +77,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.UTurnLeft
-import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -134,10 +110,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.navigationevent.compose.NavigationEventHandler
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.NavigationEventInfo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -154,15 +131,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.pointer.pointerInput
@@ -171,8 +145,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.Attachment
 import com.a2heng.androc.ui.data.CommandInfo
@@ -180,16 +152,12 @@ import com.a2heng.androc.ui.data.FormField
 import com.a2heng.androc.ui.data.FormInfo
 import com.a2heng.androc.ui.data.Msg
 import com.a2heng.androc.ui.data.Part
-import com.a2heng.androc.ui.data.PermissionReq
 import com.a2heng.androc.ui.data.SessionInfo
-import com.a2heng.androc.ui.data.ShellInfo
 import com.a2heng.androc.ui.data.Tokens
 import com.a2heng.androc.ui.data.formatCost
 import com.a2heng.androc.ui.data.friendlyError
 import com.a2heng.androc.ui.data.formatTokens
 import com.a2heng.androc.ui.data.rateLabel
-import com.a2heng.androc.ui.data.str
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -199,12 +167,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
+fun ChatScreen(
+    model: AppModel,
+    session: SessionInfo,
+    wide: Boolean = false,
+    standalone: Boolean = false,
+    onClose: () -> Unit = {},
+) {
     var input by remember(session.id) { mutableStateOf(model.draft(session.id)) }
     var pickModel by remember { mutableStateOf(false) }
     var pickAgent by remember { mutableStateOf(false) }
@@ -225,6 +198,14 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     var showUsage by remember { mutableStateOf(false) }
     var showFilePicker by remember { mutableStateOf(false) }
     var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
+    var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var backEdge by remember { androidx.compose.runtime.mutableIntStateOf(androidx.activity.BackEventCompat.EDGE_LEFT) }
+    // Nav3 的 NavDisplay 会把真实的返回栈放进 backInfo；这里没有栈，
+    // 至少告诉系统“退回列表”是一个有效的返回目标。
+    val navBackState = rememberNavigationEventState(
+        currentInfo = NavigationEventInfo.None,
+        backInfo = listOf(NavigationEventInfo.None),
+    )
     var shellsExpanded by remember { mutableStateOf(false) }
     var goalExpanded by remember { mutableStateOf(false) }
     val runningShells = model.shells.filter { it.sessionID == session.id }
@@ -339,20 +320,66 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     val contextColor = contextPct?.let {
         contextUsageColor(it, MaterialTheme.colorScheme.background.luminanceIsDark())
     } ?: MaterialTheme.colorScheme.onSurfaceVariant
-    BackHandler(enabled = innerPage == null) {
-        if (imeVisibleState) {
-            keyboard?.hide()
-        } else {
-            model.closeSession()
-            model.refreshSessions()
+    if (!standalone) {
+    // 新版 NavigationEvent 管线（Navigation 3 / Material3 同款），
+    // 不再用已废弃的 PredictiveBackHandler。
+    LaunchedEffect(navBackState) {
+        snapshotFlow { navBackState.transitionState }.collect { ts ->
+            if (ts is NavigationEventTransitionState.InProgress) {
+                val ev = ts.latestEvent
+                backProgress = ev.progress
+                backEdge = if (ev.swipeEdge == 1) {
+                    androidx.activity.BackEventCompat.EDGE_RIGHT
+                } else {
+                    androidx.activity.BackEventCompat.EDGE_LEFT
+                }
+            } else {
+                backProgress = 0f
+            }
         }
     }
-    BackHandler(enabled = innerPage != null) {
-        innerPage = null
-        model.closeGit()
+    NavigationEventHandler(
+        state = navBackState,
+        isBackEnabled = innerPage == null && !imeVisibleState,
+        onBackCancelled = {
+            backProgress = 0f
+        },
+        onBackCompleted = {
+            val startP = backProgress.coerceIn(0f, 1f)
+            scope.launch {
+                androidx.compose.animation.core.animate(
+                    startP,
+                    1f,
+                    animationSpec = tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                ) { value, _ -> backProgress = value }
+                model.closeSession()
+                model.refreshSessions()
+            }
+        },
+    )
+    }
+    // 内层文件/终端页仍用普通返回；聊天页只用 NavigationEvent，避免任何旧的
+    // AndroidX BackHandler 把 Activity 切到 legacy 返回路径。
+    if (innerPage != null) {
+        BackHandler(enabled = true) {
+            innerPage = null
+            model.closeGit()
+        }
     }
 
     Scaffold(
+        modifier = Modifier.graphicsLayer {
+            val p = backProgress.coerceIn(0f, 1f)
+            if (p > 0f) {
+                val direction = if (backEdge == androidx.activity.BackEventCompat.EDGE_RIGHT) -1f else 1f
+                translationX = size.width * p * direction
+                val scale = 1f - 0.18f * p
+                scaleX = scale
+                scaleY = scale
+                shape = RoundedCornerShape(deviceCorner * p)
+                clip = true
+            }
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (innerPage == null) {
@@ -378,6 +405,8 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                                 if (innerPage != null) {
                                     innerPage = null
                                     model.closeGit()
+                                } else if (standalone) {
+                                    onClose()
                                 } else {
                                     model.closeSession()
                                     model.refreshSessions()
@@ -398,10 +427,17 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        // 标题带上项目名，避免在同名会话之间走错。
+                        val projectName = session.directory.trimEnd('/')
+                            .substringAfterLast('/')
+                            .ifBlank { session.directory }
                         Text(
-                            session.shortTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            if (projectName.isBlank()) session.shortTitle
+                            else "$projectName · ${session.shortTitle}",
+                            // 标题要比下面的模型/模式胶囊更有分量，避免顶栏上下颠倒。
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -522,7 +558,9 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                             innerPage = 3
                         }
                     },
-                    onCache = { model.openCache(session) },
+                    onCache = {
+                        com.a2heng.androc.ui.CacheActivity.start(context, session)
+                    },
                     onFiles = {
                         if (innerPage == 1) {
                             innerPage = null
@@ -533,6 +571,8 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                         }
                     },
                     onTerminal = {
+                        // 会话内的终端和文件 / Git 一样是内层页，返回先回会话，
+                        // 不启动独立 Activity。
                         if (innerPage == 2) {
                             innerPage = null
                             model.closeGit()

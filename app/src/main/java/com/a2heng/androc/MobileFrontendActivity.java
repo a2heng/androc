@@ -351,11 +351,17 @@ public class MobileFrontendActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        android.content.SharedPreferences prefs = getSharedPreferences("opencode-mobile", MODE_PRIVATE);
-        if (prefs.getBoolean("overlay_bubble", false)
-                && android.provider.Settings.canDrawOverlays(this)) {
-            com.a2heng.androc.ui.OverlayBubble.INSTANCE.show(this);
-        }
+        // 进入本 App 的其他 Activity（会话/文件/终端/设置）时也会 onStop，
+        // 这时不能弹悬浮球；等整个进程真正退到后台再显示。
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            android.content.SharedPreferences prefs = getSharedPreferences("opencode-mobile", MODE_PRIVATE);
+            boolean background = !androidx.lifecycle.ProcessLifecycleOwner.get().getLifecycle()
+                    .getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED);
+            if (background && prefs.getBoolean("overlay_bubble", false)
+                    && android.provider.Settings.canDrawOverlays(this)) {
+                com.a2heng.androc.ui.OverlayBubble.INSTANCE.show(this);
+            }
+        }, 350);
     }
 
     @Override

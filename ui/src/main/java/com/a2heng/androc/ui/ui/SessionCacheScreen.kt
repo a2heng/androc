@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -45,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.CacheStep
 import com.a2heng.androc.ui.data.SessionInfo
-import com.a2heng.androc.ui.data.Tokens
 import com.a2heng.androc.ui.data.formatCost
 import com.a2heng.androc.ui.data.formatTokens
 import com.a2heng.androc.ui.data.rateColorHint
@@ -75,6 +72,7 @@ fun SessionCacheScreen(
     session: SessionInfo,
     onBack: () -> Unit,
     onOpenChat: (SessionInfo) -> Unit,
+    standalone: Boolean = false,
 ) {
     LaunchedEffect(session.id) {
         if (model.cacheDetail?.session?.id != session.id) model.loadCacheDetail(session)
@@ -87,33 +85,40 @@ fun SessionCacheScreen(
         animationSpec = tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "cache-enter",
     )
-    val motion = maxOf(backProgress, enterProgress)
+    // 独立 Activity 里由系统做 Activity 级预测式返回，页面本身不再自绘。
+    val motion = if (standalone) 0f else maxOf(backProgress, enterProgress)
     val deviceCorner = rememberDeviceCornerRadius()
-    val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
-    if (backOwner != null) {
-        PredictiveBackHandler { events ->
-            try {
-                events.collect { event -> backProgress = event.progress }
-                onBack()
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                backProgress = 0f
-                throw cancel
+    if (!standalone) {
+        val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+        if (backOwner != null) {
+            PredictiveBackHandler { events ->
+                try {
+                    events.collect { event -> backProgress = event.progress }
+                    onBack()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    backProgress = 0f
+                    throw cancel
+                }
             }
+        } else {
+            BackHandler { onBack() }
         }
-    } else {
-        BackHandler { onBack() }
     }
 
     val detail = model.cacheDetail?.takeIf { it.session.id == session.id }
     val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
 
     Scaffold(
-        modifier = Modifier
-            .clip(RoundedCornerShape(deviceCorner * motion))
-            .graphicsLayer {
-                // 子页返回：不移动，只淡出；干净利落
-                alpha = 1f - motion
-            },
+        modifier = if (standalone) {
+            Modifier
+        } else {
+            Modifier
+                .clip(RoundedCornerShape(deviceCorner * motion))
+                .graphicsLayer {
+                    // 子页返回：不移动，只淡出；干净利落
+                    alpha = 1f - motion
+                }
+        },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(

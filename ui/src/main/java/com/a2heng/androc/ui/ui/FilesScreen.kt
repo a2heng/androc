@@ -18,10 +18,9 @@ import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,31 +28,23 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,24 +56,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.FsEntry
-import com.a2heng.androc.ui.data.isAbsolutePath
-import com.a2heng.androc.ui.data.joinPath
 import com.a2heng.androc.ui.data.normPath
 
 @Composable
 fun FilesScreen(
     model: AppModel,
     wide: Boolean = false,
+    standalone: Boolean = false,
     startDir: String? = null,
     listWidth: androidx.compose.ui.unit.Dp = 320.dp,
 ) {
@@ -94,7 +80,7 @@ fun FilesScreen(
     }
 
     val rootBase = model.fsBase()
-    BackHandler(enabled = model.openFile != null || parentDir(model.fsDir, rootBase) != null) {
+    BackHandler(enabled = !standalone && (model.openFile != null || parentDir(model.fsDir, rootBase) != null)) {
         if (model.openFile != null) {
             model.closeFile()
         } else {
@@ -172,12 +158,66 @@ private fun FsListPane(model: AppModel) {
             if (model.fsLoading) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             }
-            IconButton(onClick = { folderName = ""; creatingFolder = true }) {
-                Icon(
-                    Icons.Rounded.CreateNewFolder,
-                    contentDescription = "新建文件夹",
-                    modifier = Modifier.size(20.dp),
+        }
+
+        // 固定一行：平时右侧是「新建文件夹」，点开后原地变成输入框和创建/取消，
+        // 行高不变，下面的列表不会跳。
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            if (creatingFolder) {
+                FolderNameInput(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.width(4.dp))
+                TextButton(
+                    enabled = folderName.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    onClick = {
+                        val name = folderName.trim().trim('/')
+                        creatingFolder = false
+                        folderName = ""
+                        if (name.isNotEmpty()) {
+                            model.createFolder(model.fsDir, name) {
+                                model.loadDir(model.fsDir)
+                            }
+                        }
+                    },
+                ) { Text("创建") }
+                TextButton(
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    onClick = {
+                        creatingFolder = false
+                        folderName = ""
+                    },
+                ) { Text("取消") }
+            } else {
+                Surface(
+                    color = AndrocColor.Pill,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clickableNoRipple {
+                        folderName = ""
+                        creatingFolder = true
+                    },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.CreateNewFolder,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("新建文件夹", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
 
@@ -253,52 +293,6 @@ private fun FsListPane(model: AppModel) {
         }
     }
 
-    if (creatingFolder) {
-        AppDialog(
-            onDismissRequest = { creatingFolder = false },
-            title = { Text("新建文件夹") },
-            text = {
-                Column {
-                    Text(
-                        pathLabel(rootBase, model.fsDir),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = folderName,
-                        onValueChange = { folderName = it },
-                        placeholder = { Text("新文件夹名称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = folderName.isNotBlank(),
-                    onClick = {
-                        val name = folderName.trim().trim('/')
-                        creatingFolder = false
-                        folderName = ""
-                        if (name.isNotEmpty()) {
-                            model.createFolder(model.fsDir, name) {
-                                model.loadDir(model.fsDir)
-                            }
-                        }
-                    },
-                ) { Text("创建") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    creatingFolder = false
-                    folderName = ""
-                }) { Text("取消") }
-            },
-        )
-    }
 }
 
 private fun fullPath(root: String, relative: String): String = FsNav.join(root, relative)

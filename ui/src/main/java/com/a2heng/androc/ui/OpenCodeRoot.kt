@@ -5,10 +5,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.AppModelStore
 import com.a2heng.androc.ui.data.AutomationBridge
 import com.a2heng.androc.ui.data.SharedPayload
 import com.a2heng.androc.ui.ui.AppRoot
@@ -63,7 +64,9 @@ fun OpenCodeMobileRoot(
     toolsBundled: Boolean = false,
     onSharedConsumed: () -> Unit = {},
 ) {
-    val model: AppModel = viewModel()
+    val model: AppModel = AppModelStore.get(
+        LocalContext.current.applicationContext as android.app.Application,
+    )
     DisposableEffect(model) {
         AutomationBridge.model = model
         onDispose {

@@ -33,18 +33,16 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,8 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
@@ -73,20 +69,15 @@ fun AppRoot(model: AppModel) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         MainScreen(model, wide, tab, onTab = { tab = it })
         val current = model.current
-        if (current != null && !wide && tab == 0) {
-            ChatScreen(model, current)
-        }
-        val cache = model.cacheTarget
-        if (cache != null) {
-            SessionCacheScreen(
-                model = model,
-                session = cache,
-                onBack = { model.closeCache() },
-                onOpenChat = { session ->
-                    model.closeCache()
-                    model.openSession(session)
-                },
-            )
+        // 手机模式：会话是独立 ChatActivity，返回由系统做 Activity 预测式转场。
+        // 平板分栏仍留在当前 Activity 里。
+        // 平板且侧栏展开时，聊天内嵌在主界面右侧；手机/收起侧栏才用 ChatActivity。
+        if (tab == 0 && (!wide || model.sidebarCollapsed)) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.LaunchedEffect(current?.id) {
+                val cur = current ?: return@LaunchedEffect
+                com.a2heng.androc.ui.ChatActivity.start(context, cur)
+            }
         }
     }
 }
@@ -114,6 +105,13 @@ fun MainScreen(
     tab: Int = 0,
     onTab: (Int) -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 平板：文件/终端/设置是 rail 里的内层页，返回先回会话列表，
+    // 再按一次才由系统做返回桌面的预测式动画。
+    BackHandler(enabled = wide && tab != 0) { onTab(0) }
+    androidx.compose.runtime.LaunchedEffect(wide) {
+        if (wide && tab != 0) onTab(0)
+    }
     var showNewSession by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(model.requestedTab) {
         val req = model.requestedTab ?: return@LaunchedEffect
@@ -135,7 +133,7 @@ fun MainScreen(
             0 -> SessionsScreen(
                 model = model,
                 onNewSession = { showNewSession = true },
-                onOpenCache = { model.openCache(it) },
+                onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
             )
             1 -> FilesScreen(model, wide)
             2 -> TerminalScreen(model)
@@ -184,28 +182,25 @@ fun MainScreen(
                                         Modifier
                                             .width(sideWidth)
                                             .fillMaxHeight(),
-                                    ) { content() }
+                                    ) {
+                                        SessionsScreen(
+                                            model = model,
+                                            onNewSession = { showNewSession = true },
+                                            onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
+                                        )
+                                    }
                                     androidx.compose.material3.VerticalDivider(
                                         Modifier.fillMaxHeight(),
                                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                                     )
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                                    val current = model.current
                                     if (model.sidebarCollapsed) {
-                                        // 收起 = 手机版：列表始终垫在下面，聊天盖在上面。
-                                        // 预测式返回会逐渐透出列表，和真正手机版一致，不会闪黑。
                                         content()
-                                    } else if (current == null) {
-                                        EmptyChatHint()
-                                    }
-                                    if (current != null) {
-                                        ChatScreen(
-                                            model,
-                                            current,
-                                            // 收起 = 右侧完整的手机版（详情用居中弹层）
-                                            wide = !model.sidebarCollapsed,
-                                        )
+                                    } else {
+                                        val current = model.current
+                                        if (current == null) EmptyChatHint()
+                                        else ChatScreen(model, current, wide = true)
                                     }
                                 }
                             }
@@ -232,40 +227,6 @@ fun MainScreen(
         }
     } else {
         Scaffold(
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    tabs.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            selected = tab == index,
-                            onClick = {
-                                if (index == 0 && tab == 0 && model.current != null) {
-                                    model.closeSession()
-                                    model.refreshSessions()
-                                } else if (index == 2 && tab == 2) {
-                                    // 终端页再次点击：从 shell 回到会话列表
-                                    if (model.ptyActive != null) model.detachPty()
-                                } else {
-                                    onTab(index)
-                                }
-                            },
-                            icon = {
-                                if (index == 0 && model.activeIds.isNotEmpty()) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(containerColor = MaterialTheme.colorScheme.primary)
-                                        },
-                                    ) {
-                                        Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(22.dp))
-                                    }
-                                } else {
-                                    Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(22.dp))
-                                }
-                            },
-                            label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
-                        )
-                    }
-                }
-            },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
@@ -297,6 +258,7 @@ private fun RailNav(
     onTab: (Int) -> Unit,
     onToggleCollapsed: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         // 手机上侧边栏收窄到 48dp；横屏太矮时导航项再压扁，保证底部箭头始终可见。
         val compact = LocalConfiguration.current.screenWidthDp < 600
@@ -329,7 +291,17 @@ private fun RailNav(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickableNoRipple { onTab(index) }
+                        .clickableNoRipple {
+                            if (index == 0) {
+                                onTab(0)
+                            } else {
+                                when (index) {
+                                    1 -> com.a2heng.androc.ui.FilesActivity.start(context)
+                                    2 -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                    else -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                }
+                            }
+                        }
                         .padding(vertical = itemPad),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

@@ -2,11 +2,13 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.GoActivity
-import com.a2heng.androc.ui.data.GoLimits
 import com.a2heng.androc.ui.data.GoMeter
 import com.a2heng.androc.ui.data.formatCost
 import java.time.Instant
@@ -57,7 +58,7 @@ fun GoUsageCard(
     Surface(
         color = AndrocColor.Medium,
         shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 300.dp),
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -78,16 +79,21 @@ fun GoUsageCard(
             }
 
             if (go == null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    when {
-                        loading -> "正在读取额度…"
-                        !error.isNullOrBlank() -> error
-                        else -> "额度暂不可用"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // 固定占位，避免加载完成后设置页高度突然变化。
+                Box(
+                    Modifier.fillMaxWidth().height(230.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when {
+                            loading -> "正在读取额度…"
+                            !error.isNullOrBlank() -> error
+                            else -> "额度暂不可用"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 return@Column
             }
 

@@ -4,35 +4,25 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,11 +42,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.graphics.Typeface
-import android.os.Build
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +52,6 @@ import java.io.File
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.PtyInfo
-import com.a2heng.androc.ui.LocalShellHost
 import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.TerminalEmulator
 
@@ -75,6 +60,7 @@ fun TerminalScreen(
     model: AppModel,
     wide: Boolean = false,
     listWidth: androidx.compose.ui.unit.Dp = 320.dp,
+    standalone: Boolean = false,
 ) {
     LaunchedEffect(Unit) {
         if (model.ptys.isEmpty()) model.loadPtys()
@@ -92,7 +78,7 @@ fun TerminalScreen(
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val active = model.ptyActive
                 if (active != null) {
-                    BackHandler { model.detachPty() }
+                    if (!standalone) BackHandler { model.detachPty() }
                     TerminalView(model, active, forceCompactControls = true)
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -110,7 +96,7 @@ fun TerminalScreen(
 
     val active = model.ptyActive
     if (active != null) {
-        BackHandler { model.detachPty() }
+        if (!standalone) BackHandler { model.detachPty() }
         TerminalView(model, active)
     } else {
         // Ojo: antes había un lambda dentro de otro lambda y el toque no hacía

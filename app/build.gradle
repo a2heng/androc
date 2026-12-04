@@ -26,7 +26,7 @@ android {
     defaultConfig {
         applicationId "com.a2heng.androc"
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode androcVersionCode
         versionName androcVersionName
         buildConfigField "int", "SERVER_PORT", "4096"
@@ -174,6 +174,7 @@ dependencies {
     // El tema del cliente usa Theme.SplashScreen; sus attrs deben entrar en el APK.
     implementation 'androidx.core:core-splashscreen:1.2.0'
     implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.lifecycle:lifecycle-process:2.11.1'
     implementation 'com.google.android.material:material:1.14.0'
     // Descompresion xz en Java: Android no trae el binario xz y el tar de
     // Toybox lo necesita para los .deb de Termux.

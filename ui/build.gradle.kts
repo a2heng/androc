@@ -49,6 +49,7 @@ dependencies {
     // theme 里引用了 Theme.SplashScreen，必须暴露给宿主（Androc）一起合并资源
     api("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.navigationevent:navigationevent-compose:1.1.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 

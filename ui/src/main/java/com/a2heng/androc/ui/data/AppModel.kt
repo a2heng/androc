@@ -25,7 +25,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
@@ -35,8 +34,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -258,6 +255,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun updateOverlayBubble(enabled: Boolean) {
         overlayBubble = enabled
         prefs.edit().putBoolean("overlay_bubble", enabled).apply()
+        OverlayBubble.refresh(getApplication())
+    }
+
+    var overlayOpacity by mutableStateOf(prefs.getString("overlay_opacity", "semi") ?: "semi")
+        private set
+    var overlayStyle by mutableStateOf(prefs.getString("overlay_style", "follow") ?: "follow")
+        private set
+
+    fun updateOverlayOpacity(key: String) {
+        overlayOpacity = key
+        prefs.edit().putString("overlay_opacity", key).apply()
+        OverlayBubble.refresh(getApplication())
+    }
+
+    fun updateOverlayStyle(key: String) {
+        overlayStyle = key
+        prefs.edit().putString("overlay_style", key).apply()
+        OverlayBubble.refresh(getApplication())
     }
 
     /** 聊天显示：compact（精简，工具一行 + 点击气泡看详情）/ full（完整，全部展开） */
