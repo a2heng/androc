@@ -3,6 +3,10 @@ package com.a2heng.androc.ui.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,7 +107,8 @@ fun SessionsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // 顶部：数量 + 排序在左，服务器 / 搜索 / 新建在右，整行加高。
+            // 顶部：搜索时整行变成搜索栏，最右侧是关闭叉（与加号同位置）；
+            // 平时：数量 + 排序在左，搜索/服务器/加号在右。
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -113,16 +118,12 @@ fun SessionsScreen(
             ) {
                 if (searchOpen) {
                     Surface(
-                        color = AndrocColor.Medium,
+                        color = AndrocColor.Pill,
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                        ),
                         modifier = Modifier.weight(1f),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -134,7 +135,7 @@ fun SessionsScreen(
                             Spacer(Modifier.width(8.dp))
                             val focus = remember { FocusRequester() }
                             LaunchedEffect(Unit) { focus.requestFocus() }
-                            BasicTextField(
+                            androidx.compose.foundation.text.BasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
@@ -166,37 +167,33 @@ fun SessionsScreen(
                         query = ""
                     }
                 } else {
-                    // 左：搜索入口 + 会话数量；右：排序、服务器、新建。
-                    TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         "共 ${list.size} 个会话",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f),
                     )
-                    SortLabel("按文件夹", grouped) { model.updateSessionsGroupByFolder(true) }
-                    Spacer(Modifier.width(6.dp))
-                    SortLabel("按时间", !grouped) { model.updateSessionsGroupByFolder(false) }
                     Spacer(Modifier.width(8.dp))
+                    SortToggle(grouped) { model.updateSessionsGroupByFolder(!grouped) }
+                    Spacer(Modifier.weight(1f))
+                    TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
+                    Spacer(Modifier.width(6.dp))
                     TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
                     Spacer(Modifier.width(6.dp))
-                }
-                // 新建会话：圆形 +，固定在右上角
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .background(AndrocColor.Soft, CircleShape)
-                        .clickableNoRipple(onNewSession),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = "新建会话",
-                        modifier = Modifier.size(21.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .background(AndrocColor.Soft, CircleShape)
+                            .clickableNoRipple(onNewSession),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "新建会话",
+                            modifier = Modifier.size(21.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
                 }
             }
 
@@ -284,6 +281,36 @@ private fun TopBarCircle(
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+@Composable
+private fun SortToggle(grouped: Boolean, onToggle: () -> Unit) {
+    Surface(
+        color = AndrocColor.MediumStrong,
+        contentColor = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        modifier = Modifier
+            .height(36.dp)
+            .clickableNoRipple(onToggle),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (grouped) Icons.Rounded.FolderOpen else Icons.Rounded.Schedule,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                if (grouped) "按文件夹" else "按时间",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
     }
 }
 
