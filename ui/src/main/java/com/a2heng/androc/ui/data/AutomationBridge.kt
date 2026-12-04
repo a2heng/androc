@@ -78,14 +78,14 @@ object AutomationBridge {
         return result.toString()
     }
 
-    /** GET /update/check：检查自更新，返回选中的 APK（thin/bundle 必须一致）。 */
+    /** GET /update/check：检查自更新，返回当前发行版选中的 APK。 */
     @Synchronized
     fun updateCheck(): String {
         return try {
             val info = kotlinx.coroutines.runBlocking { UpdateClient.latest() }
             JSONObject().apply {
                 put("ok", info != null)
-                put("thin", AppBuild.thin)
+                put("flavor", AppBuild.flavor)
                 put("tag", info?.tag ?: "")
                 put("apk", info?.apkUrl ?: "")
             }.toString()

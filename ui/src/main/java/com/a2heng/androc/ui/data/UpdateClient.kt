@@ -56,16 +56,13 @@ object UpdateClient {
             val tag = (body["tag_name"] as? JsonPrimitive)?.content ?: return null
             val page = (body["html_url"] as? JsonPrimitive)?.content ?: return null
             val assets = body["assets"]?.jsonArray ?: return UpdateInfo(tag, page, null)
-            // 自更新必须跟随发行版：thin 只拿 thin.apk，bundle 只拿 bundle.apk。
-            // 旧的 full.apk 只作为 bundle 的兜底。
-            val suffix = if (AppBuild.thin) "-thin.apk" else "-bundle.apk"
-            val candidates = assets.mapNotNull { it as? JsonObject }
-                .filter { ((it["name"] as? JsonPrimitive)?.content ?: "").endsWith(".apk") }
-            val apk = (candidates.firstOrNull {
-                ((it["name"] as? JsonPrimitive)?.content ?: "").endsWith(suffix)
-            } ?: if (AppBuild.thin) null else candidates.firstOrNull {
-                ((it["name"] as? JsonPrimitive)?.content ?: "").endsWith("-full.apk")
-            })?.let { (it["browser_download_url"] as? JsonPrimitive)?.content }
+            // 自更新只认这三种命名：-ui.apk / -oc.apk / -apk.apk。
+            val suffix = "-${AppBuild.flavor}.apk"
+            fun nameOf(o: JsonObject): String =
+                (o["name"] as? JsonPrimitive)?.content ?: ""
+            val apk = assets.mapNotNull { it as? JsonObject }
+                .firstOrNull { nameOf(it).endsWith(suffix) }
+                ?.let { (it["browser_download_url"] as? JsonPrimitive)?.content }
             return UpdateInfo(tag, page, apk)
         }
     }

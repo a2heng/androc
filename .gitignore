@@ -1,5 +1,6 @@
 # Gradle
 .gradle/
+.kotlin/
 build/
 
 # Local build caches / downloaded artifacts (not part of the source tree)

@@ -67,8 +67,8 @@ public class MobileFrontendActivity extends AppCompatActivity {
             c.setAppearanceLightNavigationBars(!dark);
         }
         setContentView(buildLoading());
-        // 自更新要选对发行版：thin 只下 thin.apk，bundle 只下 bundle.apk。
-        com.a2heng.androc.ui.data.AppBuild.INSTANCE.setThin(BuildConfig.THIN);
+        // 自更新要选对发行版：ui / oc / apk 分别下载同名 APK。
+        com.a2heng.androc.ui.data.AppBuild.INSTANCE.setFlavor(BuildConfig.FLAVOR);
         // 连接保活是前台服务：Android 13+ 没有通知权限时通知栏不显示，
         // 部分 ROM 会更快回收进程。登录页的独立客户端会主动申请，这里补齐。
         notifPermLauncher = registerForActivityResult(
@@ -173,16 +173,16 @@ public class MobileFrontendActivity extends AppCompatActivity {
 
     /** 内置 runtime / Android 工具链是否已经解压好。 */
     private boolean needsPreparation() {
-        if (BuildConfig.THIN) return false;
+        if ("ui".equals(BuildConfig.FLAVOR)) return false;
         boolean runtime = RuntimeAssets.rootfs(this) != null;
-        boolean android = !BuildConfig.HAS_ANDROID_TOOLS || AndroidAssets.rootfs(this) != null;
+        boolean android = !"apk".equals(BuildConfig.FLAVOR) || AndroidAssets.rootfs(this) != null;
         return !runtime || !android;
     }
 
     /** 首次/升级后：单独的解压页，带取消；完成后再进登录/连接 UI。 */
     private void showPreparation() {
         // ui flavor 是纯客户端：没有本地 runtime，直接进登录/连接页。
-        if (BuildConfig.THIN) {
+        if ("ui".equals(BuildConfig.FLAVOR)) {
             showFrontend();
             return;
         }
@@ -257,14 +257,14 @@ public class MobileFrontendActivity extends AppCompatActivity {
         String pwd = LocalRuntime.serverPassword(this);
         try {
             // Expose the local component to the shared login/settings dialog.
-            // Full builds bundle it; thin builds leave the launcher null.
+            // oc/apk 自带 runtime；ui 只有下载/解压后才有。
             com.a2heng.androc.ui.data.LocalRuntimeHost.INSTANCE.setLauncher(
                     new com.a2heng.androc.ui.data.LocalRuntimeLauncher() {
                         @Override
                         public boolean getInstalled() {
-                            // bundle 自带 runtime + OC，永远算已安装；
-                            // thin 只有下载/解压后才算。
-                            return !BuildConfig.THIN
+                            // oc/apk 自带 runtime + OC，永远算已安装；
+                            // ui 只有下载/解压后才算。
+                            return !"ui".equals(BuildConfig.FLAVOR)
                                     || com.a2heng.androc.RuntimeAssets.available(
                                             MobileFrontendActivity.this)
                                     || com.a2heng.androc.MuslRootfs.available(
@@ -331,7 +331,7 @@ public class MobileFrontendActivity extends AppCompatActivity {
             com.a2heng.androc.ui.OpenCodeMobileHost.setServerModelWriter(
                     new AppServerModelWriter(this));
             com.a2heng.androc.ui.OpenCodeMobileHost.show(
-                    this, BuildConfig.THIN ? "" : URL, pwd, shell,
+                    this, "ui".equals(BuildConfig.FLAVOR) ? "" : URL, pwd, shell,
                     LocalRuntime.homeDir(this).getAbsolutePath(),
                     true, true);
         } catch (Throwable t) {

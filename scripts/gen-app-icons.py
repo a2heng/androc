@@ -74,10 +74,12 @@ def main():
         raise SystemExit("resvg not found: set RESVG=/path/to/resvg")
     os.makedirs(ICONS, exist_ok=True)
     variants = {
-        "thin": (False, False),
-        "bundle": (True, False),
-        "thinDebug": (False, True),
-        "bundleDebug": (True, True),
+        "ui": (False, False),
+        "oc": (True, False),
+        "apk": (True, False),
+        "uiDebug": (False, True),
+        "ocDebug": (True, True),
+        "apkDebug": (True, True),
     }
     for name, (bundle, debug) in variants.items():
         src = os.path.join(ICONS, f"{name}.svg")

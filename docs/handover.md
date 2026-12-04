@@ -125,17 +125,18 @@ python scripts/check-opencode-latest.py --strict
 产物：
 
 ```text
-app/build/outputs/apk/thin/debug/app-thin-debug.apk
-app/build/outputs/apk/bundle/debug/app-bundle-debug.apk
+app/build/outputs/apk/ui/debug/app-ui-debug.apk
+app/build/outputs/apk/oc/debug/app-oc-debug.apk
+app/build/outputs/apk/apk/debug/app-apk-debug.apk
 ```
 
-release CI 出 `androc-<ver>-thin.apk` / `androc-<ver>-bundle.apk`，并跑
+release CI 出 `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`，并跑
 16 KB 静态检查与 apksigner 校验。发布说明只保留当前版本，写在
 `RELEASE_NOTES.md`。
 
 ```sh
-adb install -r app/build/outputs/apk/bundle/debug/app-bundle-debug.apk
-adb shell am start -n com.a2heng.androc.debug/com.a2heng.androc.MobileFrontendActivity
+adb install -r app/build/outputs/apk/ui/debug/app-ui-debug.apk
+adb shell am start -n com.a2heng.androc.ui.debug/com.a2heng.androc.MobileFrontendActivity
 ```
 
 ---

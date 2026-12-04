@@ -94,19 +94,13 @@ android {
     productFlavors {
         ui {
             dimension "distribution"
-            buildConfigField "boolean", "THIN", "true"
-            buildConfigField "boolean", "HAS_ANDROID_TOOLS", "false"
             applicationIdSuffix (findProperty("androcUiSuffix") ?: ".ui").toString()
         }
         oc {
             dimension "distribution"
-            buildConfigField "boolean", "THIN", "false"
-            buildConfigField "boolean", "HAS_ANDROID_TOOLS", "false"
         }
         apk {
             dimension "distribution"
-            buildConfigField "boolean", "THIN", "false"
-            buildConfigField "boolean", "HAS_ANDROID_TOOLS", "true"
             applicationIdSuffix (findProperty("androcApkSuffix") ?: ".apk").toString()
         }
     }

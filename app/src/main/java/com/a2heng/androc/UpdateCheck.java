@@ -163,10 +163,7 @@ public class UpdateCheck {
                         String name = a.optString("name", "");
                         String url = a.optString("browser_download_url", "");
                         if (url.isEmpty() || !name.endsWith(".apk")) continue;
-                        boolean match;
-                        if (BuildConfig.THIN) match = name.endsWith("-ui.apk");
-                        else if (BuildConfig.HAS_ANDROID_TOOLS) match = name.endsWith("-apk.apk");
-                        else match = name.endsWith("-oc.apk");
+                        boolean match = name.endsWith("-" + BuildConfig.FLAVOR + ".apk");
                         if (match) {
                             apk = url;
                             break;

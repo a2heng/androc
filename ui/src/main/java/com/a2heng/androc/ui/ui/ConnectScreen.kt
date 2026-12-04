@@ -55,7 +55,7 @@ private enum class LoginMode(val label: String, val kind: ConnectionKind) {
 @Composable
 fun ConnectScreen(model: AppModel) {
     val modes = remember {
-        if (AppBuild.thin) listOf(LoginMode.Lan, LoginMode.Remote)
+        if (AppBuild.isUi) listOf(LoginMode.Lan, LoginMode.Remote)
         else listOf(LoginMode.Local, LoginMode.Lan, LoginMode.Remote)
     }
     val initialMode = remember {
@@ -456,7 +456,7 @@ fun ConnectScreen(model: AppModel) {
                 }.getOrNull().orEmpty()
             }
             CouiText(
-                "Androc $version · " + if (AppBuild.thin) "ui 远程客户端" else "内置 OpenCode",
+                "Androc $version · " + if (AppBuild.isUi) "ui 远程客户端" else "内置 OpenCode",
                 style = type.labelSmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
