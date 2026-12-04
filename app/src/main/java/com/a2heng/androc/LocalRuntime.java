@@ -585,6 +585,18 @@ public final class LocalRuntime {
     private static Map<String, String> buildEnv(Context app, File home, File tmp, File etc,
             File lib, File nd, File loader, File prootTmp) throws IOException {
         Map<String, String> env = new LinkedHashMap<>();
+        // proot 内的 musl DNS 不可靠：把 HTTP(S) 统一交给 LocalNetworkProxy，
+        // 由 App 进程用 Android netd 解析域名。模型域名虽然被 hosts 钉死，
+        // 但 webfetch / curl / git 访问任意域名时没有这层就会解析失败。
+        String proxy = "http://127.0.0.1:" + LocalNetworkProxy.start();
+        env.put("HTTP_PROXY", proxy);
+        env.put("HTTPS_PROXY", proxy);
+        env.put("ALL_PROXY", proxy);
+        env.put("http_proxy", proxy);
+        env.put("https_proxy", proxy);
+        env.put("all_proxy", proxy);
+        env.put("NO_PROXY", "127.0.0.1,localhost,::1");
+        env.put("no_proxy", "127.0.0.1,localhost,::1");
         env.put("HOME", home.getAbsolutePath());
         env.put("TMPDIR", tmp.getAbsolutePath());
         env.put("XDG_CONFIG_HOME", new File(home, ".config").getAbsolutePath());

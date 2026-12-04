@@ -1,5 +1,4 @@
-## 0.8.1 - 2026-12-05
+## 0.8.2 - 2026-12-05
 
-- 修复应用内「检查更新」提示“这个版本没有 APK 附件”：自更新现在按当前发行版严格匹配 `-ui.apk` / `-oc.apk` / `-apk.apk`。
-- 发行版命名统一为 UI / OC / APK，不再识别 thin / bundle / full 等旧命名。
-- 其余内容同 0.8.0。
+- 修复 OC / APK 版 `webfetch`、`curl`、`git` 等访问任意域名失败：proot 运行时接入 `LocalNetworkProxy`，由 App 进程通过 Android netd 解析 DNS（模型域名仍走 hosts 固定）。
+- 其余内容同 0.8.1。
