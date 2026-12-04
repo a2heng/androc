@@ -1,5 +1,6 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
         color = AndrocColor.Pill,
         contentColor = MaterialTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -152,6 +154,7 @@ fun GoalPill(goal: GoalState, onClick: () -> Unit) {
         color = AndrocColor.Pill,
         contentColor = MaterialTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {

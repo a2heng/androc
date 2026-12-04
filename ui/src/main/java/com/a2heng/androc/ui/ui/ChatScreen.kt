@@ -3244,6 +3244,7 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                 color = AndrocColor.Pill,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
                 shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
