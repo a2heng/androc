@@ -15,7 +15,7 @@ include(":ui")
 
 ## 一个 App，一个 UI 源码
 
-- **Androc（本仓库 `:app`）** 是唯一应用；`thin` / `bundle` 只是构建 flavor。
+- **Androc（本仓库 `:app`）** 是唯一应用；`ui` / `oc` / `apk` 是三个构建 flavor。
 - 原来的 `a2heng/opencode-android-ui` 不再维护，代码并入 `:ui`，不再维护第二份
   源码，也不再用 git submodule。
 - `:ui` 只依赖 `:contracts`，不依赖 `:kernel`；它通过 `RuntimeConnection`
@@ -59,6 +59,56 @@ include(":ui")
 | 平板模式 | `AppRoot.MainScreen` + `AppModel.tabletMode/sidebarCollapsed` | 设置手动开启（默认关）；关闭时横屏也是手机布局；展开侧栏 = 列表 + 内嵌聊天双栏，收起 = rail + 完整手机版（会话走独立 Activity）；窄列按实际宽度把顶栏按钮逐级收进「⋯」，自动隐藏命中率/菜单 |
 | 目标 /goal | `AppModel.goal*` + `FloatingShells.GoalPill/FloatingGoal` | 状态取 `opencode.goal` RPC 和 `rpc.opencode.goal.changed`；active/paused/complete 都要显示气泡，暂停/完成也要能点开恢复或清除 |
 | 回退 | `AppModel.revertTo/clearRevert/commitRevert` | 和官方一致：只 stage，消息从边界起隐藏、文本回填输入框、可撤销；发送新消息/切模型/切 Agent 时才 commit（永久删除） |
+
+## 0.8 最终确认状态（2026-12-05）
+
+### 页面与返回
+
+- 手机没有底部导航。会话 / 文件 / 终端 / 设置 / 命中率都是独立 Activity：
+  `ChatActivity`、`FilesActivity`、`TerminalActivity`、`SettingsActivity`、`CacheActivity`，
+  通过 `AppModelStore` 共用同一份 `AppModel`。
+- 会话列表右上角「⋯」里是搜索 / 服务器 / 新建 / 文件 / 终端 / 设置；宽度够时直接铺在顶栏，
+  放不下的才收进菜单。
+- 返回一律交给系统 Activity 预测式转场；会话内的文件 / Git / 终端仍是聊天子页
+  （`ChatScreen.innerPage`），返回先回聊天。
+- 平板侧栏展开时聊天内嵌在右侧双栏（不跳 Activity）；侧栏收起后会话走 `ChatActivity`。
+
+### 启动、回前台与悬浮球
+
+- `MobileFrontendActivity` 是 launcher，`launchMode=singleTop`：点桌面图标只把任务提到前台，
+  **不清栈**。之前停在列表就回列表，停在会话就回会话。
+- 悬浮球点击用 `ActivityManager.appTasks.first().moveToFront()`，同样原样恢复栈顶页面；
+  不要用 launcher intent 重新进入。
+- 悬浮球挂在 `ProcessLifecycleOwner` 上：任意页面退后台显示、回前台隐藏；黑 / 白 / 跟随主题，
+  三档透明度，可拖动并记忆位置，限定安全区；状态点 Idle / Running / Done / Error / Offline。
+
+### 顶栏与列表
+
+- 会话列表顶栏所有按钮（含排序）统一 40dp、右对齐；按列表实测宽度
+  350 / 300 / 250 / 200 / 150 / 100dp 分档，放不下的从左侧收进「⋯」，外面已显示的不重复。
+- 极窄时才只留排序 +「⋯」或仅「⋯」。
+- 会话标题显示「项目名 · 会话名」，项目名取 `session.directory` 最后一段。
+
+### 新建文件夹
+
+- 新建会话对话框：点「新建文件夹」后，输入行**原位替换**底栏按钮和「会话将在此目录运行」提示，
+  取消恢复，卡片高度不变。
+- 文件页：路径与快捷目录之间常驻一行，右侧「新建文件夹」胶囊按钮；点开原地变胶囊输入 +
+  创建 / 取消，行高固定 46dp。
+- 两处共用 `FolderNameInput`。
+
+### 自更新
+
+- 发行版只有 `ui` / `oc` / `apk`。
+- `UpdateClient` / `UpdateCheck` 只按当前 `BuildConfig.FLAVOR` 精确匹配
+  `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`；不认 thin / bundle / full，不做兜底。
+
+### 本机运行时网络
+
+- proot 内所有 HTTP(S) 通过 `LocalNetworkProxy`（`LocalRuntime.buildEnv` 注入 `HTTP(S)_PROXY`），
+  域名由 App 进程用 Android netd 解析。
+- `/etc/hosts` 只固定 `opencode.ai` 和 `models.opencode.ai`；`webfetch`、`curl`、`git`
+  访问任意域名走代理，因此可用。
 
 ## 构建
 

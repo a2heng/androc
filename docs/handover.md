@@ -118,7 +118,7 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 ```sh
 python scripts/fetch-opencode.py     # 按 opencode.version 取二进制
 python scripts/fetch-runtime.py      # 从内置组件 OC 包取 rootfs 给 bundle
-./gradlew :app:assembleThinDebug :app:assembleBundleDebug
+./gradlew :app:assembleUiDebug :app:assembleOcDebug :app:assembleApkDebug
 python scripts/check-opencode-latest.py --strict
 ```
 
@@ -132,7 +132,8 @@ app/build/outputs/apk/apk/debug/app-apk-debug.apk
 
 release CI 出 `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`，并跑
 16 KB 静态检查与 apksigner 校验。发布说明只保留当前版本，写在
-`RELEASE_NOTES.md`。
+`RELEASE_NOTES.md`。应用内自更新只按当前 `BuildConfig.FLAVOR` 精确匹配同名 APK，
+不识别 thin / bundle / full 等旧名。
 
 ```sh
 adb install -r app/build/outputs/apk/ui/debug/app-ui-debug.apk
@@ -143,7 +144,7 @@ adb shell am start -n com.a2heng.androc.ui.debug/com.a2heng.androc.MobileFronten
 
 ## 5. 真机 60 秒验收
 
-用 `bundle` debug 包，按顺序做：
+用 `oc` 或 `apk` debug 包，按顺序做：
 
 | # | 操作 | 期望 |
 |---|---|---|
@@ -178,7 +179,7 @@ curl -s -H 'X-Androc-Token: androc-local-dev' http://127.0.0.1:42100/state
 ## 7. 交接清单
 
 - [ ] 读完本页、[`series.md`](series.md)、[`design.md`](design.md)、[`paths.md`](paths.md)
-- [ ] 配好 JDK/SDK，`assembleThinDebug` 与 `assembleBundleDebug` 都成功
+- [ ] 配好 JDK/SDK，`assembleUiDebug` / `assembleOcDebug` / `assembleApkDebug` 都成功
 - [ ] 真机跑完 §5 六步
 - [ ] 确认 `opencode.version` 与内置组件 `kernel-opencode` 对得上
 - [ ] 改行为时同步 docs、skills 与 `RELEASE_NOTES.md`

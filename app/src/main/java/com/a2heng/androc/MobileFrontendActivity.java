@@ -69,6 +69,8 @@ public class MobileFrontendActivity extends AppCompatActivity {
         setContentView(buildLoading());
         // 自更新要选对发行版：ui / oc / apk 分别下载同名 APK。
         com.a2heng.androc.ui.data.AppBuild.INSTANCE.setFlavor(BuildConfig.FLAVOR);
+        // 悬浮球挂在进程生命周期上：任意 Activity 退到后台都能显示。
+        com.a2heng.androc.ui.OverlayBubble.INSTANCE.install(getApplicationContext());
         // 连接保活是前台服务：Android 13+ 没有通知权限时通知栏不显示，
         // 部分 ROM 会更快回收进程。登录页的独立客户端会主动申请，这里补齐。
         notifPermLauncher = registerForActivityResult(
@@ -340,28 +342,6 @@ public class MobileFrontendActivity extends AppCompatActivity {
             startActivity(new android.content.Intent(this, MainActivity.class));
             finish();
         }
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        com.a2heng.androc.ui.OverlayBubble.INSTANCE.hide();
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        // 进入本 App 的其他 Activity（会话/文件/终端/设置）时也会 onStop，
-        // 这时不能弹悬浮球；等整个进程真正退到后台再显示。
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            android.content.SharedPreferences prefs = getSharedPreferences("opencode-mobile", MODE_PRIVATE);
-            boolean background = !androidx.lifecycle.ProcessLifecycleOwner.get().getLifecycle()
-                    .getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED);
-            if (background && prefs.getBoolean("overlay_bubble", false)
-                    && android.provider.Settings.canDrawOverlays(this)) {
-                com.a2heng.androc.ui.OverlayBubble.INSTANCE.show(this);
-            }
-        }, 350);
     }
 
     @Override

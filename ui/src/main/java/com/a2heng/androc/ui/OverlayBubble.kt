@@ -54,6 +54,31 @@ object OverlayBubble {
     fun canShow(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(context)
 
+    private var installed = false
+
+    /**
+     * 进程级生命周期：不再依赖某个 Activity 的 onStop。
+     * 不管当前在最上层的是列表、会话、文件、终端还是设置，只要整个
+     * App 退到后台就显示，回到前台就隐藏。
+     */
+    fun install(context: Context) {
+        if (installed) return
+        installed = true
+        val app = context.applicationContext
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                    hide()
+                }
+
+                override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                    val prefs = app.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
+                    if (prefs.getBoolean("overlay_bubble", false) && canShow(app)) show(app)
+                }
+            },
+        )
+    }
+
     fun setState(newState: State) {
         baseState = newState
         state = newState
@@ -246,6 +271,7 @@ object OverlayBubble {
         root = row
         row.alpha = alpha
         runCatching { wm.addView(row, lp) }
+            .onFailure { android.util.Log.w("AndrocOverlay", "addView failed", it) }
         row.post {
             clamp(
                 app.resources.displayMetrics.widthPixels,
@@ -349,9 +375,14 @@ object OverlayBubble {
     }
 
     private fun openApp(context: Context) {
+        // 直接把自己的任务提到前台：之前停在会话就回会话，停在列表就回列表，
+        // 不再从 launcher 重新进入而清掉栈顶的 ChatActivity。
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val task = am?.appTasks?.firstOrNull()
+        if (task != null && runCatching { task.moveToFront() }.isSuccess) return
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: return
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
 }

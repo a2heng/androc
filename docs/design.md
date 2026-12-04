@@ -108,7 +108,9 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 - 运行胶囊与 Pending 组成**底部悬浮胶囊栈**（不占布局高度）：运行任务在最上面，Pending 在下面，再下面是输入栏；Pending 为 28dp 胶囊行，左侧撤回、右侧红色 X。
 - 气泡位置可在设置里切换：底部=右下角对齐，顶部=右上角对齐；从屏幕边缘向内的顺序固定为 **Pending → 后台 Shell → 目标**。
 - 目标胶囊在 `active / paused / complete` 三种状态都显示，状态灯：蓝=进行中、黄=已暂停、绿=已完成；点开可暂停、恢复或清除（清除有确认）。
-- 平板模式由设置手动开启（默认关闭，关闭时横屏也是手机布局）：开启后左侧 rail + 分栏，文件/终端同样双列；左下圆形双箭头收起，收起后保留侧边栏，右侧回到完整手机版（会话列表垫在聊天下方，返回不闪）。
+- 手机没有底部导航：文件 / 终端 / 设置从会话列表右上角「⋯」进入，各自是独立 Activity；会话页也是独立 `ChatActivity`，返回由系统做 Activity 预测式转场。
+- 平板模式由设置手动开启（默认关闭，关闭时横屏也是手机布局）：开启后左侧 rail + 分栏，文件/终端同样双列；左下圆形双箭头收起，收起后保留侧边栏，会话改走独立 `ChatActivity`。
+- 悬浮球挂在 `ProcessLifecycleOwner`：任意页面退后台显示、回前台隐藏；点击用 `moveToFront()` 原样回到之前的页面，桌面图标同理（`singleTop`，不清栈）。
 
 ### 4.3 卡片
 
@@ -143,6 +145,9 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 | 操作胶囊 | `ActionChip` |
 | 详情弹层 | `DetailOverlay` + `ReasoningDetailCard` / `ToolDetailCard` / `GitDiffPopup` |
 | 子页 | `ChatScreen.innerPage`（1 文件 / 2 终端 / 3 Git） |
+| 独立页面 | `ChatActivity` / `FilesActivity` / `TerminalActivity` / `SettingsActivity` / `CacheActivity` + `StandalonePage` |
+| 悬浮球 | `OverlayBubble`（进程级生命周期、moveToFront、配色/透明度/拖动记忆） |
+| 顶栏收纳 | `SessionsScreen`（40dp 统一右对齐，按实测宽度逐级收进「⋯」） |
 | Shell 行数 | `ShellBlock.onLines` 回传渲染行数，输出拿剩余行 |
 | 平板分栏 | `AppRoot.MainScreen`（`tabletMode` / `sidebarCollapsed`），文件/终端共用左侧列 |
 | 目标卡片 | `GoalPill` / `FloatingGoal`（`opencode.goal` RPC + `rpc.opencode.goal.changed`） |
@@ -185,4 +190,4 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 - [ ] 新增内置组件时，同时更新 flavor 资产、`AndroidAssets` 与文档。
 - [ ] 新增 UI 行为时，保持 [`mobile-integration.md`](mobile-integration.md) 的不变量；底栏与卡片遵循 §4 的胶囊规范。
 - [ ] 改启动链路时，跑完 [`handover.md`](handover.md) §5 的六步验收。
-- [ ] 发版前跑 `check-opencode-latest.py --strict`，并确认 thin/bundle/full 都能安装启动。
+- [ ] 发版前跑 `check-opencode-latest.py --strict`，并确认 `ui` / `oc` / `apk` 三个 APK 都能安装启动。
