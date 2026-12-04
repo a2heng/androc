@@ -202,7 +202,7 @@ fun SessionsScreen(
                 Box(
                     Modifier
                         .size(28.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .background(AndrocColor.Soft, CircleShape)
                         .clickableNoRipple(onNewSession),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -223,12 +223,26 @@ fun SessionsScreen(
                 }
                 list.isEmpty() -> EmptyState("还没有会话", "点右上角 + 新建一个，或在电脑上先跑起来")
                 else -> {
-                    // 瀑布流：旧的在上面，最新/最近的沉到下面。
-                    val ordered = remember(list) { list.sortedBy { it.updated } }
-                    val orderedGroups = remember(list) {
+                    // 非活动：按最后活动时间，旧的上、新的下。
+                    // 活动：按第一次活动时间，后来的在上、先活动的在下，避免两个会话互相换位。
+                    val ordered = remember(list, model.activeIds, model.activeSince) {
+                        list.sortedWith { a, b ->
+                            val aActive = a.id in model.activeIds
+                            val bActive = b.id in model.activeIds
+                            when {
+                                aActive != bActive -> if (aActive) 1 else -1
+                                aActive -> (model.activeSince[b.id] ?: 0L)
+                                    .compareTo(model.activeSince[a.id] ?: 0L)
+                                else -> a.updated.compareTo(b.updated)
+                            }
+                        }
+                    }
+                    val orderedGroups = remember(ordered) {
                         ordered.groupBy { it.directory.ifBlank { "（默认目录）" } }
                             .entries
-                            .sortedBy { entry -> entry.value.maxOf { it.updated } }
+                            .sortedBy { entry ->
+                                ordered.indexOfFirst { it.id == entry.value.first().id }
+                            }
                     }
                     // 把初始位置直接设在最后一条（最新）上，避免先画最旧的一条再跳到底部造成抖动。
                     val totalRows = if (grouped) {

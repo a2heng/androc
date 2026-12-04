@@ -408,6 +408,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var activeIds by mutableStateOf<Set<String>>(emptySet())
         private set
+    /** 每个运行中会话第一次被观察为 active 的时间；用于稳定的"先活动在下"排序。 */
+    var activeSince by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+
+    private fun applyActiveIds(next: Set<String>) {
+        val now = System.currentTimeMillis()
+        activeSince = next.associateWith { activeSince[it] ?: now }
+        activeIds = next
+    }
     var sessionsLoading by mutableStateOf(false)
         private set
     var current by mutableStateOf<SessionInfo?>(null)
@@ -1572,7 +1581,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 runCatching { c.activeSessionIds() }.getOrNull()
             }
             if (active != null) {
-                activeIds = active
+                applyActiveIds(active)
                 val cur = current
                 if (cur != null && cur.id !in active) {
                     sending = false
@@ -1605,7 +1614,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     val old = sessions.firstOrNull { it.id == fresh.id }
                     if (fresh.model == null && old?.model != null) fresh.copy(model = old.model) else fresh
                 }
-                activeIds = active
+                applyActiveIds(active)
                 current?.let { cur ->
                     sessions.firstOrNull { it.id == cur.id }?.let { fresh ->
                         current = if (fresh.model == null && cur.model != null) fresh.copy(model = cur.model) else fresh
@@ -2360,7 +2369,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "session.execution.started" -> {
                 sending = true
-                activeIds = activeIds + sid
+                applyActiveIds(activeIds + sid)
                 statusLine = "正在思考…"
             }
             "session.step.started" -> {
@@ -2381,7 +2390,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "session.execution.failed" -> {
                 sending = false
-                activeIds = activeIds - sid
+                applyActiveIds(activeIds - sid)
                 statusLine = ""
                 val msg = errorDetail(data.obj("error"))
                     .ifBlank { data.str("message") ?: "" }
@@ -2395,7 +2404,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             "session.execution.succeeded",
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
-                activeIds = activeIds - sid
+                applyActiveIds(activeIds - sid)
                 statusLine = ""
                 if (type == "session.execution.succeeded" ||
                     (type == "session.idle" && data.str("outcome") != "failed")) {

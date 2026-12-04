@@ -64,6 +64,25 @@ object AndrocColor {
             MaterialTheme.colorScheme.onSurface,
             0.12f,
         )
+
+    /**
+     * 圆形操作按钮（返回、加号、发送、收起）的主色：向页面底色方向收 18%，
+     * 深色下不那么刺眼，浅色下也不那么死黑，但仍保留强调感。
+     */
+    val Soft: Color
+        @Composable get() = lerp(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.background,
+            0.18f,
+        )
+
+    /** 输入框下的运行/目标胶囊：比 [Medium] 亮一点，但明显暗于 [Soft]。 */
+    val Pill: Color
+        @Composable get() = lerp(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.background,
+            if (MaterialTheme.colorScheme.background.luminanceIsDark()) 0.72f else 0.88f,
+        )
 }
 
 private val MonoDark = darkColorScheme(

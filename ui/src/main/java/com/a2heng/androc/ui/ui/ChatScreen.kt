@@ -218,7 +218,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     var showCommands by remember { mutableStateOf(false) }
     var showUsage by remember { mutableStateOf(false) }
     var showFilePicker by remember { mutableStateOf(false) }
-    var openMenu by remember { mutableStateOf(false) }
     var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
     var shellsExpanded by remember { mutableStateOf(false) }
     var goalExpanded by remember { mutableStateOf(false) }
@@ -389,7 +388,7 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            .background(AndrocColor.Soft, CircleShape)
                             .clickableNoRipple {
                                 if (innerPage != null) {
                                     innerPage = null
@@ -446,22 +445,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                                 },
                             )
                         }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    // 和左下角「+」同一种实心主色圆：右侧切会话
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            .clickableNoRipple { openMenu = !openMenu },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "切换会话（${model.openSessions.size}）",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(22.dp),
-                        )
                     }
                 }
             }
@@ -806,135 +789,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
             }
         }
 
-        // 打开的会话：卷帘卡片，占满可视宽度，向下展开；点外面或返回键收起，背景渐暗
-        if (openMenu) {
-            BackHandler { openMenu = false }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f))
-                    .clickableNoRipple { openMenu = false },
-            )
-            androidx.compose.animation.AnimatedVisibility(
-                visible = openMenu,
-                modifier = Modifier.align(Alignment.TopStart),
-                enter = androidx.compose.animation.expandVertically(
-                    animationSpec = tween(220),
-                    expandFrom = Alignment.Top,
-                ) + androidx.compose.animation.fadeIn(tween(140)),
-                exit = androidx.compose.animation.shrinkVertically(
-                    animationSpec = tween(180),
-                    shrinkTowards = Alignment.Top,
-                ) + androidx.compose.animation.fadeOut(tween(120)),
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    shape = RoundedCornerShape(0.dp, 0.dp, 18.dp, 18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "打开的会话",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${model.openSessions.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            IconButton(
-                                onClick = {
-                                    openMenu = false
-                                    model.closeAllOpenSessions()
-                                },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "退出多会话",
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(bottom = 4.dp))
-                        if (model.openSessions.isEmpty()) {
-                            Text(
-                                "还没有打开的会话",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                            items(model.openSessions, key = { it.id }) { item ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickableNoRipple {
-                                            openMenu = false
-                                            if (item.id != session.id) model.openSession(item)
-                                        }
-                                        .padding(start = 8.dp, top = 7.dp, end = 2.dp, bottom = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(7.dp)
-                                            .background(
-                                                if (item.id == session.id) MaterialTheme.colorScheme.primary
-                                                else if (model.isActive(item.id)) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                                CircleShape,
-                                            ),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            item.shortTitle,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (item.id == session.id) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            item.directory.substringAfterLast('/').ifBlank { item.directory },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (item.id == session.id) {
-                                        Text(
-                                            "当前",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { model.closeOpenSession(item.id) },
-                                        modifier = Modifier.size(30.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = "关闭这个会话",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
         if (innerPage != null) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -1332,7 +1186,7 @@ private fun ChatComposer(
                 Box(
                     Modifier
                         .size(42.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .background(AndrocColor.Soft, CircleShape)
                         .clickableNoRipple { actionsOpen = !actionsOpen },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1457,7 +1311,7 @@ private fun ChatComposer(
                         .size(42.dp)
                         .alpha(if (hasContent || stopMode) 1f else 0.45f),
                     containerColor = when {
-                        hasContent -> MaterialTheme.colorScheme.primary
+                        hasContent -> AndrocColor.Soft
                         stopMode -> MaterialTheme.colorScheme.error
                         else -> AndrocColor.Medium
                     },
@@ -3387,7 +3241,7 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         model.queue.forEach { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
-                color = AndrocColor.Medium,
+                color = AndrocColor.Pill,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
                 shadowElevation = 2.dp,

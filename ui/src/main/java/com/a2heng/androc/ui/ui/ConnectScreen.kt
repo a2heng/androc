@@ -235,12 +235,17 @@ fun ConnectScreen(model: AppModel) {
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             CouiText(
-                                "扫描也可连接",
+                                "扫码连接",
                                 style = type.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(6.dp))
-                            CouiTextButton("扫码") { showScanner = true }
+                            CouiFieldButton(
+                                text = "扫码",
+                                onClick = { showScanner = true },
+                                icon = CouiIcon.Scan,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))

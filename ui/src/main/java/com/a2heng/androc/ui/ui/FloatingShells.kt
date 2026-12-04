@@ -85,7 +85,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     val name = shells.first().command.trim().lineSequence().firstOrNull().orEmpty()
     val elapsed = pillElapsed(shells.minOf { it.started }, nowMs)
     Surface(
-        color = AndrocColor.Medium,
+        color = AndrocColor.Pill,
         contentColor = MaterialTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
         shadowElevation = 4.dp,
@@ -149,7 +149,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
 fun GoalPill(goal: GoalState, onClick: () -> Unit) {
     val dot = goalStatusColor(goal.status)
     Surface(
-        color = AndrocColor.Medium,
+        color = AndrocColor.Pill,
         contentColor = MaterialTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
         shadowElevation = 4.dp,

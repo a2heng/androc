@@ -787,3 +787,31 @@ fun CouiLoadingDialog(
         }
     }
 }
+
+/** 和 CouiField 同高（48dp）的次级按钮，用来把「扫码」对齐到端口/协议输入框。 */
+@Composable
+fun CouiFieldButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: CouiIcon? = null,
+) {
+    val shape = RoundedCornerShape(Coui.radiusField)
+    Row(
+        modifier
+            .height(Coui.fieldHeight)
+            .clip(shape)
+            .background(CouiTheme.colors.surface)
+            .border(1.dp, CouiTheme.colors.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            CouiGlyph(icon, tint = CouiTheme.colors.accent, size = 17)
+            Spacer(Modifier.width(6.dp))
+        }
+        CouiText(text, style = CouiTheme.type.label, color = CouiTheme.colors.onSurface, maxLines = 1)
+    }
+}

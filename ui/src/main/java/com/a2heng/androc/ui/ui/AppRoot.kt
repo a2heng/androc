@@ -378,7 +378,7 @@ private fun RailNav(
                     .size(if (compact || short) 34.dp else 40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (collapsed) MaterialTheme.colorScheme.primary else AndrocColor.Medium,
+                        if (collapsed) AndrocColor.Soft else AndrocColor.Medium,
                     )
                     .clickableNoRipple(onToggleCollapsed),
                 contentAlignment = Alignment.Center,
