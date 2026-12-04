@@ -824,6 +824,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var eventJob: Job? = null
     private var reloadJob: Job? = null
+    private var reloadPending = false
+    /** 最近一次收到 SSE 字节（含心跳）的时间；用于判断连接是否半开。 */
+    private var lastEventAt = 0L
+    /** App 是否在前台；后台且没有运行中的回合时暂停 SSE 省电。 */
+    private var appVisible = false
     private var sessionsJob: Job? = null
     private var connectJob: Job? = null
     private var pairingJob: Job? = null
@@ -991,7 +996,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         connecting = false
         ConnectionService.stop(getApplication())
         eventJob?.cancel()
+        eventJob = null
         reloadJob?.cancel()
+        reloadJob = null
+        reloadPending = false
+        lastEventAt = 0L
         sessionsJob?.cancel()
         detachPty()
         client = null
@@ -2204,15 +2213,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun startEvents() {
         eventJob?.cancel()
+        lastEventAt = System.currentTimeMillis()
         eventJob = viewModelScope.launch {
             var backoff = 1000L
             while (connected) {
                 val c = client ?: break
+                val before = System.currentTimeMillis()
                 try {
-                    c.events().collect { event -> handleEvent(event) }
+                    c.events { lastEventAt = System.currentTimeMillis() }
+                        .collect { event ->
+                            lastEventAt = System.currentTimeMillis()
+                            handleEvent(event)
+                        }
                 } catch (_: Exception) {
                 }
                 if (!connected) break
+                // 正常断流（服务端 30s 一次连接上限之类）从 1s 重试；
+                // 如果连接刚建立就断，才退避，避免空转。
+                if (System.currentTimeMillis() - before > 20_000) backoff = 1000L
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(10_000)
                 refreshSessions()
@@ -2220,13 +2238,42 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 回到前台：补保活、补一次同步；SSE 如果半开就立刻重连。 */
+    fun onForeground() {
+        appVisible = true
+        ensureKeepAlive()
+        refreshOnResume()
+        if (connected && (eventJob?.isActive != true ||
+                System.currentTimeMillis() - lastEventAt > 60_000)) {
+            startEvents()
+        }
+    }
+
+    /** 退到后台：有回合在跑就保持 SSE；空闲时暂停，回来再重连。 */
+    fun onBackground() {
+        appVisible = false
+        maybePauseEvents()
+    }
+
+    private fun maybePauseEvents() {
+        if (appVisible) return
+        if (sending || activeIds.isNotEmpty()) return
+        if (eventJob?.isActive == true) {
+            eventJob?.cancel()
+            eventJob = null
+        }
+    }
+
     private fun handleEvent(event: JsonObject) {
-        val type = event.str("type") ?: return
-        if (type == "__error") {
+        val rawType = event.str("type") ?: return
+        if (rawType == "__error") {
             showNotice("事件流断开，正在重连…", autoClearMs = 0)
             return
         }
-        val data = event.obj("data") ?: JsonObject(emptyMap())
+        // 新版服务端会给 durable 事件带聚合版本后缀，如 session.text.ended.1；
+        // 统一去掉末尾的 .<数字>，避免只认旧名字导致整段事件被忽略。
+        val type = rawType.replace(Regex("\\.\\d+$"), "")
+        val data = event.obj("data") ?: event.obj("properties") ?: JsonObject(emptyMap())
         var sessionID = data.str("sessionID")
         if (sessionID == null) {
             sessionID = data.obj("info")?.str("sessionID") ?: data.str("id")
@@ -2237,6 +2284,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             refreshSessions()
             loadPermissions()
             loadGoal()
+            // 重连后补一次消息：断流期间可能漏掉了 delta/工具事件。
+            if (current != null) loadMessages(silent = true)
             return
         }
 
@@ -2340,6 +2389,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 appendErrorMessage(sid, msg)
                 scheduleReload(immediate = true)
                 refreshSessions()
+                maybePauseEvents()
             }
             "session.retry.scheduled" -> scheduleReload(immediate = true)
             "session.execution.succeeded",
@@ -2384,10 +2434,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun scheduleReload(immediate: Boolean = false) {
-        reloadJob?.cancel()
+        if (immediate) {
+            reloadJob?.cancel()
+            reloadPending = false
+            reloadJob = viewModelScope.launch {
+                delay(80)
+                loadMessages(silent = true)
+            }
+            return
+        }
+        // 流式事件可能每几十毫秒一条：不能“取消上一个再等 450ms”，否则永远等不到。
+        // 这里改成固定节流：最多每 350ms 拉一次，期间新事件只标脏，保证最迟 350ms 内更新。
+        reloadPending = true
+        if (reloadJob?.isActive == true) return
         reloadJob = viewModelScope.launch {
-            delay(if (immediate) 80 else 450)
-            loadMessages(silent = true)
+            do {
+                reloadPending = false
+                delay(350)
+                loadMessages(silent = true)
+            } while (reloadPending)
         }
     }
 

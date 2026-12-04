@@ -73,9 +73,12 @@ fun OpenCodeMobileRoot(
     model.overrideFsRoot(fsRoot)
     model.setBundled(kernelBundled, toolsBundled)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        // 启动时的 connect 可能早于应用可见，保活服务会启动失败；回到前台补一次。
-        model.ensureKeepAlive()
-        model.refreshOnResume()
+        // 回到前台：补保活、同步一次状态；SSE 半开会在这里重连。
+        model.onForeground()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // 退到后台：空闲时暂停 SSE 省电；有回合在跑则保持到结束。
+        model.onBackground()
     }
     OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
         LaunchedEffect(shared) {

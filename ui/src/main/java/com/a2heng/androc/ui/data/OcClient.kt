@@ -753,9 +753,27 @@ class OcClient(
      * 订阅 /api/event。上游断开或网络抖动时由调用方重新收集（这里只抛结束）。
      * 每行形如 `data: {...}`，另外有心跳注释行 `: heartbeat`。
      */
-    fun events(): Flow<JsonObject> = callbackFlow {
+    fun events(onActivity: () -> Unit = {}): Flow<JsonObject> = callbackFlow {
         val req = request("/api/event").header("Accept", "text/event-stream").get().build()
         val call = http.newCall(req)
+        val lastLineAt = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        // 服务端每 15s 发一行 `: heartbeat`。超过 60s 没有任何字节说明连接已经
+        // 半开（常见于移动网络 NAT 超时/休眠），主动 cancel 让上层重连。
+        val watchdog = Thread {
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    Thread.sleep(10_000)
+                    if (System.currentTimeMillis() - lastLineAt.get() > 60_000) {
+                        try { call.cancel() } catch (_: Exception) {}
+                        break
+                    }
+                }
+            } catch (_: InterruptedException) {
+            }
+        }
+        watchdog.isDaemon = true
+        watchdog.name = "opencode-events-watchdog"
+        watchdog.start()
         val thread = Thread {
             try {
                 call.execute().use { resp ->
@@ -767,6 +785,8 @@ class OcClient(
                     val source = resp.body?.source() ?: return@use
                     while (!source.exhausted()) {
                         val line = source.readUtf8Line() ?: break
+                        lastLineAt.set(System.currentTimeMillis())
+                        onActivity()
                         if (!line.startsWith("data:")) continue
                         val raw = line.removePrefix("data:").trim()
                         if (raw.isEmpty()) continue
@@ -786,6 +806,7 @@ class OcClient(
         thread.name = "opencode-events"
         thread.start()
         awaitClose {
+            watchdog.interrupt()
             try {
                 call.cancel()
             } catch (_: Exception) {
