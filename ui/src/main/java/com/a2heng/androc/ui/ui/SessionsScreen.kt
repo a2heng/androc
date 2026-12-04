@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -101,15 +103,18 @@ fun SessionsScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // 顶部只留一行：搜索 / 数量 / 排序 / 新建（圆形 +）
+            // 顶部：数量 + 排序在左，服务器 / 搜索 / 新建在右，整行加高。
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (searchOpen) {
                     Surface(
                         color = AndrocColor.Medium,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         border = BorderStroke(
                             1.dp,
                             MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
@@ -117,16 +122,16 @@ fun SessionsScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 Icons.Rounded.Search,
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(17.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(8.dp))
                             val focus = remember { FocusRequester() }
                             LaunchedEffect(Unit) { focus.requestFocus() }
                             BasicTextField(
@@ -155,53 +160,33 @@ fun SessionsScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "关闭搜索",
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickableNoRipple {
-                                searchOpen = false
-                                query = ""
-                            },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    TopBarCircle(Icons.Rounded.Close, "关闭搜索") {
+                        searchOpen = false
+                        query = ""
+                    }
                 } else {
-                    Icon(
-                        Icons.Rounded.Dns,
-                        contentDescription = "切换服务器",
-                        modifier = Modifier
-                            .size(17.dp)
-                            .clickableNoRipple { showServers = true },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = "搜索",
-                        modifier = Modifier
-                            .size(17.dp)
-                            .clickableNoRipple { searchOpen = true },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    // 左：搜索入口 + 会话数量；右：排序、服务器、新建。
+                    TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         "共 ${list.size} 个会话",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.weight(1f))
                     SortLabel("按文件夹", grouped) { model.updateSessionsGroupByFolder(true) }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     SortLabel("按时间", !grouped) { model.updateSessionsGroupByFolder(false) }
+                    Spacer(Modifier.width(8.dp))
+                    TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
+                    Spacer(Modifier.width(6.dp))
                 }
-                Spacer(Modifier.width(8.dp))
                 // 新建会话：圆形 +，固定在右上角
                 Box(
                     Modifier
-                        .size(28.dp)
+                        .size(40.dp)
                         .background(AndrocColor.Soft, CircleShape)
                         .clickableNoRipple(onNewSession),
                     contentAlignment = Alignment.Center,
@@ -209,7 +194,7 @@ fun SessionsScreen(
                     Icon(
                         Icons.Rounded.Add,
                         contentDescription = "新建会话",
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(21.dp),
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
@@ -276,6 +261,29 @@ fun SessionsScreen(
         if (showServers) {
             ServerSwitchDialog(model) { showServers = false }
         }
+    }
+}
+
+@Composable
+private fun TopBarCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(AndrocColor.MediumStrong)
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
