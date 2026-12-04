@@ -50,15 +50,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.connectionKindOf
 
@@ -264,6 +270,62 @@ fun SettingsScreen(model: AppModel) {
             Switch(
                 checked = model.tabletMode,
                 onCheckedChange = { model.updateTabletMode(it) },
+            )
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        CouiSectionTitle("悬浮窗")
+        val overlayContext = LocalContext.current
+        var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(overlayContext)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            overlayAllowed = Settings.canDrawOverlays(overlayContext)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickableNoRipple {
+                    if (!overlayAllowed) {
+                        overlayContext.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${overlayContext.packageName}"),
+                            ),
+                        )
+                    } else {
+                        model.updateOverlayBubble(!model.overlayBubble)
+                    }
+                }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("会话悬浮窗", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    when {
+                        !overlayAllowed -> "需要“显示在其他应用上层”权限，点此授权"
+                        model.overlayBubble -> "已开启：退出应用后在桌面显示，点击回到会话"
+                        else -> "关闭"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = model.overlayBubble && overlayAllowed,
+                onCheckedChange = { checked ->
+                    if (checked && !overlayAllowed) {
+                        model.updateOverlayBubble(true)
+                        overlayContext.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${overlayContext.packageName}"),
+                            ),
+                        )
+                    } else {
+                        model.updateOverlayBubble(checked)
+                    }
+                },
             )
         }
 

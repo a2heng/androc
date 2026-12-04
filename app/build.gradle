@@ -12,9 +12,9 @@ if (!opencodeVersion) {
 // CI passes -PandrocVersionName / -PandrocVersionCode / -PandrocRequireSigning.
 // The old -Padia* names are still accepted so an existing release job keeps working.
 def androcVersionCode = (findProperty("androcVersionCode")
-        ?: findProperty("adiaVersionCode") ?: "20").toInteger()
+        ?: findProperty("adiaVersionCode") ?: "21").toInteger()
 def androcVersionName = findProperty("androcVersionName")
-        ?: findProperty("adiaVersionName") ?: "0.7.10-androc"
+        ?: findProperty("adiaVersionName") ?: "0.8.0-androc"
 def androcRequireSigning = (findProperty("androcRequireSigning")
         ?: findProperty("adiaRequireSigning")) == "1"
 

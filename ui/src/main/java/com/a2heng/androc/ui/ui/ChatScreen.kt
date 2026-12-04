@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalView
+import android.view.View
+import android.graphics.Rect
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
@@ -30,6 +33,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -133,6 +137,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -194,6 +199,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,22 +230,12 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     val runningShells = model.shells.filter { it.sessionID == session.id }
     val goal = model.goal
     var confirmStop by remember { mutableStateOf(false) }
-    val backAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-    var backEdge by remember { androidx.compose.runtime.mutableIntStateOf(androidx.activity.BackEventCompat.EDGE_LEFT) }
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
     LaunchedEffect(innerPage, runningShells.isEmpty()) {
         if (innerPage != null || runningShells.isEmpty()) shellsExpanded = false
     }
     LaunchedEffect(innerPage, goal?.id) {
         if (innerPage != null || goal == null) goalExpanded = false
     }
-    val enterProgress by animateFloatAsState(
-        targetValue = if (entered) 0f else 1f,
-        animationSpec = tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "chat-enter",
-    )
-    val motion = maxOf(backAnim.value, enterProgress)
     val deviceCorner = rememberDeviceCornerRadius()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -248,6 +244,10 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     // 内容流式增长、程序滚动都不触发，避免正文/工具输出把键盘顶来顶去。
     // Android 的 IME 高度由系统控制，只能 show()/hide()，不能逐像素跟手。
     val keyboard = LocalSoftwareKeyboardController.current
+    // 输入法先于页面返回：键盘开着时返回只收键盘，不退出会话。
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val imeVisibleState by androidx.compose.runtime.rememberUpdatedState(imeVisible)
     val composerFocus = remember { FocusRequester() }
     val atBottom by remember { derivedStateOf { !listState.canScrollBackward } }
 
@@ -339,30 +339,10 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     val contextColor = contextPct?.let {
         contextUsageColor(it, MaterialTheme.colorScheme.background.luminanceIsDark())
     } ?: MaterialTheme.colorScheme.onSurfaceVariant
-    val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
-    if (backOwner != null) {
-        PredictiveBackHandler(enabled = innerPage == null) { events ->
-            try {
-                events.collect { event ->
-                    backEdge = event.swipeEdge
-                    backAnim.snapTo(event.progress)
-                }
-                model.closeSession()
-                model.refreshSessions()
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                // 手势取消：跟手回弹，不要直接跳回 0。
-                backAnim.animateTo(
-                    0f,
-                    androidx.compose.animation.core.tween(
-                        durationMillis = 160,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                    ),
-                )
-                throw cancel
-            }
-        }
-    } else {
-        BackHandler(enabled = innerPage == null) {
+    BackHandler(enabled = innerPage == null) {
+        if (imeVisibleState) {
+            keyboard?.hide()
+        } else {
             model.closeSession()
             model.refreshSessions()
         }
@@ -373,20 +353,6 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     }
 
     Scaffold(
-        modifier = Modifier
-            .clip(RoundedCornerShape(deviceCorner * motion))
-            .graphicsLayer {
-                // 预测式返回：跟着手势向右滑出、轻微缩小并压暗；
-                // 取消手势时由 backAnim 回弹，而不是瞬间复位。
-                val progress = motion
-                // 左缘右滑：页面向右移；右缘左滑：页面向左移，和 ColorOS 一致。
-                val direction = if (backEdge == androidx.activity.BackEventCompat.EDGE_RIGHT) -1f else 1f
-                translationX = size.width * 0.30f * progress * direction
-                val scale = 1f - 0.04f * progress
-                scaleX = scale
-                scaleY = scale
-                alpha = 1f - 0.28f * progress
-            },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (innerPage == null) {

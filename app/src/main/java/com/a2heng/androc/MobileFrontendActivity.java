@@ -343,6 +343,22 @@ public class MobileFrontendActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        com.a2heng.androc.ui.OverlayBubble.INSTANCE.hide();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        android.content.SharedPreferences prefs = getSharedPreferences("opencode-mobile", MODE_PRIVATE);
+        if (prefs.getBoolean("overlay_bubble", false)
+                && android.provider.Settings.canDrawOverlays(this)) {
+            com.a2heng.androc.ui.OverlayBubble.INSTANCE.show(this);
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // Si el proceso se recreo o el servicio aun no estaba listo, reintenta solo.

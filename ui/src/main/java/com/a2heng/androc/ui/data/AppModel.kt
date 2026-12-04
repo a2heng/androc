@@ -11,6 +11,7 @@ import org.connectbot.terminal.TerminalDimensions
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
 import com.a2heng.androc.ui.ConnectionService
+import com.a2heng.androc.ui.OverlayBubble
 import com.a2heng.androc.ui.ServerModelHost
 import com.a2heng.androc.ui.ServerModelWriter
 import androidx.compose.runtime.getValue
@@ -250,6 +251,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     )
         private set
 
+    /** 退出应用后在桌面显示的会话悬浮窗；需要 SYSTEM_ALERT_WINDOW 权限。 */
+    var overlayBubble by mutableStateOf(prefs.getBoolean("overlay_bubble", false))
+        private set
+
+    fun updateOverlayBubble(enabled: Boolean) {
+        overlayBubble = enabled
+        prefs.edit().putBoolean("overlay_bubble", enabled).apply()
+    }
+
     /** 聊天显示：compact（精简，工具一行 + 点击气泡看详情）/ full（完整，全部展开） */
     var detailLevel by mutableStateOf(
         (prefs.getString("detail_level", "full") ?: "full").let {
@@ -413,8 +423,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private fun applyActiveIds(next: Set<String>) {
+        if (next == activeIds) return
         val now = System.currentTimeMillis()
-        activeSince = next.associateWith { activeSince[it] ?: now }
+        // 活动集合没变时不要新建 map，避免会话列表因为 activeSince 引用变化整表重组。
+        if (activeSince.keys != next) {
+            activeSince = next.associateWith { activeSince[it] ?: now }
+        }
         activeIds = next
     }
     var sessionsLoading by mutableStateOf(false)
@@ -1610,10 +1624,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val (list, active) = withContext(Dispatchers.IO) {
                     c.sessionList() to c.activeSessionIds()
                 }
-                sessions = list.sortedByDescending { it.updated }.map { fresh ->
+                val nextSessions = list.sortedByDescending { it.updated }.map { fresh ->
                     val old = sessions.firstOrNull { it.id == fresh.id }
                     if (fresh.model == null && old?.model != null) fresh.copy(model = old.model) else fresh
                 }
+                if (nextSessions != sessions) sessions = nextSessions
                 applyActiveIds(active)
                 current?.let { cur ->
                     sessions.firstOrNull { it.id == cur.id }?.let { fresh ->
@@ -2399,6 +2414,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scheduleReload(immediate = true)
                 refreshSessions()
                 maybePauseEvents()
+                if (type == "session.execution.succeeded") OverlayBubble.flash(OverlayBubble.State.Done)
+                else if (type == "session.execution.failed") OverlayBubble.flash(OverlayBubble.State.Error)
+                else OverlayBubble.setState(OverlayBubble.State.Idle)
             }
             "session.retry.scheduled" -> scheduleReload(immediate = true)
             "session.execution.succeeded",

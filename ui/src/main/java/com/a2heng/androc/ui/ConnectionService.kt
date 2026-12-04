@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -40,7 +41,10 @@ class ConnectionService : Service() {
             ?: Intent(
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 android.net.Uri.parse("package:$packageName"),
-            )
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra("androc.open_sessions", true)
+            }
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -53,7 +57,7 @@ class ConnectionService : Service() {
             Intent(this, ConnectionService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle("OpenCode 已连接")
             .setContentText("会话和事件流保持在线")
@@ -62,7 +66,7 @@ class ConnectionService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(open)
             .addAction(0, "断开", stop)
-            .build()
+        return builder.build()
     }
 
     private fun createChannel() {
@@ -79,7 +83,7 @@ class ConnectionService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "opencode-connection"
+        private const val CHANNEL_ID = "opencode-connection-v4"
         private const val NOTIFICATION_ID = 42000
         private const val ACTION_STOP = "com.a2heng.androc.ui.STOP_KEEPALIVE"
 
