@@ -131,6 +131,7 @@ fun GoUsageSheet(model: AppModel, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("关闭") }
         },
+        contentHeight = 460.dp,
     )
 }
 

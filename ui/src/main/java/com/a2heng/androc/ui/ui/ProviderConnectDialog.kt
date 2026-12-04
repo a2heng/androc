@@ -125,6 +125,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("关闭") }
         },
+        contentHeight = 420.dp,
     )
 
     keyFor?.let { info ->

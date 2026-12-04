@@ -127,5 +127,6 @@ fun AgentPickerSheet(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("关闭") }
         },
+        contentHeight = 220.dp,
     )
 }

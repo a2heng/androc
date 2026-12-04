@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -156,119 +157,126 @@ fun NewSessionDialog(
                     }
                 }
                 HorizontalDivider()
-                Box(Modifier.fillMaxWidth().height(290.dp)) {
-                    when {
-                        loading -> Box(
-                            Modifier.fillMaxWidth().height(290.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator(strokeWidth = 2.dp) }
-                        error != null -> Text(
-                            error ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                        dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
-                        else -> LazyColumn {
-                            items(dirs, key = { it.path }) { entry ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickableNoRipple {
-                                            path = fullPath(path.ifBlank { baseRoot }, entry.path)
-                                        }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Folder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(19.dp),
-                                        tint = MaterialTheme.colorScheme.tertiary,
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        entry.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                // 固定高度：新建文件夹输入框占用列表底部的一行，卡片不会突然变高。
+                Column(Modifier.fillMaxWidth().height(360.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        when {
+                            loading -> Box(
+                                Modifier.fillMaxWidth().fillMaxHeight(),
+                                contentAlignment = Alignment.Center,
+                            ) { CircularProgressIndicator(strokeWidth = 2.dp) }
+                            error != null -> Text(
+                                error ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                            dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
+                            else -> LazyColumn {
+                                items(dirs, key = { it.path }) { entry ->
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickableNoRipple {
+                                                path = fullPath(path.ifBlank { baseRoot }, entry.path)
+                                            }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Folder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(19.dp),
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            entry.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (creatingFolder) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            color = AndrocColor.Pill,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.weight(1f),
+                    if (creatingFolder) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BasicTextField(
-                                value = folderName,
-                                onValueChange = { folderName = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                decorationBox = { inner ->
-                                    Box {
-                                        if (folderName.isEmpty()) {
-                                            Text(
-                                                "新文件夹名",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                            )
+                            Surface(
+                                color = AndrocColor.Pill,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                BasicTextField(
+                                    value = folderName,
+                                    onValueChange = { folderName = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    decorationBox = { inner ->
+                                        Box {
+                                            if (folderName.isEmpty()) {
+                                                Text(
+                                                    "新文件夹名",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                )
+                                            }
+                                            inner()
                                         }
-                                        inner()
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            TextButton(
+                                enabled = folderName.isNotBlank(),
+                                onClick = {
+                                    val name = folderName.trim()
+                                    val parent = path.ifBlank { baseRoot }
+                                    model.createFolder(parent, name) {
+                                        path = fullPath(parent, name)
+                                        folderName = ""
+                                        creatingFolder = false
+                                        reload++
                                     }
                                 },
-                            )
+                            ) { Text("创建") }
+                            TextButton(onClick = {
+                                creatingFolder = false
+                                folderName = ""
+                            }) { Text("取消") }
                         }
-                        Spacer(Modifier.width(6.dp))
-                        TextButton(
-                            enabled = folderName.isNotBlank(),
-                            onClick = {
-                                val name = folderName.trim()
-                                val parent = path.ifBlank { baseRoot }
-                                model.createFolder(parent, name) {
-                                    path = fullPath(parent, name)
-                                    folderName = ""
-                                    creatingFolder = false
-                                    reload++
-                                }
-                            },
-                        ) { Text("创建") }
-                        TextButton(onClick = {
-                            creatingFolder = false
-                            folderName = ""
-                        }) { Text("取消") }
                     }
                 }
                 HorizontalDivider()
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().height(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TextButton(onClick = {
-                        creatingFolder = !creatingFolder
-                        folderName = ""
-                    }) {
-                        Icon(
-                            Icons.Rounded.CreateNewFolder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("新建文件夹")
+                    if (!creatingFolder) {
+                        TextButton(onClick = {
+                            creatingFolder = true
+                            folderName = ""
+                        }) {
+                            Icon(
+                                Icons.Rounded.CreateNewFolder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("新建文件夹")
+                        }
+                    } else {
+                        Spacer(Modifier.width(1.dp))
                     }
                     Text(
                         "会话将在此目录运行",

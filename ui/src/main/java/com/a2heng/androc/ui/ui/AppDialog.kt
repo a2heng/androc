@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -57,6 +58,8 @@ fun AppDialog(
     outerBottomPadding: androidx.compose.ui.unit.Dp = 32.dp,
     maxContentHeight: androidx.compose.ui.unit.Dp = 500.dp,
     titleSpacing: androidx.compose.ui.unit.Dp = 16.dp,
+    /** 固定内容区高度；传入后卡片高度不再随条目数量变化（内容超出时内部滚动）。 */
+    contentHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
     var backProgress by remember { mutableFloatStateOf(0f) }
     val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
@@ -108,7 +111,13 @@ fun AppDialog(
                 Column(
                     Modifier
                         .padding(top = 16.dp)
-                        .heightIn(max = contentMax)
+                        .then(
+                            if (contentHeight != null) {
+                                Modifier.height(minOf(contentHeight, contentMax))
+                            } else {
+                                Modifier.heightIn(max = contentMax)
+                            },
+                        )
                         .verticalScroll(rememberScrollState()),
                 ) { text() }
                 if (confirmButton != null || dismissButton != null) {

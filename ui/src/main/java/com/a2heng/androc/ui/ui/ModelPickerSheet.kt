@@ -207,6 +207,7 @@ fun ModelPickerSheet(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("关闭") }
         },
+        contentHeight = 420.dp,
     )
 }
 

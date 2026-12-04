@@ -224,7 +224,7 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     val runningShells = model.shells.filter { it.sessionID == session.id }
     val goal = model.goal
     var confirmStop by remember { mutableStateOf(false) }
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    val backAnim = remember { androidx.compose.animation.core.Animatable(0f) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     LaunchedEffect(innerPage, runningShells.isEmpty()) {
@@ -238,7 +238,7 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
         animationSpec = tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "chat-enter",
     )
-    val motion = maxOf(backProgress, enterProgress)
+    val motion = maxOf(backAnim.value, enterProgress)
     val deviceCorner = rememberDeviceCornerRadius()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -342,11 +342,18 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     if (backOwner != null) {
         PredictiveBackHandler(enabled = innerPage == null) { events ->
             try {
-                events.collect { event -> backProgress = event.progress }
+                events.collect { event -> backAnim.snapTo(event.progress) }
                 model.closeSession()
                 model.refreshSessions()
             } catch (cancel: kotlinx.coroutines.CancellationException) {
-                backProgress = 0f
+                // 手势取消：跟手回弹，不要直接跳回 0。
+                backAnim.animateTo(
+                    0f,
+                    androidx.compose.animation.core.tween(
+                        durationMillis = 160,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
+                )
                 throw cancel
             }
         }
@@ -365,8 +372,14 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
         modifier = Modifier
             .clip(RoundedCornerShape(deviceCorner * motion))
             .graphicsLayer {
-                // 子页返回：不移动，只淡出；干净利落
-                alpha = 1f - motion
+                // 预测式返回：跟着手势向右滑出、轻微缩小并压暗；
+                // 取消手势时由 backAnim 回弹，而不是瞬间复位。
+                val progress = motion
+                translationX = size.width * 0.24f * progress
+                val scale = 1f - 0.04f * progress
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - 0.28f * progress
             },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {

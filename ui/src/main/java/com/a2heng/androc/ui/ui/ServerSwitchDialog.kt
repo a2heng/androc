@@ -89,6 +89,7 @@ fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
                 model.disconnect()
             }) { Text("打开登录页") }
         },
+        contentHeight = 300.dp,
     )
 }
 
