@@ -1,83 +1,95 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
 
-/** 多服务器快速切换。 */
+/** 多服务器切换；和新建会话/新建文件夹共用同一种卡片弹窗。 */
 @Composable
 fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
-    val colors = CouiTheme.colors
-    CouiDialog("切换服务器", onDismiss = onDismiss) {
-        if (model.savedConnections.isEmpty()) {
-            CouiText(
-                "还没有保存的服务器。",
-                style = CouiTheme.type.body,
-                color = colors.onSurfaceVariant,
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "切换服务器",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
             )
-        } else {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                model.savedConnectionsSorted().forEach { saved ->
-                    val active = saved.url == model.serverUrl
-                    CouiCard(
-                        Modifier.fillMaxWidth(),
-                        onClick = {
-                            onDismiss()
-                            model.switchTo(saved)
-                        },
-                        opaque = true,
-                    ) {
+        },
+        text = {
+            if (model.savedConnections.isEmpty()) {
+                Text(
+                    "还没有保存的服务器。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    model.savedConnectionsSorted().forEach { saved ->
+                        val active = saved.url == model.serverUrl
                         Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .background(AndrocColor.Medium, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onDismiss()
+                                    model.switchTo(saved)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                CouiText(hostLabel(saved.url), style = CouiTheme.type.body, maxLines = 1)
-                                CouiText(
+                                Text(
+                                    hostLabel(saved.url),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                )
+                                Text(
                                     "${saved.kind.label} · ${saved.url}",
-                                    style = CouiTheme.type.bodySmall,
-                                    color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
                             }
                             if (active) {
                                 Spacer(Modifier.width(8.dp))
-                                CouiText(
+                                Text(
                                     "当前",
-                                    style = CouiTheme.type.labelSmall,
-                                    color = colors.accent,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            CouiTextButton("关闭") { onDismiss() }
-            Spacer(Modifier.width(4.dp))
-            CouiTextButton("打开登录页") {
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
                 onDismiss()
                 model.disconnect()
-            }
-        }
-    }
+            }) { Text("打开登录页") }
+        },
+    )
 }
 
 private fun hostLabel(url: String): String {

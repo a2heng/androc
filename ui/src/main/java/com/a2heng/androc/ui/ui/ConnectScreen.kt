@@ -489,18 +489,38 @@ fun ConnectScreen(model: AppModel) {
     }
 
     pendingDelete?.let { target ->
-        CouiDialog("删除这个连接？", onDismiss = { pendingDelete = null }) {
-            CouiText(prettyServer(target), style = type.body, color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                CouiTextButton("取消") { pendingDelete = null }
-                Spacer(Modifier.width(8.dp))
-                CouiTextButton("删除", color = colors.error) {
+        AppDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = {
+                androidx.compose.material3.Text(
+                    "删除这个连接？",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    prettyServer(target),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
                     model.forgetConnection(target)
                     pendingDelete = null
+                }) {
+                    androidx.compose.material3.Text(
+                        "删除",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                    )
                 }
-            }
-        }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingDelete = null }) {
+                    androidx.compose.material3.Text("取消")
+                }
+            },
+        )
     }
 }
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +53,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
 
     LaunchedEffect(Unit) { model.loadIntegrations() }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("连接 Provider") },
         text = {
@@ -130,7 +129,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
 
     keyFor?.let { info ->
         var key by remember(info.id) { mutableStateOf("") }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { keyFor = null },
             title = { Text("${info.name} · API Key") },
             text = {
@@ -172,7 +171,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
         val instructions = state.attempt.str("instructions").orEmpty()
         val paste = state.attempt.bool("paste") || state.attempt.str("mode") == "code"
         var code by remember(state.attemptID) { mutableStateOf("") }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 model.cancelOAuth(state.info, state.attemptID)
                 oauth = null

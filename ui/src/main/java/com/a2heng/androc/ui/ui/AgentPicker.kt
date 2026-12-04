@@ -3,22 +3,16 @@ package com.a2heng.androc.ui.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +52,6 @@ fun agentOptions(agents: List<JsonObject>): List<AgentOption> = agents.mapNotNul
 /** 一个 Agent id 的展示名（已汉化）。 */
 fun agentTitle(id: String): String = agentLabel(id)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentPickerSheet(
     agents: List<AgentOption>,
@@ -66,26 +59,16 @@ fun AgentPickerSheet(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    AppDialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.7f)
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding(),
-        ) {
+        title = {
             Text(
                 "选择模式",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 8.dp),
             )
+        },
+        text = {
             if (agents.isEmpty()) {
                 Text(
                     "没有可用的模式",
@@ -94,11 +77,10 @@ fun AgentPickerSheet(
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             } else {
-                LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f),
+                Column(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                 ) {
-                    items(agents, key = { it.id }) { item ->
+                    agents.forEach { item ->
                         val selected = item.id == selectedId
                         Row(
                             Modifier
@@ -141,6 +123,9 @@ fun AgentPickerSheet(
                     }
                 }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -384,8 +383,15 @@ fun FloatingShells(
             cmd.length <= 28 -> cmd
             else -> cmd.take(28).trimEnd() + "…"
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmStopId = null },
+            title = {
+                Text(
+                    "停止 shell",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                )
+            },
             text = {
                 Text(
                     if (short.isNotBlank()) "关闭「$short」这个 shell？"
