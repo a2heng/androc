@@ -225,6 +225,7 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     val goal = model.goal
     var confirmStop by remember { mutableStateOf(false) }
     val backAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    var backEdge by remember { androidx.compose.runtime.mutableIntStateOf(androidx.activity.BackEventCompat.EDGE_LEFT) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     LaunchedEffect(innerPage, runningShells.isEmpty()) {
@@ -342,7 +343,10 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
     if (backOwner != null) {
         PredictiveBackHandler(enabled = innerPage == null) { events ->
             try {
-                events.collect { event -> backAnim.snapTo(event.progress) }
+                events.collect { event ->
+                    backEdge = event.swipeEdge
+                    backAnim.snapTo(event.progress)
+                }
                 model.closeSession()
                 model.refreshSessions()
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -375,7 +379,9 @@ fun ChatScreen(model: AppModel, session: SessionInfo, wide: Boolean = false) {
                 // 预测式返回：跟着手势向右滑出、轻微缩小并压暗；
                 // 取消手势时由 backAnim 回弹，而不是瞬间复位。
                 val progress = motion
-                translationX = size.width * 0.24f * progress
+                // 左缘右滑：页面向右移；右缘左滑：页面向左移，和 ColorOS 一致。
+                val direction = if (backEdge == androidx.activity.BackEventCompat.EDGE_RIGHT) -1f else 1f
+                translationX = size.width * 0.30f * progress * direction
                 val scale = 1f - 0.04f * progress
                 scaleX = scale
                 scaleY = scale
