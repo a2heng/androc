@@ -467,6 +467,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var liveReasoning by mutableStateOf("")
         private set
+    /** 当前流式思考/正文所属的 assistant 消息 ID；换步时先清空，避免把上一步的内容带到下一行 */
+    private var liveAssistantID = ""
+    /** 思考已经 started（可能还没收到第一个 delta）：UI 用它在空文本时先占一张空白卡 */
+    var liveReasoningActive by mutableStateOf(false)
+        private set
     var statusLine by mutableStateOf("")
         private set
     var queue by mutableStateOf<List<Queued>>(emptyList())
@@ -1773,14 +1778,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val known = messages.map { it.id }.toHashSet()
                 val added = fresh.filterNot { it.id in known }
                 val merged = existing + added
-                messages = applyRevertBoundary(merged, current?.revertMessageID)
+                val rendered = applyRevertBoundary(merged, current?.revertMessageID)
+                // 只有「当前这一步」的 assistant 消息已经带上了思考/正文，才清掉流式内容；
+                // 用消息时间 >= 流式开始时间判断，避免拿上一步的消息误清，造成卡片消失/闪动。
+                // 只认「当前流式步骤」的那条 assistant 消息，避免拿上一步的消息误清/误留
+                val liveMsg = if (liveAssistantID.isNotBlank())
+                    rendered.lastOrNull { it.isAssistant && it.id == liveAssistantID }
+                else
+                    rendered.lastOrNull { it.isAssistant }
+                val hasReasoningPart = liveMsg?.parts?.any { it is Part.Reasoning && it.text.isNotBlank() } == true
+                val hasTextPart = liveMsg?.parts?.any { it is Part.Text && it.text.isNotBlank() } == true ||
+                    (liveMsg?.text?.isNotBlank() == true)
+                val reasoningSettled = liveReasoning.isBlank() || hasReasoningPart
+                val textSettled = liveText.isBlank() || hasTextPart
+                // 消息与流式内容放在**同一个快照**里提交：否则中间会有一帧同时存在两张卡片，
+                // 下一帧流式卡片消失，看起来就是「卡片活了又死、上下间隙忽大忽小」。
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                    messages = rendered
+                    if (reasoningSettled) liveReasoning = ""
+                    if (textSettled) liveText = ""
+                }
                 autoBackgroundIfPending()
                 if (olderCursor == null || merged.size == fresh.size) {
                     olderCursor = page.next
                 }
                 hasOlderMessages = olderCursor != null
-                liveText = ""
-                liveReasoning = ""
                 // 服务端没给会话存 model 时，从最后一条 assistant 消息里回填，
                 // 这样标题胶囊和会话列表的模型前缀都能显示出来。
                 if (current?.model == null) {
@@ -1894,6 +1916,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             sending = true
             liveText = ""
             liveReasoning = ""
+            liveAssistantID = ""
+            liveReasoningActive = false
         }
         val bodyText = text.ifBlank { if (attachments.isNotEmpty()) "请看这张图片" else "" }
         viewModelScope.launch {
@@ -1945,6 +1969,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             sending = true
             liveText = ""
             liveReasoning = ""
+            liveAssistantID = ""
+            liveReasoningActive = false
         }
         viewModelScope.launch {
             try {
@@ -2341,6 +2367,59 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 把还在流式的思考放进「当前步骤」的消息 part 里（空 reasoning 就替换，没有就放最前），
+     * 让卡片从第一帧起就在正确位置（shell 前面、同一行），而不是掉到最底部的流式区。
+     */
+    fun displayMessage(msg: Msg): Msg {
+        // 没有当前步骤的 ID 时不要往上一步消息里塞，避免污染历史
+        if (!msg.isAssistant || liveReasoning.isBlank() || liveAssistantID.isBlank()) return msg
+        if (msg.id != liveAssistantID) return msg
+        val index = msg.parts.indexOfFirst { it is Part.Reasoning }
+        if (index < 0) return msg.copy(parts = listOf(Part.Reasoning(liveReasoning)) + msg.parts)
+        val existing = msg.parts[index] as Part.Reasoning
+        if (existing.text.isNotBlank()) return msg
+        val parts = msg.parts.toMutableList()
+        parts[index] = Part.Reasoning(liveReasoning)
+        return msg.copy(parts = parts)
+    }
+
+    /**
+     * 当前步骤的 assistant 消息里已经有思考时，底部流式卡就不再显示（只保留消息里那一张）。
+     * 两者都由同一个 messages 状态推导，所以切换不会出现“两张卡同时在”的中间帧。
+     */
+    val liveReasoningSettled: Boolean
+        get() {
+            if (liveAssistantID.isBlank()) return false
+            val msg = messages.lastOrNull { it.isAssistant && it.id == liveAssistantID } ?: return false
+            // 有文本：displayMessage 会把它放进消息网格 → 底部不再画
+            // 还没文本：消息里已有空 reasoning 占位卡 → 底部也不再画
+            if (liveReasoning.isNotBlank()) return true
+            return msg.parts.any { it is Part.Reasoning }
+        }
+
+    val liveTextSettled: Boolean
+        get() {
+            if (liveText.isBlank()) return false
+            val msg = if (liveAssistantID.isNotBlank())
+                messages.lastOrNull { it.isAssistant && it.id == liveAssistantID }
+            else
+                messages.lastOrNull { it.isAssistant }
+            if (msg == null) return false
+            val direct = msg.text.isNotBlank() && msg.text.take(40) == liveText.take(40)
+            val part = msg.parts.filterIsInstance<Part.Text>().any { it.text.isNotBlank() && it.text.take(40) == liveText.take(40) }
+            return direct || part
+        }
+
+    /** 新的 assistant 消息开始：清掉上一步残留的流式内容，卡片不会重复上一行 */
+    private fun resetLiveIfNewStep(assistantMessageID: String?) {
+        val id = assistantMessageID ?: return
+        if (id.isBlank() || id == liveAssistantID) return
+        liveAssistantID = id
+        liveReasoning = ""
+        liveText = ""
+    }
+
     private fun handleEvent(event: JsonObject) {
         val rawType = event.str("type") ?: return
         if (rawType == "__error") {
@@ -2415,6 +2494,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
         when (type) {
             "session.text.started" -> {
+                resetLiveIfNewStep(data.str("assistantMessageID"))
                 if (liveText.isNotEmpty() && !liveText.endsWith("\n")) liveText += "\n"
             }
             "session.text.delta" -> {
@@ -2426,6 +2506,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "session.reasoning.started" -> {
+                resetLiveIfNewStep(data.str("assistantMessageID"))
+                liveReasoningActive = true
                 if (liveReasoning.isNotEmpty()) liveReasoning += "\n\n"
             }
             "session.reasoning.delta" -> {
@@ -2476,6 +2558,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             "session.execution.succeeded",
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
+                liveReasoningActive = false
                 applyActiveIds(activeIds - sid)
                 statusLine = ""
                 if (type == "session.execution.succeeded" ||

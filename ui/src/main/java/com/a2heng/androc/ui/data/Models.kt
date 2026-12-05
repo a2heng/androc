@@ -362,12 +362,14 @@ fun parseMessage(o: JsonObject): Msg {
             model = ModelRef.from(o["model"]),
             agent = o.str("agent") ?: "",
             finish = o.str("finish"),
-            error = localizeError(errorDetail(o.obj("error"))),
+            // 没有 error 对象就不要构造错误文案：流式第一帧 parts 还是空的，
+            // 否则会先冒出一张「请求失败（无错误详情）」的卡，几十毫秒后又消失（高度抖动）。
+            error = o.obj("error")?.let { localizeError(errorDetail(it)) },
             retryAttempt = o.obj("retry")?.let { r ->
                 (r["attempt"] as? JsonPrimitive)?.content?.toIntOrNull()
             },
             retryAt = o.obj("retry")?.long("at"),
-            retryError = localizeError(errorDetail(o.obj("retry")?.obj("error"))),
+            retryError = o.obj("retry")?.obj("error")?.let { localizeError(errorDetail(it)) },
         )
         "compaction" -> Msg(
             id = o.str("id") ?: "",
@@ -817,11 +819,12 @@ fun formatCost(c: Double): String = when {
 fun rateLabel(rate: Double): String = String.format("%.1f%%", rate)
 
 fun rateColorHint(rate: Double): String = when {
-    rate >= 95 -> "很好"
-    rate >= 90 -> "较好"
-    rate >= 80 -> "一般"
-    rate >= 70 -> "偏低"
-    rate >= 50 -> "差"
+    rate >= 99.9 -> "极好"
+    rate >= 99 -> "很好"
+    rate >= 98 -> "较好"
+    rate >= 95 -> "一般"
+    rate >= 90 -> "偏低"
+    rate >= 80 -> "差"
     else -> "很差"
 }
 

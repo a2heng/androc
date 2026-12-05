@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,7 +91,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -692,11 +694,13 @@ fun ChatScreen(
                                         .clipToBounds(),
                                 ) {
                                     MessageItem(
-                                        msg = msg,
+                                        msg = model.displayMessage(msg),
                                         detail = model.detailLevel,
                                         baseDir = session.directory,
                                         onBackground = { model.backgroundCurrent() },
-                                        onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
+                                        onOpenReasoning = {
+                                            reasoningView = ReasoningView(it, live = false, rate = msg.tokens?.hitRate)
+                                        },
                                         onLongPressUser = { revertTarget = it },
                                         onOpenTool = { detailToolID = it.toolID },
                                         onOpenPath = openPath,
@@ -943,7 +947,7 @@ fun ChatScreen(
         }
         reasoningShown?.let { view ->
             SideDetailPane(onDismiss = { reasoningView = null }) { close ->
-                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel)
+                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel, rate = view.rate)
             }
         }
         cardView?.let { (title, body) ->
@@ -965,7 +969,7 @@ fun ChatScreen(
         }
         reasoningShown?.let { view ->
             DetailOverlay(onDismiss = { reasoningView = null }) { close ->
-                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel)
+                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel, rate = view.rate)
             }
         }
         cardView?.let { (title, body) ->
@@ -1701,7 +1705,139 @@ private fun ComposerAction(
 }
 
 /** 思考详情打开时记住来源：live 表示底部流式区，内容要继续跟着 model.liveReasoning 长。 */
-private data class ReasoningView(val text: String, val live: Boolean)
+private data class ReasoningView(val text: String, val live: Boolean, val rate: Double? = null)
+
+/**
+ * 精简模式卡片里的数字：最多 5 位直接显示；6–8 位压成 k；9 位及以上压成 m。
+ */
+private fun compactCount(n: Int): String = when {
+    n < 100_000 -> n.toString()
+    n < 100_000_000 -> "${(n + 500) / 1000}k"
+    else -> "${(n + 500_000) / 1_000_000}m"
+}
+
+/**
+ * 精简模式卡片：图标竖跨两行，第一行「名称 + 参数」，第二行一句预览。
+ * 大小由外层网格统一分配；命中率用右上角浮着的小指示灯表示，不占布局。
+ */
+@Composable
+private fun CompactPartChip(
+    icon: ImageVector,
+    label: String,
+    stat: String,
+    preview: String,
+    tint: Color,
+    rate: Double? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    // 命中率做成右上角小指示灯，压在边框上、不占布局空间；同一步的思考/工具共用同一个颜色
+    val dot = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
+    // 外层也锁死 46dp：卡片先出现、内容后到时高度完全不变
+    Box(modifier.height(46.dp)) {
+        Surface(
+            color = AndrocColor.Medium,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clickableNoRipple(onClick),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+                Spacer(Modifier.width(7.dp))
+                Column(Modifier.weight(1f)) {
+                    // 给右上角的命中率灯留出空位，避免压住参数
+                    Row(Modifier.height(18.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        if (stat.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                stat,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    }
+                    // 第二行固定占 14dp：内容为空/刚清空时也不改变卡片高度
+                    Box(Modifier.height(14.dp).fillMaxWidth().padding(top = 1.dp)) {
+                        Text(
+                            preview,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        if (dot != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-3).dp, y = 1.dp)
+                    .size(12.dp)
+                    .background(AndrocColor.Medium, CircleShape)
+                    .padding(1.5.dp)
+                    .background(dot, CircleShape),
+            )
+        }
+    }
+}
+
+/** 精简模式的一行预览：取第一段非空文本，压掉换行和多余空格。 */
+private fun compactPreview(text: String, limit: Int = 120): String =
+    text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(limit).orEmpty()
+
+/** 从 diff 的 hunk 头取新文件的行号范围：`@@ -a,b +12,4 @@` → `L12–15`。 */
+private fun diffLineRange(patch: String): String {
+    val m = Regex("""(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@""").find(patch) ?: return ""
+    val start = m.groupValues[1].toIntOrNull() ?: return ""
+    val len = m.groupValues[2].toIntOrNull() ?: 1
+    return if (len <= 1) "L$start" else "L$start–${start + len - 1}"
+}
+
+/** 精简模式的一组：text 非空表示正文段；否则是一串按两列排布的思考/工具。 */
+private data class CompactGroup(val text: String?, val parts: List<Part>)
+
+private fun compactGroups(parts: List<Part>): List<CompactGroup> {
+    val out = mutableListOf<CompactGroup>()
+    var run = mutableListOf<Part>()
+    fun flush() {
+        if (run.isNotEmpty()) {
+            out += CompactGroup(null, run)
+            run = mutableListOf()
+        }
+    }
+    for (part in parts) {
+        if (part is Part.Text) {
+            flush()
+            out += CompactGroup(part.text, emptyList())
+        } else {
+            run += part
+        }
+    }
+    flush()
+    return out
+}
 
 @Composable
 private fun ConversationCard(
@@ -1725,7 +1861,7 @@ private fun ConversationCard(
         else -> Accent
     }
     if (detail == "compact") {
-        // 精简：一行，点击打开卡片
+        // 精简：一行，点击打开卡片；复制/展开都在详情卡里，行尾不再放按钮
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1750,17 +1886,12 @@ private fun ConversationCard(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "${body.length} 字",
+                compactCount(body.length),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            if (onOpen != null) {
-                ActionChip("展开") { onOpen.invoke() }
-                Spacer(Modifier.width(4.dp))
-            }
-            ActionChip("复制") { copyToClipboard(context, body) }
         }
         return
     }
@@ -1964,11 +2095,71 @@ private fun MessageItem(
                 onOpen = { onOpenCard("错误", errText) },
             )
         }
-        msg.parts.forEach { part ->
-            when (part) {
-                is Part.Reasoning -> ReasoningBlock(part.text, detail, onOpenReasoning = onOpenReasoning)
-                is Part.Tool -> ToolBlock(part, detail, onOpenTool, msg.tokens?.hitRate, baseDir, onBackground, onOpenPath)
-                is Part.Text -> AssistantText(part.text, onOpenPath)
+        if (detail == "compact") {
+            // 思考/工具按宽度自动分列：小屏两列，宽屏更多；同一网格里卡片大小一致，正文单独成段
+            compactGroups(msg.parts).forEach { group ->
+                val text = group.text
+                if (text != null) {
+                    AssistantText(text, onOpenPath)
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val gap = 4.dp
+                        val columns = (((maxWidth + gap) / 168.dp).toInt()).coerceAtLeast(2)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            group.parts.chunked(columns).forEach { rowParts ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(gap),
+                                ) {
+                                    rowParts.forEach { part ->
+                                        Box(Modifier.weight(1f)) {
+                                            when (part) {
+                                                is Part.Reasoning -> ReasoningBlock(
+                                                    part.text,
+                                                    detail,
+                                                    onOpenReasoning = onOpenReasoning,
+                                                    rate = msg.tokens?.hitRate,
+                                                )
+                                                is Part.Tool -> ToolBlock(
+                                                    part,
+                                                    detail,
+                                                    onOpenTool,
+                                                    msg.tokens?.hitRate,
+                                                    baseDir,
+                                                    onBackground,
+                                                    onOpenPath,
+                                                )
+                                                else -> {}
+                                            }
+                                        }
+                                    }
+                                    // 补齐空位，保证每张卡宽度一致
+                                    repeat(columns - rowParts.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            msg.parts.forEach { part ->
+                when (part) {
+                    is Part.Reasoning -> ReasoningBlock(
+                        part.text,
+                        detail,
+                        onOpenReasoning = onOpenReasoning,
+                        rate = msg.tokens?.hitRate,
+                    )
+                    is Part.Tool -> ToolBlock(part, detail, onOpenTool, msg.tokens?.hitRate, baseDir, onBackground, onOpenPath)
+                    is Part.Text -> AssistantText(part.text, onOpenPath)
+                }
             }
         }
         if (msg.parts.isEmpty() && msg.text.isNotBlank()) AssistantText(msg.text, onOpenPath)
@@ -2070,42 +2261,20 @@ private fun ReasoningBlock(
     detail: String,
     live: Boolean = false,
     onOpenReasoning: (String) -> Unit = {},
+    rate: Double? = null,
 ) {
-    if (text.isBlank()) return
     val context = LocalContext.current
     if (detail == "compact") {
-        // 精简模式也给一行思考，点开看完整内容
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { onOpenReasoning(text) }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.Psychology,
-                contentDescription = null,
-                modifier = Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                "思考",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${text.length} 字",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-            )
-            Spacer(Modifier.weight(1f))
-            ActionChip("展开") { onOpenReasoning(text) }
-            Spacer(Modifier.width(4.dp))
-            ActionChip("复制") { copyToClipboard(context, text) }
-        }
+        // 文字还没到也先占一张空白卡，内容随后填进去（位置/高度从一开始就稳定）
+        // 思考没有 cache 百分比：第一行是字符数，第二行是开头预览
+        CompactPartChip(
+            Icons.Outlined.Lightbulb,
+            "思考",
+            compactCount(text.length),
+            compactPreview(text),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            rate = rate,
+        ) { onOpenReasoning(text) }
     } else {
     Surface(
         color = AndrocColor.Medium,
@@ -2118,7 +2287,7 @@ private fun ReasoningBlock(
         Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Rounded.Psychology,
+                    Icons.Outlined.Lightbulb,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2177,8 +2346,9 @@ private fun ReasoningDetailCard(
     live: Boolean,
     onClose: () -> Unit,
     title: String = "思考",
-    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Psychology,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Lightbulb,
     detail: String = "expanded",
+    rate: Double? = null,
 ) {
     val context = LocalContext.current
     val (contentMin, contentMax) = rememberDialogContentHeight()
@@ -2221,6 +2391,19 @@ private fun ReasoningDetailCard(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
+                if (rate != null) {
+                    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                    Box(Modifier.size(7.dp).background(rateColor(rate, dark), CircleShape))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f%%", rate),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = rateColor(rate, dark),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 ActionChip("复制") { copyToClipboard(context, text) }
             }
             Column(
@@ -2311,95 +2494,10 @@ private fun ToolBlock(
     // 适中模式 Shell 正文共用 4 行：命令最多 2 行，输出拿走剩下的（1 行命令 → 3 行输出）
     var shellCmdLines by remember(part.toolID) { mutableStateOf(2) }
 
-    if (detail == "compact") {
-        val summary = part.input.lineSequence().firstOrNull()?.take(140).orEmpty()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { onOpen(part) }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(12.dp), tint = statusColor)
-            Spacer(Modifier.width(5.dp))
-            Text(
-                part.name,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (summary.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            val extra = when {
-                hasImages -> "图片"
-                hasDiff -> "diff"
-                part.payload.isNotBlank() -> "内容"
-                hasOutput -> "输出"
-                hasError -> "错误"
-                else -> ""
-            }
-            if (runningShell && !backgrounded) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "后台",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickableNoRipple {
-                            backgrounded = true
-                            onBackground()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-            if (rate != null) {
-                Spacer(Modifier.width(6.dp))
-                val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-                Text(
-                    rateLabel(rate),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = rateColor(rate, dark),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(48.dp),
-                )
-            } else if (extra.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    extra,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor.copy(alpha = 0.9f),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(48.dp),
-                )
-            }
-            ActionChip("复制") { copyToClipboard(context, toolCopyText(part)) }
-        }
-        return
-    }
-
     val isShellTool = part.name.lowercase() in setOf("shell", "bash", "sh")
     val isEditTool = part.name in setOf("edit", "patch", "multiedit")
     val isWriteTool = part.name == "write"
     val isReadTool = part.name.lowercase() == "read"
-    val isExpanded = detail == "expanded"
-    val displayName = toolDisplayName(part.name)
     val inputPath = if (isReadTool || isEditTool || isWriteTool) firstLineText(part.input) else ""
     val relPath = shortToolPath(inputPath, baseDir)
     val readRange = if (isReadTool) {
@@ -2410,6 +2508,43 @@ private fun ToolBlock(
     val writeLineCount = if (isWriteTool) part.payload.lineSequence().count() else 0
     val addLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("+") } else 0
     val delLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("-") } else 0
+    val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
+
+    if (detail == "compact") {
+        // 第一行：名称 + 关键参数；第二行：一句预览。命令/输出/复制都在点开的详情卡里
+        val stat = when {
+            isShellTool -> compactPreview(part.input, 60)
+            isEditTool -> diffLineRange(cleanPatch).ifBlank {
+                if (addLines + delLines > 0) "+$addLines −$delLines" else relPath
+            }
+            isWriteTool -> relPath.ifBlank { firstLineText(part.input) }
+            isReadTool -> listOfNotNull(relPath.ifBlank { null }, readRange).joinToString(" · ")
+            else -> compactPreview(part.input, 60)
+        }
+        val preview = when {
+            isShellTool -> compactPreview(part.output)
+            isEditTool -> compactPreview(
+                cleanPatch.lineSequence().firstOrNull { it.startsWith("+") || it.startsWith("-") }.orEmpty()
+            )
+            isWriteTool -> compactPreview(part.payload)
+            isReadTool -> compactPreview(readBody)
+            else -> compactPreview(part.output)
+        }
+        // shell 图标用明显的主题色，其余工具保持运行状态色
+        val iconTint = if (isShellTool) MaterialTheme.colorScheme.primary else statusColor
+        CompactPartChip(
+            toolIcon(part.name),
+            part.name,
+            stat,
+            preview,
+            iconTint,
+            rate = rate,
+        ) { onOpen(part) }
+        return
+    }
+
+    val isExpanded = detail == "expanded"
+    val displayName = toolDisplayName(part.name)
     val subtitle = when {
         isReadTool -> listOfNotNull(relPath.ifBlank { null }, readRange).joinToString(" · ")
         isWriteTool -> listOfNotNull(relPath.ifBlank { null }, "${writeLineCount} 行").joinToString(" · ")
@@ -2419,7 +2554,6 @@ private fun ToolBlock(
         ).joinToString(" · ")
         else -> ""
     }
-    val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
     Surface(
         color = AndrocColor.Medium,
         shape = RoundedCornerShape(10.dp),
@@ -3117,10 +3251,29 @@ private fun LiveBubble(
     onOpenPath: ((String) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        if (reasoning.isNotBlank()) {
-            ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+        val showLiveReasoning = !model.liveReasoningSettled &&
+            (reasoning.isNotBlank() || (model.liveReasoningActive && sending))
+        if (showLiveReasoning) {
+            // 和消息网格一样留 2dp 上下内边距：卡片从流式区移进消息时总高度不变（否则会跳 14px）
+            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            if (detail == "compact") {
+                // 精简模式：和消息网格同宽，正好占一格
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 4.dp
+                    val columns = (((maxWidth + gap) / 168.dp).toInt()).coerceAtLeast(2)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Box(Modifier.weight(1f)) {
+                            ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+                        }
+                        repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else {
+                ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+            }
+            }
         }
-        if (text.isNotBlank()) {
+        if (text.isNotBlank() && !model.liveTextSettled) {
             AssistantText(text, onOpenPath)
         } else if (sending) {
             Row(
