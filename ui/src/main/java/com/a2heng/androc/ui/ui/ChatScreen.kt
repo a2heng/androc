@@ -1681,13 +1681,11 @@ private fun MetaDot() {
 
 private fun detailLevelLabel(level: String): String = when (level) {
     "compact" -> "精简"
-    "full" -> "适中"
-    else -> "完整"
+    else -> "适中"
 }
 
 private fun nextDetailLevel(level: String): String = when (level) {
     "compact" -> "full"
-    "full" -> "expanded"
     else -> "compact"
 }
 
@@ -1729,14 +1727,17 @@ private fun CompactPartChip(
     tint: Color,
     rate: Double? = null,
     highlight: Boolean = false,
+    previewLines: Int = 1,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val cardHeight = (36 + (previewLines - 1) * 14).dp
+    val previewHeight = (14 * previewLines).dp
     val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
     // 命中率做成右上角小指示灯，压在边框上、不占布局空间；同一步的思考/工具共用同一个颜色
     val dot = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
     // 外层也锁死 46dp：卡片先出现、内容后到时高度完全不变
-    Box(modifier.height(36.dp)) {
+    Box(modifier.height(cardHeight)) {
         Surface(
             color = AndrocColor.Medium,
             shape = RoundedCornerShape(10.dp),
@@ -1747,7 +1748,7 @@ private fun CompactPartChip(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(cardHeight)
                 .clickableNoRipple(onClick),
         ) {
             Row(
@@ -1782,14 +1783,14 @@ private fun CompactPartChip(
                         }
                     }
                     // 第二行固定占 14dp：留出降部，内容为空/刚清空时也不改变卡片高度
-                    Box(Modifier.height(14.dp).fillMaxWidth()) {
+                    Box(Modifier.height(previewHeight).fillMaxWidth()) {
                         Text(
                             preview,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            maxLines = 1,
+                            maxLines = previewLines,
                             overflow = TextOverflow.Clip,
                         )
                     }
@@ -2102,8 +2103,9 @@ private fun MessageItem(
                 onOpen = { onOpenCard("错误", errText) },
             )
         }
-        if (detail == "compact") {
-            // 思考/工具按宽度自动分列：小屏两列，宽屏更多；同一网格里卡片大小一致，正文单独成段
+        if (detail == "compact" || detail == "full") {
+            // 精简：最少 3 列等宽；适中：2 列，单张可占满整行（最大手机宽度）
+            val isCompactGrid = detail == "compact"
             compactGroups(msg.parts).forEach { group ->
                 val text = group.text
                 if (text != null) {
@@ -2111,7 +2113,9 @@ private fun MessageItem(
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val gap = 3.dp
-                        val columns = (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
+                        val columns = if (isCompactGrid)
+                            (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
+                        else 2
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2145,9 +2149,11 @@ private fun MessageItem(
                                             }
                                         }
                                     }
-                                    // 补齐空位，保证每张卡宽度一致
-                                    repeat(columns - rowParts.size) {
-                                        Spacer(Modifier.weight(1f))
+                                    // 精简模式补齐空位保证等宽；适中模式单张卡直接占满整行
+                                    if (isCompactGrid) {
+                                        repeat(columns - rowParts.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
@@ -2272,16 +2278,19 @@ private fun ReasoningBlock(
 ) {
     val context = LocalContext.current
     if (text.isBlank() && !live) return
-    if (detail == "compact") {
+    if (detail == "compact" || detail == "full") {
         // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
-        // 思考没有 cache 百分比：第一行是字符数，第二行是开头预览
+        // 精简 1 行预览；适中 3 行预览（合计 4 行）
+        val lines = if (detail == "full") 3 else 1
+        val preview = if (lines > 1) text.trim().take(600) else compactPreview(text)
         CompactPartChip(
             Icons.Outlined.Lightbulb,
             "思考",
             compactCount(text.length),
-            compactPreview(text),
+            preview,
             MaterialTheme.colorScheme.onSurfaceVariant,
             rate = rate,
+            previewLines = lines,
         ) { onOpenReasoning(text) }
     } else {
     Surface(
@@ -2518,8 +2527,9 @@ private fun ToolBlock(
     val delLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("-") } else 0
     val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
 
-    if (detail == "compact") {
-        // 第一行：名称 + 关键参数；第二行：一句预览。命令/输出/复制都在点开的详情卡里
+    if (detail == "compact" || detail == "full") {
+        // 第一行：名称 + 关键参数；精简 1 行预览 / 适中 3 行预览（合计 4 行）
+        val lines = if (detail == "full") 3 else 1
         val stat = when {
             isShellTool -> compactPreview(part.input, 60)
             isEditTool -> diffLineRange(cleanPatch).ifBlank {
@@ -2529,14 +2539,27 @@ private fun ToolBlock(
             isReadTool -> listOfNotNull(relPath.ifBlank { null }, readRange).joinToString(" · ")
             else -> compactPreview(part.input, 60)
         }
-        val preview = when {
-            isShellTool -> compactPreview(part.output)
-            isEditTool -> compactPreview(
-                cleanPatch.lineSequence().firstOrNull { it.startsWith("+") || it.startsWith("-") }.orEmpty()
-            )
-            isWriteTool -> compactPreview(part.payload)
-            isReadTool -> compactPreview(readBody)
-            else -> compactPreview(part.output)
+        val preview = if (lines > 1) {
+            when {
+                isShellTool -> part.output.trim().take(600)
+                isEditTool -> cleanPatch.lineSequence()
+                    .filter { it.startsWith("+") || it.startsWith("-") }
+                    .take(3)
+                    .joinToString("\n")
+                isWriteTool -> part.payload.trim().take(600)
+                isReadTool -> readBody.trim().take(600)
+                else -> part.output.trim().take(600)
+            }
+        } else {
+            when {
+                isShellTool -> compactPreview(part.output)
+                isEditTool -> compactPreview(
+                    cleanPatch.lineSequence().firstOrNull { it.startsWith("+") || it.startsWith("-") }.orEmpty()
+                )
+                isWriteTool -> compactPreview(part.payload)
+                isReadTool -> compactPreview(readBody)
+                else -> compactPreview(part.output)
+            }
         }
         // 跑着的 shell：明显的主题色高亮；已完成/其它工具恢复常态色
         CompactPartChip(
@@ -2547,6 +2570,7 @@ private fun ToolBlock(
             statusColor,
             rate = rate,
             highlight = isShellTool && part.status == "running",
+            previewLines = lines,
         ) { onOpen(part) }
         return
     }

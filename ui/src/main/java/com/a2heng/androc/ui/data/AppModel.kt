@@ -282,7 +282,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** 聊天显示：compact（精简，工具一行 + 点击气泡看详情）/ full（完整，全部展开） */
     var detailLevel by mutableStateOf(
         (prefs.getString("detail_level", "full") ?: "full").let {
-            if (it == "normal" || it == "verbose") "full" else it
+            if (it == "normal" || it == "verbose" || it == "expanded") "full" else it
         },
     )
         private set
@@ -1173,8 +1173,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateDetailLevel(level: String) {
-        detailLevel = level
-        prefs.edit().putString("detail_level", level).apply()
+        // 旧的「完整」模式已移除，统一回落到适中
+        val next = if (level == "expanded") "full" else level
+        detailLevel = next
+        prefs.edit().putString("detail_level", next).apply()
     }
 
     fun updateSessionsGroupByFolder(grouped: Boolean) {
