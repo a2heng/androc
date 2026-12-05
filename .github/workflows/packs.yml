@@ -1,0 +1,142 @@
+name: Tool Packs (arm64, manual)
+
+# 手动触发：在 GitHub Actions 页面点 Run workflow。
+# 在原生 arm64 runner 上构建全部端侧资产，打成一个 Release：
+#   runtime rootfs / android pack / oc-tools / gradle-deps / sdk-meta / opencode
+# 不自动发 App；需要 App 版本时再走 Release workflow。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag（留空自动生成 toolpacks-<日期>-<run>）"
+        required: false
+        default: ""
+      publish:
+        description: "创建/更新 GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: toolpacks-manual
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build all assets on arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y zstd python3 tar curl
+
+      - name: Build runtime rootfs pack
+        run: sudo -E python3 scripts/build-runtime-pack.py --stage all --install
+
+      - name: Build Android toolchain pack
+        run: sudo -E python3 scripts/build-android-pack.py --stage all --install
+
+      - name: Fix ownership after root builds
+        run: sudo chown -R "$USER":"$USER" app/src/oc/assets app/src/apk/assets .cache || true
+
+      - name: Build OC tools layer
+        run: bash scripts/build-oc-tools.sh
+
+      - name: Build Android SDK metadata patch
+        run: |
+          set -euo pipefail
+          VER="$(cat android-pack.version)"
+          export SDK_PATH="$PWD/.cache/packs/android/$VER/rootfs/opt/android-sdk"
+          bash scripts/build-sdk-meta.sh
+
+      - name: Build Gradle offline seed
+        run: |
+          set -euo pipefail
+          VER="$(cat android-pack.version)"
+          export GRADLE_SEED_SDK="$PWD/.cache/packs/android/$VER/rootfs/opt/android-sdk"
+          export AAPT2_OVERRIDE="$GRADLE_SEED_SDK/build-tools/36.0.0/aapt2"
+          bash scripts/build-gradle-seed.sh
+
+      - name: Fetch pinned opencode binary
+        run: python3 scripts/fetch-opencode.py
+
+      - name: Collect assets
+        id: collect
+        run: |
+          set -euo pipefail
+          RVER="$(cat runtime-pack.version)"
+          AVER="$(cat android-pack.version)"
+          mkdir -p out
+          cp ".cache/packs/runtime/$RVER/rootfs.tar.zst" out/runtime-rootfs.tar.zst
+          cp ".cache/packs/android/$AVER/pack.tar.zst" out/android-pack.tar.zst
+          cp ".cache/packs/runtime/$RVER/manifest.out.json" out/runtime-manifest.json
+          cp ".cache/packs/android/$AVER/manifest.out.json" out/android-manifest.json
+          cp app/src/oc/assets/runtime/oc-tools.tar.zst out/oc-tools.tar.zst
+          cp app/src/apk/assets/android/gradle-deps.tar.zst out/gradle-deps.tar.zst
+          cp app/src/apk/assets/android/sdk-meta.tar.zst out/sdk-meta.tar.zst
+          cp app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so out/opencode-arm64-musl
+          cp opencode.version out/opencode.version
+          ( cd out && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt )
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="toolpacks-$(date -u +%Y%m%d-%H%M)-${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ls -lh out
+
+      - name: Log asset metadata (no download needed)
+        run: |
+          set -euo pipefail
+          RVER="$(cat runtime-pack.version)"
+          AVER="$(cat android-pack.version)"
+          echo "== runtime rootfs =="
+          ls -lh ".cache/packs/runtime/$RVER/rootfs.tar.zst"
+          echo "entries: $(tar --zstd -tf ".cache/packs/runtime/$RVER/rootfs.tar.zst" | wc -l)"
+          echo "== android pack =="
+          ls -lh ".cache/packs/android/$AVER/pack.tar.zst"
+          echo "entries: $(tar --zstd -tf ".cache/packs/android/$AVER/pack.tar.zst" | wc -l)"
+          echo "package.xml: $(tar --zstd -tf ".cache/packs/android/$AVER/pack.tar.zst" | grep -c 'platforms/android-37.0/package.xml' || true)"
+          echo "== oc-tools =="
+          ls -lh app/src/oc/assets/runtime/oc-tools.tar.zst
+          echo "tools: $(tar --zstd -tf app/src/oc/assets/runtime/oc-tools.tar.zst | grep -E 'usr/bin/(rg|fd|jq|yq|gcc|g\+\+|cmake|ninja|zip|rsync|openssl|git-lfs)$' | wc -l)"
+          echo "== gradle seed =="
+          ls -lh app/src/apk/assets/android/gradle-deps.tar.zst
+          echo "== sdk meta =="
+          ls -lh app/src/apk/assets/android/sdk-meta.tar.zst
+          echo "== opencode =="
+          ls -lh app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolpacks-${{ steps.collect.outputs.tag }}
+          path: out/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.collect.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* \
+              --title "Tool packs $TAG" \
+              --notes "手动触发的 arm64 全量资产构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。"
+          fi

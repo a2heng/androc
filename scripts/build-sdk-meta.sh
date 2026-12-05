@@ -4,7 +4,15 @@
 # "Failed to find target android-37.0"。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+PACK_VER="$(cat "$ROOT/android-pack.version" 2>/dev/null || echo 3-0)"
+PACK_SDK="$ROOT/.cache/packs/android/$PACK_VER/rootfs/opt/android-sdk"
+SDK="${SDK_PATH:-${ANDROID_HOME:-$PACK_SDK}}"
+if [ ! -f "$SDK/platforms/android-37.0/package.xml" ] && [ -f "$PACK_SDK/platforms/android-37.0/package.xml" ]; then
+  SDK="$PACK_SDK"
+fi
+if [ ! -f "$SDK/platforms/android-37.0/package.xml" ] && [ -f "${ANDROID_HOME:-}/platforms/android-37.0/package.xml" ]; then
+  SDK="$ANDROID_HOME"
+fi
 SRC="$SDK/platforms/android-37.0/package.xml"
 OUT="$ROOT/app/src/apk/assets/android/sdk-meta.tar.zst"
 WORK="$ROOT/build/sdk-meta"

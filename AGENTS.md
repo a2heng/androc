@@ -38,6 +38,12 @@
 
    版本固定文件：`opencode.version`、`android-pack.version`、`android-pack.sha256`。
 
+6.1 **全量端侧资产走手动 arm64 workflow：** GitHub Actions 里的
+   `Tool Packs (arm64, manual)` 在原生 arm64 runner 上构建 runtime rootfs、
+   android pack、oc-tools、gradle-deps、sdk-meta 和 opencode，并发布到
+   `toolpacks-*` Release。工具/环境变化用它重新出包，不因此重发两个 base pack；
+   验证看 workflow 的构建日志（包大小、条目数、工具清单），不要下载大包再验。
+
 7. **发版前：** `check-opencode-latest.py --strict` 通过，`opencode.version` 是最新
    上游版本，ui/oc/apk 三个 APK 都能装能启动。
 8. **改行为时同步文档和技能。** 文档给仓库评审；技能和

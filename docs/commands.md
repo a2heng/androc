@@ -72,6 +72,25 @@ adb logcat -s OpenCodeLocal OpenCodeMusl OpenCodeAndroidAssets OpenCodeRuntimeAs
 | `OpenCodeAndroidAssets` | apk 内置 Android 包解压 |
 | `NativeRuntime` | 原生运行时启动器 |
 
+## 5.1 手动构建全量端侧资产（arm64）
+
+GitHub Actions → `Tool Packs (arm64, manual)` → Run workflow。留空 tag 会生成
+`toolpacks-<日期>-<run>`；产物包含：
+
+- `runtime-rootfs.tar.zst`（OC runtime base）
+- `android-pack.tar.zst`（APK 的 Android 工具链 base）
+- `oc-tools.tar.zst`（rg/fd/jq/gcc/cmake/rsync/openssl/git-lfs…）
+- `gradle-deps.tar.zst`（首次离线构建缓存）
+- `sdk-meta.tar.zst`（platform package.xml 补丁）
+- `opencode-arm64-musl` + `opencode.version`
+
+验证直接看构建日志里的 `Log asset metadata`（大小、tar 条目数、工具数量），
+不要下载产物。命令行触发：
+
+```sh
+gh workflow run packs.yml -f tag= -f publish=true
+```
+
 ## 5. 调试 API（仅 debug）
 
 绑定 `127.0.0.1:42100`，请求头 `X-Androc-Token: androc-local-dev`。

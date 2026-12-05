@@ -14,6 +14,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ALPINE="${ALPINE:-v3.24}"
 MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
+case "$(uname -m)" in
+  x86_64|amd64) APK_HOST_ARCH=x86_64 ;;
+  aarch64|arm64) APK_HOST_ARCH=aarch64 ;;
+  *) echo "unsupported host arch: $(uname -m)" >&2; exit 2 ;;
+esac
 ARCH="${ARCH:-aarch64}"
 PACKAGES="${OC_TOOLS_PACKAGES:-build-base cmake ninja pkgconf jq yq ripgrep fd zip rsync file htop tmux lsof openssl fzf bat shellcheck git-lfs}"
 WORK="$ROOT/build/oc-tools"
@@ -25,11 +30,11 @@ mkdir -p "$(dirname "$OUT")"
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-echo "[1/5] apk.static ($ALPINE/$ARCH)"
-APK_VER="$(curl -s --max-time 30 "$MIRROR/$ALPINE/main/x86_64/" |
+echo "[1/5] apk.static ($ALPINE/$APK_HOST_ARCH, target $ARCH)"
+APK_VER="$(curl -s --max-time 30 "$MIRROR/$ALPINE/main/$APK_HOST_ARCH/" |
   grep -o 'apk-tools-static-[^"]*\.apk' | sort -u | tail -1)"
 [ -n "$APK_VER" ] || { echo "cannot find apk-tools-static" >&2; exit 2; }
-curl -sL --max-time 120 -o "$WORK/apk-tools.apk" "$MIRROR/$ALPINE/main/x86_64/$APK_VER"
+curl -sL --max-time 120 -o "$WORK/apk-tools.apk" "$MIRROR/$ALPINE/main/$APK_HOST_ARCH/$APK_VER"
 mkdir -p "$WORK/apk-tools"
 tar -xzf "$WORK/apk-tools.apk" -C "$WORK/apk-tools" 2>/dev/null || true
 APK="$WORK/apk-tools/sbin/apk.static"
