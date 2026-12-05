@@ -2517,6 +2517,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 data.str("text")?.let { full ->
                     if (liveReasoning.length < full.length) liveReasoning = full
                 }
+                // 思考已经结束：不再需要空白占位卡（等 shell 时不会再多出一张空思考）
+                liveReasoningActive = false
             }
             "session.execution.started" -> {
                 sending = true

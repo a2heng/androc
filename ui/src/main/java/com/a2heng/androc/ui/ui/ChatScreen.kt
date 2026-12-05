@@ -2264,8 +2264,9 @@ private fun ReasoningBlock(
     rate: Double? = null,
 ) {
     val context = LocalContext.current
+    if (text.isBlank() && !live) return
     if (detail == "compact") {
-        // 文字还没到也先占一张空白卡，内容随后填进去（位置/高度从一开始就稳定）
+        // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
         // 思考没有 cache 百分比：第一行是字符数，第二行是开头预览
         CompactPartChip(
             Icons.Outlined.Lightbulb,
