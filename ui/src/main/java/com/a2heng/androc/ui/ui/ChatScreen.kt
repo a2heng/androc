@@ -1728,9 +1728,11 @@ private fun CompactPartChip(
     preview: String,
     tint: Color,
     rate: Double? = null,
+    highlight: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
     // 命中率做成右上角小指示灯，压在边框上、不占布局空间；同一步的思考/工具共用同一个颜色
     val dot = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
     // 外层也锁死 46dp：卡片先出现、内容后到时高度完全不变
@@ -1738,7 +1740,11 @@ private fun CompactPartChip(
         Surface(
             color = AndrocColor.Medium,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(
+                1.dp,
+                if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.outlineVariant,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
@@ -1750,7 +1756,7 @@ private fun CompactPartChip(
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
                 Spacer(Modifier.width(7.dp))
                 Column(Modifier.weight(1f)) {
                     // 给右上角的命中率灯留出空位，避免压住参数
@@ -1758,8 +1764,9 @@ private fun CompactPartChip(
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (highlight) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                         if (stat.isNotBlank()) {
@@ -2531,15 +2538,15 @@ private fun ToolBlock(
             isReadTool -> compactPreview(readBody)
             else -> compactPreview(part.output)
         }
-        // shell 图标用明显的主题色，其余工具保持运行状态色
-        val iconTint = if (isShellTool) MaterialTheme.colorScheme.primary else statusColor
+        // 跑着的 shell：明显的主题色高亮；已完成/其它工具恢复常态色
         CompactPartChip(
             toolIcon(part.name),
             part.name,
             stat,
             preview,
-            iconTint,
+            statusColor,
             rate = rate,
+            highlight = isShellTool && part.status == "running",
         ) { onOpen(part) }
         return
     }
