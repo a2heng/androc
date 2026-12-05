@@ -386,7 +386,7 @@ fun ChatScreen(
                             if (wide) Modifier
                             else Modifier.windowInsetsPadding(WindowInsets.statusBars),
                         )
-                        .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+                        .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -411,30 +411,29 @@ fun ChatScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    // 两个圆按钮之间只有两行：上面标题，下面是「模型」「模式」两张卡片。
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        // 标题带上项目名，避免在同名会话之间走错。
-                        val projectName = session.directory.trimEnd('/')
-                            .substringAfterLast('/')
-                            .ifBlank { session.directory }
+                    // 标题带上项目名，避免在同名会话之间走错。
+                    val projectName = session.directory.trimEnd('/')
+                        .substringAfterLast('/')
+                        .ifBlank { session.directory }
+                    val titleText = if (projectName.isBlank()) session.shortTitle
+                    else "$projectName · ${session.shortTitle}"
+                    if (wide) {
+                        // 宽屏：标题 + 模型/模式压成一行，顶栏高度和左侧按钮条对齐
                         Text(
-                            if (projectName.isBlank()) session.shortTitle
-                            else "$projectName · ${session.shortTitle}",
-                            // 标题要比下面的模型/模式胶囊更有分量，避免顶栏上下颠倒。
+                            titleText,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.width(8.dp))
                         Row(
+                            Modifier.widthIn(max = 320.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // 和设置页完全同一套卡片、同一份数据
                             ModelControlCard(
                                 model = model,
                                 session = session,
@@ -443,17 +442,57 @@ fun ChatScreen(
                                     pickModel = true
                                 },
                                 modifier = Modifier.weight(1f),
+                                compact = true,
                             )
-                            // 模式名短，别再和模型平分宽度，只占文本自身
                             AgentControlCard(
                                 model = model,
                                 session = session,
                                 fill = false,
+                                compact = true,
                                 onClick = {
                                     model.loadMeta(session.directory)
                                     pickAgent = true
                                 },
                             )
+                        }
+                    } else {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                titleText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ModelControlCard(
+                                    model = model,
+                                    session = session,
+                                    onClick = {
+                                        model.loadMeta(session.directory)
+                                        pickModel = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    compact = true,
+                                )
+                                AgentControlCard(
+                                    model = model,
+                                    session = session,
+                                    fill = false,
+                                    compact = true,
+                                    onClick = {
+                                        model.loadMeta(session.directory)
+                                        pickAgent = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1679,13 +1718,28 @@ private fun MetaDot() {
     )
 }
 
+/** 胶囊列数：按尺寸给目标宽度，列数随可用宽度自动增加（手机约 3/2/1，横屏更多）。 */
+private fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): Int {
+    val target = when (level) {
+        "compact" -> 110.dp
+        "full" -> 168.dp
+        else -> 300.dp
+    }
+    return (((width + 3.dp) / target).toInt()).coerceAtLeast(1)
+}
+
+/** 小 = 1 行预览（两行卡）；中/大 = 3 行预览（四行卡）。 */
+private fun capsuleLines(level: String): Int = if (level == "compact") 1 else 3
+
 private fun detailLevelLabel(level: String): String = when (level) {
-    "compact" -> "精简"
-    else -> "适中"
+    "compact" -> "小"
+    "full" -> "中"
+    else -> "大"
 }
 
 private fun nextDetailLevel(level: String): String = when (level) {
     "compact" -> "full"
+    "full" -> "expanded"
     else -> "compact"
 }
 
@@ -2114,9 +2168,7 @@ private fun MessageItem(
                 onOpen = { onOpenCard("错误", errText) },
             )
         }
-        if (detail == "compact" || detail == "full") {
-            // 精简：最少 3 列等宽；适中：2 列，单张可占满整行（最大手机宽度）
-            val isCompactGrid = detail == "compact"
+        if (detail == "compact" || detail == "full" || detail == "expanded") {
             compactGroups(msg.parts).forEach { group ->
                 val text = group.text
                 if (text != null) {
@@ -2124,9 +2176,7 @@ private fun MessageItem(
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val gap = 3.dp
-                        val columns = if (isCompactGrid)
-                            (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
-                        else 2
+                        val columns = capsuleColumns(detail, maxWidth)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2160,7 +2210,7 @@ private fun MessageItem(
                                             }
                                         }
                                     }
-                                    // 补齐空位：每张卡宽度一致，不会因为单独一张就占两列
+                                    // 补齐空位：每张卡宽度一致
                                     repeat(columns - rowParts.size) {
                                         Spacer(Modifier.weight(1f))
                                     }
@@ -2287,10 +2337,9 @@ private fun ReasoningBlock(
 ) {
     val context = LocalContext.current
     if (text.isBlank() && !live) return
-    if (detail == "compact" || detail == "full") {
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
         // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
-        // 精简 1 行预览；适中 3 行预览（合计 4 行）
-        val lines = if (detail == "full") 3 else 1
+        val lines = capsuleLines(detail)
         val preview = if (lines > 1) text.trim().take(600) else compactPreview(text)
         CompactPartChip(
             Icons.Outlined.Lightbulb,
@@ -2536,9 +2585,9 @@ private fun ToolBlock(
     val delLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("-") } else 0
     val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
 
-    if (detail == "compact" || detail == "full") {
-        // 第一行：名称 + 关键参数；精简 1 行预览 / 适中 3 行预览（合计 4 行）
-        val lines = if (detail == "full") 3 else 1
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
+        // 第一行：名称 + 关键参数；小 1 行预览，中/大 3 行预览（合计四行）
+        val lines = capsuleLines(detail)
         val stat = when {
             isShellTool -> compactPreview(part.input, 60)
             isEditTool -> diffLineRange(cleanPatch).ifBlank {
@@ -3297,25 +3346,15 @@ private fun LiveBubble(
         if (showLiveReasoning) {
             // 和消息网格一样留 2dp 上下内边距：卡片从流式区移进消息时总高度不变（否则会跳 14px）
             Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
-            if (detail == "compact") {
-                // 精简模式：和消息网格同宽，正好占一格
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val gap = 4.dp
-                    val columns = (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        Box(Modifier.weight(1f)) {
-                            ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
-                        }
-                        repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            } else {
-                // 适中：固定半宽（两列），不因单独一张就占满整行
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // 和消息网格同一套列数：小/中/大随宽度自动，横屏自动增加列
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 3.dp
+                val columns = capsuleColumns(detail, maxWidth)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Box(Modifier.weight(1f)) {
                         ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
                     }
-                    Spacer(Modifier.weight(1f))
+                    repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
                 }
             }
             }
