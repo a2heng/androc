@@ -2160,11 +2160,9 @@ private fun MessageItem(
                                             }
                                         }
                                     }
-                                    // 精简模式补齐空位保证等宽；适中模式单张卡直接占满整行
-                                    if (isCompactGrid) {
-                                        repeat(columns - rowParts.size) {
-                                            Spacer(Modifier.weight(1f))
-                                        }
+                                    // 补齐空位：每张卡宽度一致，不会因为单独一张就占两列
+                                    repeat(columns - rowParts.size) {
+                                        Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -3312,7 +3310,13 @@ private fun LiveBubble(
                     }
                 }
             } else {
-                ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+                // 适中：固定半宽（两列），不因单独一张就占满整行
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
             }
             }
         }
