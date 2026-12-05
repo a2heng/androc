@@ -13,13 +13,13 @@ FIXTURE="$ROOT/scripts/fixtures/offline-apk"
 OUT="$ROOT/app/src/apk/assets/android/gradle-deps.tar.zst"
 WORK="$ROOT/build/gradle-seed"
 SDK="${GRADLE_SEED_SDK:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
-GRADLE_DIST="$(ls -d "$HOME"/.gradle/wrapper/dists/gradle-9.9.1-bin/* 2>/dev/null | head -1)"
+GRADLE_DIST="$(ls -d "$HOME"/.gradle/wrapper/dists/gradle-9.9.1-bin/* 2>/dev/null | head -1 || true)"
 AAPT2="${AAPT2_OVERRIDE:-$SDK/build-tools/36.0.0/aapt2}"
 
 [ -d "$FIXTURE" ] || { echo "missing fixture $FIXTURE" >&2; exit 2; }
 if [ -z "$GRADLE_DIST" ]; then
   ( cd "$ROOT" && ./gradlew --version >/dev/null 2>&1 ) || true
-  GRADLE_DIST="$(ls -d "$HOME"/.gradle/wrapper/dists/gradle-9.9.1-bin/* 2>/dev/null | head -1)"
+  GRADLE_DIST="$(ls -d "$HOME"/.gradle/wrapper/dists/gradle-9.9.1-bin/* 2>/dev/null | head -1 || true)"
 fi
 [ -n "$GRADLE_DIST" ] || { echo "Gradle 9.9.1 wrapper dist not found" >&2; exit 2; }
 [ -x "$AAPT2" ] || { echo "aapt2 not found: $AAPT2" >&2; exit 2; }

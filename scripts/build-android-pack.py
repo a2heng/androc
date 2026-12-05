@@ -184,6 +184,7 @@ def stage_sdk(rootfs, manifest):
                 break
     if not os.path.isfile(os.path.join(platform_dst, "package.xml")):
         raise SystemExit("platform package.xml missing")
+    log("platform package.xml ready:", os.path.join(platform_dst, "package.xml"))
     shutil.copytree(build_src, build_dst, symlinks=True)
 
     # Keep AGP's Java helpers (d8/apksigner jars, scripts). lib64/ contains
