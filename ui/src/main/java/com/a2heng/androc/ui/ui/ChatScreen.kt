@@ -1822,9 +1822,14 @@ private fun CompactPartChip(
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(start = 5.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                 ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = accent)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.padding(top = 1.dp).size(14.dp),
+                    tint = accent,
+                )
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     // 给右上角的命中率灯留出空位，避免压住参数
