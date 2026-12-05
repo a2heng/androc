@@ -1734,8 +1734,8 @@ private fun CompactPartChip(
     val cardHeight = (36 + (previewLines - 1) * 14).dp
     val previewHeight = (14 * previewLines).dp
     val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
-    // 命中率做成右上角小指示灯，压在边框上、不占布局空间；同一步的思考/工具共用同一个颜色
-    val dot = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
+    // 命中率：精简模式在胶囊内左侧用一小条颜色；适中/更大卡片用数字
+    val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
     // 外层也锁死 46dp：卡片先出现、内容后到时高度完全不变
     Box(modifier.height(cardHeight)) {
         Surface(
@@ -1754,9 +1754,20 @@ private fun CompactPartChip(
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                    .padding(horizontal = if (previewLines == 1) 3.dp else 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 精简：左侧一小条命中率颜色
+                if (previewLines == 1 && rateTint != null) {
+                    Box(
+                        Modifier
+                            .padding(vertical = 2.dp)
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(rateTint, RoundedCornerShape(2.dp))
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
                 Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = accent)
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
@@ -1781,6 +1792,17 @@ private fun CompactPartChip(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                         }
+                        // 适中/更大卡片：命中率用数字
+                        if (previewLines > 1 && rateTint != null && rate != null) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                String.format(java.util.Locale.US, "%.1f%%", rate),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = rateTint,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     // 第二行固定占 14dp：留出降部，内容为空/刚清空时也不改变卡片高度
                     Box(Modifier.height(previewHeight).fillMaxWidth()) {
@@ -1796,17 +1818,6 @@ private fun CompactPartChip(
                     }
                 }
             }
-        }
-        if (dot != null) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-3).dp, y = 1.dp)
-                    .size(10.dp)
-                    .background(AndrocColor.Medium, CircleShape)
-                    .padding(1.5.dp)
-                    .background(dot, CircleShape),
-            )
         }
     }
 }
