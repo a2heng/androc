@@ -3268,7 +3268,7 @@ private fun LiveBubble(
                 // 精简模式：和消息网格同宽，正好占一格
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val gap = 4.dp
-                    val columns = (((maxWidth + gap) / 168.dp).toInt()).coerceAtLeast(2)
+                    val columns = (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Box(Modifier.weight(1f)) {
                             ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
