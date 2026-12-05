@@ -1776,13 +1776,13 @@ private fun CompactPartChip(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                overflow = TextOverflow.Clip,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     }
-                    // 第二行固定占 14dp：内容为空/刚清空时也不改变卡片高度
-                    Box(Modifier.height(12.dp).fillMaxWidth().padding(top = 1.dp)) {
+                    // 第二行固定占 14dp：留出降部，内容为空/刚清空时也不改变卡片高度
+                    Box(Modifier.height(14.dp).fillMaxWidth()) {
                         Text(
                             preview,
                             style = MaterialTheme.typography.labelSmall,
