@@ -1720,12 +1720,8 @@ private fun MetaDot() {
 
 /** 胶囊列数：按尺寸给目标宽度，列数随可用宽度自动增加（手机约 3/2/1，横屏更多）。 */
 private fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): Int {
-    val target = when (level) {
-        "compact" -> 110.dp
-        "full" -> 168.dp
-        else -> 300.dp
-    }
-    return (((width + 3.dp) / target).toInt()).coerceAtLeast(1)
+    // 小/中/大同一宽度（手机约两列），只靠行数区分；宽度变化时自动增减列
+    return (((width + 3.dp) / 168.dp).toInt()).coerceAtLeast(1)
 }
 
 /** 小 = 两行（首行 + 1 行预览）；中 = 五行；大 = 七行。 */
@@ -1789,14 +1785,13 @@ private fun CompactPartChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val big = previewLines > 1
-    val headerHeight = if (big) 18.dp else 15.dp
-    val lineStep = if (big) 16.dp else 14.dp
+    val headerHeight = 18.dp
+    val lineStep = 16.dp
     val cardHeight = 6.dp + headerHeight + lineStep * previewLines
     val previewHeight = lineStep * previewLines
-    val labelSize = if (big) 12.sp else 11.sp
-    val previewSize = if (big) 11.5.sp else 10.sp
-    val previewLine = if (big) 15.sp else 13.sp
+    val labelSize = 12.sp
+    val previewSize = 11.5.sp
+    val previewLine = 15.sp
     val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
     // 命中率：精简模式在胶囊内左侧用一小条颜色；适中/更大卡片用数字
     val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
