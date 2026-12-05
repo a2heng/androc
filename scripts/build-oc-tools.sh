@@ -52,7 +52,7 @@ mkdir -p "$WORK/new/rootfs/opt/androc"
 cat > "$WORK/new/rootfs/opt/androc/env.sh" <<'EOS'
 # Androc OC 运行时统一环境（Alpine musl / proot）
 # 基础工具全部在标准路径下；不要在这里加入 Android SDK/JDK。
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/opt/androc/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PAGER=less
 umask 022
 EOS

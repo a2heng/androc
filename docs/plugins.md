@@ -1,6 +1,6 @@
 # 组件与发行版
 
-Androc 不再使用市场。组件随 APK flavor 内置：UI 只负责连接、会话和展示，OpenCode 与 Android 工具由对应 APK 提供。
+组件随 APK flavor 内置：UI 只负责连接、会话和展示，OpenCode 与 Android 工具由对应 APK 提供。
 
 ## 1. 发行版
 
@@ -17,7 +17,7 @@ Androc 不再使用市场。组件随 APK flavor 内置：UI 只负责连接、�
 | 组件 | 来源 | 说明 |
 |---|---|---|
 | OpenCode 运行时 | `oc`/`apk` 内置 | `libopencode2_bin.so` + `assets/runtime/rootfs.tar.zst`，首次启动解压到 `files/runtime-core/rootfs` |
-| Android 工具链 | `apk` 内置 | `assets/android/pack.tar.zst`，首次启动解压到 `files/packs/android/bundled/`；包含 `skills/` + rootfs（JDK 21、Android SDK 37、Gradle 9.9.1、静态 aarch64 aapt2/adb） |
+| Android 工具链 | `apk` 内置 | `assets/android/pack.tar.zst`，首次启动解压到 `files/packs/android/builtin/`；包含 `skills/` + rootfs（JDK 21、Android SDK 37、Gradle 9.9.1、静态 aarch64 aapt2/adb） |
 
 `apk` 解压 Android 包后，skills 复制到两个配置目录：
 
@@ -31,7 +31,7 @@ rootfs 里的 Android 工具通过 `/opt/androc/env.sh` 加入 `PATH`。
 | 组件 | 已就绪 | 版本 |
 |---|---|---|
 | OpenCode | `oc`/`apk` 内置 runtime 可用 | `BuildConfig.OPENCODE_VERSION` |
-| Android | `apk` 且 rootfs/skills 就绪 | rootfs 所在版本目录名（bundled） |
+| Android | `apk` 且 rootfs/skills 就绪 | rootfs 所在版本目录名（builtin） |
 
 ## 4. 管理入口
 

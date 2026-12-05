@@ -356,7 +356,7 @@ public class MobileFrontendActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         // Si el proceso se recreo o el servicio aun no estaba listo, reintenta solo.
-        // Thin builds never start the local server.
+        // UI builds never start the local server.
         // 不在 onResume 自动拉起本机 server；由用户显式启动。
     }
 }

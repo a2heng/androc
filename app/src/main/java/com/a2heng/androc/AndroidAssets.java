@@ -22,7 +22,7 @@ import java.io.OutputStream;
  */
 final class AndroidAssets {
     private static final String TAG = "OpenCodeAndroidAssets";
-    static final String BUNDLED_VERSION = "bundled";
+    static final String PACK_VERSION = "builtin";
     private static final String[] ASSETS = {"android/pack.tar.zst", "android/pack.tar.xz"};
     private static final String MARKER = ".installed-v1";
     private static final Object LOCK = new Object();
@@ -31,7 +31,13 @@ final class AndroidAssets {
     }
 
     static File packDir(Context ctx) {
-        File dir = new File(ctx.getFilesDir(), "packs/android/" + BUNDLED_VERSION);
+        File dir = new File(ctx.getFilesDir(), "packs/android/" + PACK_VERSION);
+        // 兼容旧目录名 bundled：直接改名，避免升级后重新解压 400MB。
+        File legacy = new File(ctx.getFilesDir(), "packs/android/bundled");
+        if (!new File(dir, MARKER).isFile() && new File(legacy, MARKER).isFile()) {
+            //noinspection ResultOfMethodCallIgnored
+            legacy.renameTo(dir);
+        }
         File marker = new File(dir, MARKER);
         return marker.isFile() && new File(dir, "rootfs").isDirectory() ? dir : null;
     }
@@ -94,12 +100,12 @@ final class AndroidAssets {
             }
             if (!hasBundled(ctx)) return null;
             File parent = new File(ctx.getFilesDir(), "packs/android");
-            File dir = new File(parent, BUNDLED_VERSION);
+            File dir = new File(parent, PACK_VERSION);
             deleteTree(dir);
             if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("cannot create " + dir);
             String asset = bundledAsset(ctx);
             if (asset == null) return null;
-            Log.i(TAG, "extracting bundled android pack: " + asset);
+            Log.i(TAG, "extracting built-in android pack: " + asset);
             try (InputStream raw = new BufferedInputStream(ctx.getAssets().open(asset), 1 << 16);
                  InputStream dec = asset.endsWith(".zst")
                          ? new ZstdCompressorInputStream(raw)
@@ -114,7 +120,7 @@ final class AndroidAssets {
             //noinspection ResultOfMethodCallIgnored
             marker.createNewFile();
             ensureSkillsInstalled(ctx, dir);
-            Log.i(TAG, "bundled android pack ready");
+            Log.i(TAG, "built-in android pack ready");
             return new File(dir, "rootfs");
         }
     }
@@ -169,7 +175,7 @@ final class AndroidAssets {
             }
         } catch (IOException ignored) {
         }
-        // Backward compat: old packs bundled skills/ inside the extracted dir.
+        // Backward compat: old packs included skills/ inside the extracted dir.
         if (dir == null) return;
         File src = new File(dir, "skills");
         File[] children = src.listFiles(File::isDirectory);

@@ -40,7 +40,7 @@ final class RuntimeAssets {
         return marker.isFile() && fs.isDirectory() ? fs : null;
     }
 
-    /** bundle 里有内置 asset 但还没解压。 */
+    /** 有内置 asset 但还没解压。 */
     static boolean pending(Context ctx) {
         return rootfs(ctx) == null && hasBundled(ctx);
     }
@@ -70,14 +70,13 @@ final class RuntimeAssets {
         }
     }
 
-    /** 把 OC 工具层叠到已解压的 rootfs 上；APK 包不走这里。 */
-    static void ensureTools(Context ctx) throws IOException {
-        File fs = rootfs(ctx);
-        if (fs == null) return;
+    /** 把 OC 工具层叠到指定 rootfs；APK 的 Android pack 也用它。 */
+    static void ensureTools(Context ctx, File fs) throws IOException {
+        if (fs == null || !fs.isDirectory()) return;
         File marker = new File(fs, TOOLS_MARKER);
         if (marker.isFile()) return;
         if (!hasBundledTools(ctx)) {
-            Log.i(TAG, "no bundled oc tools, skip");
+            Log.i(TAG, "no oc tools asset, skip");
             return;
         }
         synchronized (LOCK) {
@@ -97,6 +96,10 @@ final class RuntimeAssets {
         }
     }
 
+    static void ensureTools(Context ctx) throws IOException {
+        ensureTools(ctx, rootfs(ctx));
+    }
+
     private static String bundledAsset(Context ctx) {
         for (String a : ASSETS) { try { ctx.getAssets().open(a).close(); return a; } catch (Exception ignored) {} }
         return null;
@@ -112,8 +115,8 @@ final class RuntimeAssets {
             deleteTree(root);
             if (!root.mkdirs() && !root.isDirectory()) throw new IOException("cannot create " + root);
             String asset = bundledAsset(ctx);
-            if (asset == null) throw new IOException("no bundled runtime asset");
-            Log.i(TAG, "extracting bundled runtime: " + asset);
+            if (asset == null) throw new IOException("no runtime asset");
+            Log.i(TAG, "extracting runtime: " + asset);
             try (java.io.InputStream raw = new BufferedInputStream(ctx.getAssets().open(asset), 1 << 16);
                  java.io.InputStream dec = asset.endsWith(".zst")
                          ? new ZstdCompressorInputStream(raw)
@@ -128,7 +131,7 @@ final class RuntimeAssets {
             File marker = new File(root, MARKER);
             //noinspection ResultOfMethodCallIgnored
             marker.createNewFile();
-            Log.i(TAG, "bundled runtime ready: " + new File(root, "rootfs"));
+            Log.i(TAG, "runtime ready: " + new File(root, "rootfs"));
             return new File(root, "rootfs");
         }
     }

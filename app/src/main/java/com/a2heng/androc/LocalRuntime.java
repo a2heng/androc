@@ -610,13 +610,14 @@ public final class LocalRuntime {
         env.put("XDG_RUNTIME_DIR", new File(home, ".run").getAbsolutePath());
         env.put("ANDROID_ROOT", "/system");
         env.put("ANDROID_DATA", "/data");
+        String toolsPath = "/opt/androc/bin";
         String basePath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
         env.put("PATH", "apk".equals(BuildConfig.FLAVOR)
-                ? "/opt/android-sdk/build-tools/36.0.0:"
+                ? toolsPath + ":/opt/android-sdk/build-tools/36.0.0:"
                     + "/opt/android-sdk/platform-tools:/opt/platform-tools:"
                     + "/opt/gradle/gradle-9.9.1/bin:"
                     + "/usr/lib/jvm/java-21-openjdk/bin:" + basePath
-                : basePath);
+                : toolsPath + ":" + basePath);
         env.put("SHELL", "/bin/bash");
         env.put("LANG", "C.UTF-8");
         env.put("LC_ALL", "C.UTF-8");
@@ -777,14 +778,67 @@ public final class LocalRuntime {
     /** OC 工具层（jq/rg/fd/gcc/make/cmake/zip/rsync 等）+ guest uid 条目。 */
     private static void prepareExtendedRootfs(Context app, File rootfs, File home) {
         if (rootfs == null) return;
-        if ("oc".equals(BuildConfig.FLAVOR)) {
-            try {
-                RuntimeAssets.ensureTools(app);
-            } catch (Exception e) {
-                Log.w(TAG, "oc tools layer: " + e.getMessage());
-            }
+        try {
+            // APK = UI + OC + Runtime + Android 工具链：OC 工具层也叠到 Android pack 上。
+            RuntimeAssets.ensureTools(app, rootfs);
+        } catch (Exception e) {
+            Log.w(TAG, "tools layer: " + e.getMessage());
         }
         ensureGuestUser(rootfs, home);
+        ensureToolsPath(rootfs);
+        installBuiltinTools(app, rootfs);
+    }
+
+    /** 内置的 Android 友好工具（assets/tools/*）覆盖同名的不可用 busybox 版本。 */
+    private static void installBuiltinTools(Context app, File rootfs) {
+        try {
+            File dir = new File(rootfs, "opt/androc/bin");
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return;
+            String[] names = app.getAssets().list("tools");
+            if (names == null) return;
+            for (String name : names) {
+                try (java.io.InputStream in = app.getAssets().open("tools/" + name);
+                     java.io.FileOutputStream out =
+                             new java.io.FileOutputStream(new File(dir, name))) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                File tool = new File(dir, name);
+                tool.setExecutable(true, false);
+                tool.setReadable(true, false);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "builtin tools: " + e.getMessage());
+        }
+    }
+
+    /** 保证 /opt/androc/bin 存在并排进 /opt/androc/env.sh 的 PATH 最前面。 */
+    private static void ensureToolsPath(File rootfs) {
+        try {
+            File dir = new File(rootfs, "opt/androc/bin");
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return;
+            File env = new File(rootfs, "opt/androc/env.sh");
+            String body = env.isFile()
+                    ? new String(java.nio.file.Files.readAllBytes(env.toPath()), StandardCharsets.UTF_8)
+                    : "";
+            if (body.contains("/opt/androc/bin")) return;
+            if (body.isEmpty()) {
+                body = "# Androc 扩展工具目录在最前面\n"
+                        + "export PATH=/opt/androc/bin:/usr/local/sbin:/usr/local/bin:"
+                        + "/usr/sbin:/usr/bin:/sbin:/bin\n"
+                        + "export PAGER=less\n";
+            } else if (body.contains("export PATH=\"/")) {
+                body = body.replace("export PATH=\"/", "export PATH=\"/opt/androc/bin:");
+            } else {
+                body = body.replace("export PATH=/", "export PATH=/opt/androc/bin:/");
+            }
+            try (java.io.FileWriter w = new java.io.FileWriter(env, false)) {
+                w.write(body);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "tools path: " + e.getMessage());
+        }
     }
 
     /**

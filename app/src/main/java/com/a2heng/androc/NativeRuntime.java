@@ -19,18 +19,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Thin runtime shell: starts an installed OpenCode pack with the musl loader.
+ * Native runtime shell: starts an installed OpenCode pack with the musl loader.
  *
  * <p>No proot, no Termux prefix. The loader is in nativeLibraryDir (the only
  * executable place), the binary lives in files/runtime/&lt;version&gt;/opencode,
  * and the UI receives the same URL+password pair a remote server would use.</p>
  */
-public final class ThinRuntime {
-    private static final String TAG = "ThinRuntime";
+public final class NativeRuntime {
+    private static final String TAG = "NativeRuntime";
     private static Process process;
     private static String runningVersion;
 
-    private ThinRuntime() {
+    private NativeRuntime() {
     }
 
     public static File installedBinary(Context ctx) {
@@ -92,7 +92,7 @@ public final class ThinRuntime {
         int port = port(app);
         int proxyPort = LocalNetworkProxy.start();
         String libPath = lib.getAbsolutePath() + ":" + nd.getAbsolutePath();
-        File log = new File(logs, "thin-runtime.log");
+        File log = new File(logs, "native-runtime.log");
         // Do not carry the previous failure's text into the dialog.
         try (FileOutputStream truncate = new FileOutputStream(log)) {
             // truncate
@@ -172,7 +172,7 @@ public final class ThinRuntime {
     }
 
     public static String logTail(Context ctx) {
-        File log = new File(ctx.getFilesDir(), "logs/thin-runtime.log");
+        File log = new File(ctx.getFilesDir(), "logs/native-runtime.log");
         if (!log.isFile()) return "";
         try (InputStream in = new FileInputStream(log)) {
             byte[] all = new byte[(int) Math.min(log.length(), 8192)];
@@ -208,7 +208,7 @@ public final class ThinRuntime {
     }
 
     public static int port(Context ctx) {
-        SharedPreferences sp = ctx.getSharedPreferences("thin_runtime", Context.MODE_PRIVATE);
+        SharedPreferences sp = ctx.getSharedPreferences("native_runtime", Context.MODE_PRIVATE);
         int saved = sp.getInt("port", 0);
         if (saved > 0) return saved;
         int picked = pickFreePort();

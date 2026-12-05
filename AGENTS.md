@@ -18,8 +18,14 @@
    新增来源时同步 `MuslRootfs.dir` 与 `docs/paths.md`。
 4. **路径用运行时值：** `$HOME`（`files/home`）、`$PWD`、`nativeLibraryDir` 在运行时
    生成；脚本里写死包名或 JDK/SDK 路径会让 App 换签名后失效。
-5. **不再使用市场：** 组件内化到 APK flavor。`ui` = 纯 UI；`oc` = UI + OpenCode + 工具；
-   `apk` = `oc` + Android 工具链（JDK/SDK/Gradle/aapt2/adb + android skills）。
+5. **组件内化到 APK flavor，组合关系固定：**
+   - `ui` = **UI**
+   - `oc` = **UI + OC + Runtime**
+   - `apk` = **UI + OC + Runtime + Android 编译环境**
+   
+   因此 `apk` 必须同时具备 OC 的运行时/工具层和 Android 工具链（JDK/SDK/Gradle/aapt2/adb
+   + android skills），不能只带 Android 工具链；`oc` 必须带完整 Runtime；`ui` 只有界面。
+   新增工具或环境层时先按这个组合关系判断它该进哪一层。
 6. **用固定工具链构建/验证：**
 
    ```sh

@@ -1,4 +1,4 @@
-// Androc：三个发行版（thin / bundle / full）。
+// Androc：三个发行版（ui / oc / apk）。
 pluginManagement {
     repositories {
         // 大陆镜像优先；镜像没有的新版本会继续走下面的 google()/mavenCentral()。
@@ -23,7 +23,7 @@ rootProject.name = "Androc"
 // 分层见 docs/series.md：
 //   :contracts  各层共用的稳定 API
 //   :ui         Compose 客户端
-//   :app        thin / bundle / full 三个发行版
+//   :app        ui / oc / apk 三个发行版
 //   :plugin-sdk / :runtime-plugin  插件与运行时扩展
 include(":app")
 include(":contracts")

@@ -157,7 +157,7 @@ public class MainActivity extends AppCompatActivity {
     private String pendingSplashSnack;
     private boolean fullscreen = false;
     private boolean urlLoading = false;
-    /** Ya se intento recargar para que /oc-early.js entre antes del bundle. */
+    /** Ya se intento recargar para que /oc-early.js entre antes del paquete. */
     private boolean earlyReloadTried = false;
     private boolean advancedOpen = false;
     private boolean serverOpen = false;
@@ -430,7 +430,7 @@ public class MainActivity extends AppCompatActivity {
         }
         web.setWebViewClient(new WebViewClient() {
             /**
-             * La SPA carga su bundle al final del body. Para que el cache de
+             * La SPA carga su paquete al final del body. Para que el cache de
              * /provider y el arreglo de git existan antes, se sirve el HTML
              * con un <script src="/oc-early.js"> extra. La CSP permite
              * scripts same-origin, asi que no hace falta 'unsafe-inline'.
@@ -452,7 +452,7 @@ public class MainActivity extends AppCompatActivity {
                         return null;
                     }
                     if ("/oc-corejs.js".equals(path) || "/oc-early.js".equals(path)) {
-                        // Los dos scripts previos al bundle de la SPA: los
+                        // Los dos scripts previos al paquete de la SPA: los
                         // polyfills (core-js) y el launcher.
                         String name = path.substring(1);
                         byte[] js = assetScript(name).getBytes(StandardCharsets.UTF_8);
@@ -999,7 +999,7 @@ public class MainActivity extends AppCompatActivity {
     /** OpenCode 运行时随 APK 内置；需要更新时请安装新版本 App。 */
     private void startRuntimeUpdate() {
         snack(T("OpenCode va integrado en esta app; actualiza la app para obtener la nueva versión.",
-                "OpenCode is bundled in this app; update the app to get the new version."));
+                "OpenCode is included in this app; update the app to get the new version."));
     }
 
     /** Descarga e instala la nueva version del launcher. */
@@ -2089,7 +2089,7 @@ public class MainActivity extends AppCompatActivity {
                 raw.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** JavaScript de assets/ que se sirve antes del bundle de la SPA. */
+    /** JavaScript de assets/ que se sirve antes del paquete de la SPA. */
     private String assetScript(String name) {
         String cached = scriptCache.get(name);
         if (cached != null) return cached;
@@ -2155,7 +2155,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * /oc-early.js tiene que correr ANTES del bundle de la SPA: ademas de la
+     * /oc-early.js tiene que correr ANTES del paquete de la SPA: ademas de la
      * cache de /provider, completa las APIs nuevas que un WebView viejo no
      * trae (URL.canParse, Promise.try...). Si el WebView no llamo al
      * interceptor para el 302 de /auth/connect, el script solo se pudo
@@ -2190,7 +2190,7 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Mete los scripts previos en <head>: core-js (APIs que un WebView viejo
      * no trae) y el launcher (cache de /provider, rutas del selector). Los
-     * dos son classicos, asi que corren antes del bundle type="module".
+     * dos son classicos, asi que corren antes del paquete type="module".
      */
     private String injectEarlyScript(String html) {
         int head = html.indexOf("<head>");

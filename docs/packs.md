@@ -1,6 +1,6 @@
 # 内置包规范
 
-Androc 不再使用市场。运行时和 Android 工具链随 APK flavor 内置。本文定义内置包的格式、放置、解压和版本固定规则，供未来新增 bundle 复用。
+运行时和 Android 工具链随 APK flavor 内置。本文定义内置包的格式、放置、解压和版本固定规则，供未来新增内置组件复用。
 
 ## 1. 总原则
 
@@ -15,7 +15,7 @@ Androc 不再使用市场。运行时和 Android 工具链随 APK flavor 内置�
 | 组件 | flavor | APK 内位置 | 解压位置 | 版本固定 | 运行时入口 |
 |---|---|---|---|---|---|
 | OpenCode musl rootfs | `oc`,`apk` | `assets/runtime/rootfs.tar.zst` | `files/runtime-core/rootfs` | `runtime-pack.version` + `runtime-pack.sha256` + `scripts/build-runtime-pack.py` / `fetch-runtime.py` | `RuntimeAssets.ensure()` |
-| Android 工具链 | `apk` | `assets/android/pack.tar.zst` | `files/packs/android/bundled/` | `android-pack.version` + `android-pack.sha256` + `scripts/build-android-pack.py` / `fetch-android-pack.py` | `AndroidAssets.ensure()` |
+| Android 工具链 | `apk` | `assets/android/pack.tar.zst` | `files/packs/android/builtin/` | `android-pack.version` + `android-pack.sha256` + `scripts/build-android-pack.py` / `fetch-android-pack.py` | `AndroidAssets.ensure()` |
 
 ## 3. 包格式
 
@@ -74,7 +74,7 @@ androidResources {
 | 组件 | 目标目录 | marker |
 |---|---|---|
 | runtime | `files/runtime-core/`，rootfs 在 `files/runtime-core/rootfs/` | `files/runtime-core/.installed-v2` |
-| android | `files/packs/android/bundled/` | `files/packs/android/bundled/.installed-v1` |
+| android | `files/packs/android/builtin/` | `files/packs/android/builtin/.installed-v1` |
 
 ### 5.2 时机
 
@@ -121,7 +121,7 @@ androidResources {
 - 本地开发用 `build-*-pack.py`；CI 发版用 `fetch-*.py` 下载本地已发布的包。
 - 包版本变化要同时更新版本文件、sha、manifest、marker 版本（如格式变化）、文档和 RELEASE_NOTES。
 
-## 7. 未来新增 bundle 清单
+## 7. 未来新增内置组件清单
 
 新增一个内置包时，至少补齐：
 

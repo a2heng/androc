@@ -14,7 +14,7 @@
 | 发行版 | `ui` / `oc` / `apk`，同一份代码、同一个 `applicationId` |
 | 运行时 | proot + Alpine musl rootfs |
 | opencode | `2.4.0`，唯一来源 `opencode.version` |
-| 内置组件 | 无运行时市场；资源在打包时并入 APK flavor |
+| 内置组件 | 资源在打包时并入 APK flavor |
 | 内置包 | `android`（工具链 + skills），全量 tar.zst，无增量 |
 | 测试机 | OPPO PKB110，Android 17，arm64，4 KB 页 |
 
@@ -39,14 +39,14 @@ rootfs 选择顺序（`MuslRootfs.dir`）：
 ```text
 files/runtime/<ver>/rootfs          # 内置组件安装的 OpenCode 组件
 → files/packs/android/<ver>/rootfs  # 装了 android 组件时优先
-→ files/runtime-core/rootfs         # bundle 首次启动解压
+→ files/runtime-core/rootfs         # 内置 runtime 首次启动解压
 ```
 
 ### 组件
 
 | id | 名称 | 来源 |
 |---|---|---|
-| `opencode` | OpenCode 内核 | bundle 内置，随 App 更新 |
+| `opencode` | OpenCode 内核 | 随 APK 内置，随 App 更新 |
 | `android` | Android 开发 | 内置组件 `android` 包 |
 
 ---
@@ -56,7 +56,7 @@ files/runtime/<ver>/rootfs          # 内置组件安装的 OpenCode 组件
 ```text
 app/         宿主：启动、运行时、内置组件安装、自动化 API
 ui/          Compose 前端：连接/设置、会话、聊天、文件、终端
-（market 已移除；组件内置到 APK flavor）
+（组件内置到 APK flavor）
 contracts/   共享契约：PluginInfo/PluginManager、RuntimeConnection、Pairing
 scripts/     fetch-opencode / build-runtime-pack / build-android-pack /
              publish-packs / fetch-runtime / fetch-android-pack /
@@ -77,12 +77,12 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 | `app/.../AppPluginManager.java` | `opencode` / `android` 两个插件条目 |
 | `app/.../RuntimeAssets.java` | 前台更新 OpenCode 组件 |
 | `app/.../AutomationServer.java` | 回环自动化 API（`:42100`） |
-| `app/.../AndroidAssets.java` | full 内置 Android 包解压与 skills 复制 |
+| `app/.../AndroidAssets.java` | apk 内置 Android 包解压与 skills 复制 |
 | `ui/.../LocalRuntimeDialog.kt` | “本机 OpenCode”：安装 / 更新 / 启动并登录 |
 | `ui/.../SettingsScreen.kt` | 设置、插件、模型、连接 |
 | `ui/.../AppModel.kt` | 连接、会话、模型、路径补全 |
 | `scripts/fetch-opencode.py` | 按 `opencode.version` 拉 opencode 到 jniLibs |
-| `scripts/fetch-runtime.py` | 下载 runtime-rootfs 构建输入给 bundle |
+| `scripts/fetch-runtime.py` | 下载 runtime-rootfs 构建输入给内置 runtime |
 
 ---
 
@@ -90,9 +90,9 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 
 1. **只进 UI。** `MobileFrontendActivity` 是 launcher；启动时挂载 Compose，
    不启动 opencode、不启动前台服务。
-2. **用户点“本机”。** `LocalRuntimeDialog`（只有 bundle 有）显示“启动并登录”。
+2. **用户点“本机”。** `LocalRuntimeDialog`（oc / apk 有）显示“启动并登录”。
 3. **启动本机 server。**
-   - `bundle`：`LocalServerService` 先 `RuntimeAssets.ensure()`，把
+   - `oc` / `apk`：`LocalServerService` 先 `RuntimeAssets.ensure()`，把
      `assets/runtime/rootfs.tar.zst` 解到 `files/runtime-core/rootfs`；
    - `LocalRuntime.start(port)` 用 `MuslRootfs.dir` 选 rootfs；
    - `proot -r <rootfs>`，绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、
@@ -134,7 +134,7 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 
 ```sh
 python scripts/fetch-opencode.py     # 按 opencode.version 取二进制
-python scripts/fetch-runtime.py      # 从内置组件 OC 包取 rootfs 给 bundle
+python scripts/fetch-runtime.py      # 从内置组件 OC 包取 rootfs 给内置 runtime
 ./gradlew :app:assembleUiDebug :app:assembleOcDebug :app:assembleApkDebug
 python scripts/check-opencode-latest.py --strict
 ```
@@ -150,7 +150,7 @@ app/build/outputs/apk/apk/debug/app-apk-debug.apk
 release CI 出 `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`，并跑
 16 KB 静态检查与 apksigner 校验。发布说明只保留当前版本，写在
 `RELEASE_NOTES.md`。应用内自更新只按当前 `BuildConfig.FLAVOR` 精确匹配同名 APK，
-不识别 thin / bundle / full 等旧名。
+
 
 ```sh
 adb install -r app/build/outputs/apk/ui/debug/app-ui-debug.apk

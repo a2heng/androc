@@ -13,21 +13,21 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
-/** Foreground host for the thin OpenCode process. */
-public class ThinRuntimeService extends Service {
-    private static final String ACTION_START = "com.a2heng.androc.THIN_START";
-    private static final String ACTION_STOP = "com.a2heng.androc.THIN_STOP";
-    private static final String CHANNEL = "thin_runtime";
+/** Foreground host for the native OpenCode process. */
+public class NativeRuntimeService extends Service {
+    private static final String ACTION_START = "com.a2heng.androc.NATIVE_START";
+    private static final String ACTION_STOP = "com.a2heng.androc.NATIVE_STOP";
+    private static final String CHANNEL = "native_runtime";
     private static final int NID = 2210;
 
     public static void start(Context ctx) {
-        ContextCompat.startForegroundService(ctx, new Intent(ctx, ThinRuntimeService.class)
+        ContextCompat.startForegroundService(ctx, new Intent(ctx, NativeRuntimeService.class)
                 .setAction(ACTION_START));
     }
 
     public static void stop(Context ctx) {
         try {
-            ctx.startService(new Intent(ctx, ThinRuntimeService.class).setAction(ACTION_STOP));
+            ctx.startService(new Intent(ctx, NativeRuntimeService.class).setAction(ACTION_STOP));
         } catch (Exception ignored) {
         }
     }
@@ -35,7 +35,7 @@ public class ThinRuntimeService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            ThinRuntime.stop();
+            NativeRuntime.stop();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -43,22 +43,22 @@ public class ThinRuntimeService extends Service {
         startForeground(NID, notification("OpenCode 正在启动…"));
         new Thread(() -> {
             try {
-                ThinRuntime.start(getApplicationContext());
-                if (ThinRuntime.awaitReady(getApplicationContext(), 120_000L)) {
+                NativeRuntime.start(getApplicationContext());
+                if (NativeRuntime.awaitReady(getApplicationContext(), 120_000L)) {
                     update("OpenCode 已在本机运行");
-                    Log.i("ThinRuntimeService", "ready on 127.0.0.1:" + ThinRuntime.port(getApplicationContext()));
+                    Log.i("NativeRuntimeService", "ready on 127.0.0.1:" + NativeRuntime.port(getApplicationContext()));
                 } else {
-                    Log.w("ThinRuntimeService", "health check failed: " + ThinRuntime.logTail(this));
+                    Log.w("NativeRuntimeService", "health check failed: " + NativeRuntime.logTail(this));
                     update("OpenCode 启动失败");
-                    ThinRuntime.stop();
+                    NativeRuntime.stop();
                     stopSelf();
                 }
             } catch (Exception e) {
-                Log.w("ThinRuntimeService", "start failed", e);
+                Log.w("NativeRuntimeService", "start failed", e);
                 update("OpenCode 启动失败");
                 stopSelf();
             }
-        }, "thin-runtime").start();
+        }, "native-runtime").start();
         return START_STICKY;
     }
 
@@ -69,7 +69,7 @@ public class ThinRuntimeService extends Service {
 
     @Override
     public void onDestroy() {
-        ThinRuntime.stop();
+        NativeRuntime.stop();
         super.onDestroy();
     }
 

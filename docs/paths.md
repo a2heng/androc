@@ -22,10 +22,10 @@ Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都�
 | `<files>/home` | `$HOME` | `LocalRuntime` |
 | `<files>/runtime-core/rootfs/` | oc/apk 内置 rootfs，只解压一次 | `RuntimeAssets.ensure` |
 | `<files>/runtime-core/.installed-v2` | 内置 runtime 解压完成标记 | `RuntimeAssets` |
-| `<files>/packs/android/bundled/` | apk 内置 Android 包：`skills/` + `rootfs/` | `AndroidAssets.ensure` |
+| `<files>/packs/android/builtin/` | apk 内置 Android 包：`skills/` + `rootfs/` | `AndroidAssets.ensure` |
 | `<files>/packs/<id>/<ver>/` | 兼容旧安装的目录包 | 历史/兼容 |
 | `<files>/logs/androc.log` | 应用与运行时日志，512 KB 轮转 | `AppLog` |
-| `<files>/logs/thin-runtime.log` | thin 启动器日志 | `ThinRuntime` |
+| `<files>/logs/native-runtime.log` | 原生运行时日志 | `NativeRuntime` |
 | `<files>/lib/` | loader 库目录 | `LocalRuntime` / `ThinRuntime` |
 
 缓存目录（`cache/`）：
@@ -60,7 +60,7 @@ Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都�
 
 | 顺序 | 路径 | 来源 |
 |---:|---|---|
-| 1 | `<files>/packs/android/bundled/rootfs` | apk flavor 内置 Android 包 |
+| 1 | `<files>/packs/android/builtin/rootfs` | apk flavor 内置 Android 包 |
 | 2 | `<files>/packs/android/<ver>/rootfs` | 兼容旧安装 |
 | 3 | `<files>/runtime/<ver>/rootfs` | 兼容旧运行时目录 |
 | 4 | `<files>/runtime-core/rootfs` | oc/apk 内置 runtime |
@@ -100,5 +100,5 @@ Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都�
 2. rootfs 优先级唯一：见 §4。
 3. `$HOME` 只有一套：`files/home`。
 4. 路径用运行时值，不写死包名。
-5. 不使用市场；组件随 APK flavor 内置。
-6. 端口固定：4096（release）/4098（debug/beta/thin），调试 API 42100。
+5. 组件随 APK flavor 内置。
+6. 端口固定：4096（release）/4098（debug/beta），调试 API 42100。

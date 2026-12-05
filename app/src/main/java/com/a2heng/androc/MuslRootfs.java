@@ -13,8 +13,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Runs commands inside the musl/Alpine rootfs.
  *
- * Rootfs priority: bundled android (full flavor) → runtime/<ver>/rootfs →
- * bundled runtime-core (bundle/full) → legacy packs.
+ * Rootfs priority: built-in android pack (apk flavor) → runtime/<ver>/rootfs →
+ * built-in runtime-core (oc/apk) → legacy packs.
  */
 final class MuslRootfs {
     private static final String TAG = "OpenCodeMusl";
@@ -40,9 +40,9 @@ final class MuslRootfs {
             }
             if (best != null) return new File(best, "rootfs");
         }
-        // 4) bundle/full 内置的 runtime
-        File bundled = RuntimeAssets.rootfs(ctx);
-        if (bundled != null) return bundled;
+        // 4) 内置 runtime
+        File builtinRuntime = RuntimeAssets.rootfs(ctx);
+        if (builtinRuntime != null) return builtinRuntime;
         // 5) 兼容：旧版 runtime-core 包
         return packRootfs(ctx, "runtime-core");
     }

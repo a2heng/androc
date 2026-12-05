@@ -130,15 +130,10 @@ public final class AutomationServer {
                 body = "{\"ok\":true}";
             } else if ("/logs".equals(path)) {
                 body = new org.json.JSONObject()
-                        .put("log", ThinRuntime.logTail(AutomationServerHolder.context()))
+                        .put("log", NativeRuntime.logTail(AutomationServerHolder.context()))
                         .toString();
             } else if ("/proxy".equals(path)) {
                 body = proxy(params.getOrDefault("path", "/api/info"), method, requestBody);
-            } else if ("/market".equals(path)) {
-                body = new org.json.JSONObject()
-                        .put("removed", true)
-                        .put("message", "market removed; components are bundled in APK flavors")
-                        .toString();
             } else if ("/musl".equals(path)) {
                 body = new org.json.JSONObject()
                         .put("available", MuslRootfs.available(AutomationServerHolder.context()))
@@ -146,15 +141,15 @@ public final class AutomationServer {
                                 params.getOrDefault("cmd", "echo ok")))
                         .toString();
             } else if ("/plugins".equals(path)) {
-                body = new org.json.JSONObject().put("plugins", new org.json.JSONArray()).put("note", "plugins removed; components bundled in APK flavors").toString();
+                body = new org.json.JSONObject().put("plugins", new org.json.JSONArray()).put("note", "components are included in APK flavors").toString();
             } else if ("/plugin/install".equals(path) || "/plugin/uninstall".equals(path)) {
                 body = new org.json.JSONObject().put("ok", false).put("message", "插件已移除；组件随 APK flavor 内置").toString();
             } else if ("/local".equals(path)) {
                 body = new org.json.JSONObject()
-                        .put("installed", ThinRuntime.installed(AutomationServerHolder.context()))
-                        .put("version", ThinRuntime.installedVersion(AutomationServerHolder.context()))
-                        .put("running", ThinRuntime.running())
-                        .put("url", "http://127.0.0.1:" + ThinRuntime.port(AutomationServerHolder.context()))
+                        .put("installed", NativeRuntime.installed(AutomationServerHolder.context()))
+                        .put("version", NativeRuntime.installedVersion(AutomationServerHolder.context()))
+                        .put("running", NativeRuntime.running())
+                        .put("url", "http://127.0.0.1:" + NativeRuntime.port(AutomationServerHolder.context()))
                         .toString();
             } else {
                 respond(out, 404, "{\"error\":\"not found\"}");
@@ -169,7 +164,7 @@ public final class AutomationServer {
 
     private static String proxy(String apiPath, String method, String requestBody) throws Exception {
         Context ctx = AutomationServerHolder.context();
-        int port = ThinRuntime.port(ctx);
+        int port = NativeRuntime.port(ctx);
         String url = "http://127.0.0.1:" + port + (apiPath.startsWith("/") ? apiPath : "/" + apiPath);
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
         c.setConnectTimeout(2000);

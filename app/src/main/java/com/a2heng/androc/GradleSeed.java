@@ -50,7 +50,7 @@ final class GradleSeed {
         File marker = new File(gradleHome, MARKER);
         if (marker.isFile()) return;
         if (!hasBundled(ctx)) {
-            Log.i(TAG, "no bundled gradle seed, skip");
+            Log.i(TAG, "no gradle seed asset, skip");
             return;
         }
         synchronized (LOCK) {

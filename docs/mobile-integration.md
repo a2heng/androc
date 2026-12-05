@@ -101,7 +101,7 @@ include(":ui")
 
 - 发行版只有 `ui` / `oc` / `apk`。
 - `UpdateClient` / `UpdateCheck` 只按当前 `BuildConfig.FLAVOR` 精确匹配
-  `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`；不认 thin / bundle / full，不做兜底。
+  `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`。
 
 ### 本机运行时网络
 

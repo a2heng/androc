@@ -100,6 +100,71 @@ run_shell() {
     json_output
 }
 
+TOOLS_SCRIPT="$(cat <<'EOS'
+probe() {
+  n="$1"; shift
+  out=$(timeout 6 "$@" 2>&1); rc=$?
+  first=$(printf '%s' "$out" | sed -n '1p' | tr -d '\r' | cut -c1-90)
+  echo "$n|$rc|$first"
+}
+probe bash bash --version
+probe git git --version
+probe python3 python3 --version
+probe pip pip --version
+probe node node --version
+probe npm npm --version
+probe curl curl --version
+probe wget wget --version
+probe rg rg --version
+probe fd fd --version
+probe jq jq --version
+probe yq yq --version
+probe fzf fzf --version
+probe bat bat --version
+probe shellcheck shellcheck --version
+probe zip zip -v
+probe unzip unzip -v
+probe tar tar --version
+probe rsync rsync --version
+probe make make --version
+probe gcc gcc --version
+probe g++ g++ --version
+probe cmake cmake --version
+probe ninja ninja --version
+probe openssl openssl version
+probe git-lfs git-lfs version
+probe ssh ssh -V
+probe top top -b -n 1
+probe ps ps
+probe free free -m
+probe df df -h /
+probe uptime uptime
+probe vmstat vmstat
+probe iostat iostat
+probe lsof lsof -p $$
+probe netstat netstat -tun
+probe ss ss -ltn
+probe ifconfig ifconfig
+probe ip ip addr
+probe ping ping -c 1 127.0.0.1
+probe dmesg dmesg
+probe mount mount
+probe lsblk lsblk
+probe blkid blkid
+probe sysctl sysctl kernel.hostname
+probe pgrep pgrep -x init
+probe pkill pkill -0 -x init
+probe strace strace -V
+probe gdb gdb --version
+probe tcpdump tcpdump --version
+probe nproc nproc
+probe lscpu lscpu
+probe who who
+probe w w
+probe last last
+EOS
+)"
+
 INVENTORY_SCRIPT="$(cat <<'EOS'
 echo "## identity"
 id
@@ -163,6 +228,15 @@ cmd_inventory() {
   run_shell "$pkg" "$INVENTORY_SCRIPT" "${2:-120}"
 }
 
+cmd_tools() {
+  pick_serial
+  local which="${1:-apk}" pkg
+  pkg="$(pkg_for "$which")"
+  ensure_ready "$pkg"
+  echo "name|rc|first-line"
+  run_shell "$pkg" "$TOOLS_SCRIPT" "${2:-300}"
+}
+
 cmd_logs() {
   pick_serial
   local which="${1:-oc}" pkg
@@ -215,10 +289,11 @@ main() {
       run_shell "$pkg" "$*"
       ;;
     logs) cmd_logs "$@" ;;
+    tools) cmd_tools "$@" ;;
     push) cmd_push "$@" ;;
     pull) cmd_pull "$@" ;;
     install) cmd_install "$@" ;;
-    *) die "未知动作：$action（doctor / inventory / shell / logs / push / pull / install）" ;;
+    *) die "未知动作：$action（doctor / inventory / tools / shell / logs / push / pull / install）" ;;
   esac
 }
 

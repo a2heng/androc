@@ -70,7 +70,7 @@ adb logcat -s OpenCodeLocal OpenCodeMusl OpenCodeAndroidAssets OpenCodeRuntimeAs
 | `OpenCodeMusl` | rootfs 选择、调试通道 |
 | `OpenCodeRuntimeAssets` | oc/apk 内置 runtime 解压 |
 | `OpenCodeAndroidAssets` | apk 内置 Android 包解压 |
-| `ThinRuntime` | thin 启动器 |
+| `NativeRuntime` | 原生运行时启动器 |
 
 ## 5. 调试 API（仅 debug）
 
@@ -90,7 +90,7 @@ curl -s -H "$H" "$B/local"
 | GET | `/ping` | 存活 |
 | GET | `/state` | UI 状态、连接、本机组件 |
 | GET | `/local` | 已装版本、是否运行、URL |
-| GET | `/logs` | `thin-runtime.log` 尾部 |
+| GET | `/logs` | `native-runtime.log` 尾部 |
 | POST | `/connect?url=&password=` | 连接并保存一个服务器 |
 | POST | `/start-local` | 启动本机组件并自动连接 |
 | GET | `/proxy?path=/api/info` | 带认证转发到本机 server |
