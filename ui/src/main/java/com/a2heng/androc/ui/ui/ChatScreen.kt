@@ -1810,22 +1810,20 @@ private fun CompactPartChip(
                 .clickableNoRipple(onClick),
         ) {
             Row(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (previewLines == 1) 3.dp else 4.dp, vertical = 3.dp),
+                Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 精简：左侧一小条命中率颜色
-                if (previewLines == 1 && rateTint != null) {
-                    Box(
-                        Modifier
-                            .padding(vertical = 2.dp)
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(rateTint, RoundedCornerShape(2.dp))
-                    )
-                    Spacer(Modifier.width(4.dp))
+                // 命中率：左侧一条贴边框的色条（所有尺寸一致），上下顶满、与边框无缝
+                if (rateTint != null) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(rateTint))
                 }
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 5.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = accent)
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
@@ -1850,17 +1848,6 @@ private fun CompactPartChip(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                         }
-                        // 适中/更大卡片：命中率用数字
-                        if (previewLines > 1 && rateTint != null && rate != null) {
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                String.format(java.util.Locale.US, "%.1f%%", rate),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = rateTint,
-                                maxLines = 1,
-                            )
-                        }
                     }
                     // 第二行固定占 14dp：留出降部，内容为空/刚清空时也不改变卡片高度
                     Box(Modifier.height(previewHeight).fillMaxWidth()) {
@@ -1869,11 +1856,13 @@ private fun CompactPartChip(
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
+                            lineHeight = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             maxLines = previewLines,
                             overflow = TextOverflow.Clip,
                         )
                     }
+                }
                 }
             }
         }
