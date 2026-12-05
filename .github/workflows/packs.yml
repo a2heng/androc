@@ -135,8 +135,10 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
+            gh release edit "$TAG" --prerelease
           else
             gh release create "$TAG" out/* \
               --title "Tool packs $TAG" \
-              --notes "手动触发的 arm64 全量资产构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。"
+              --notes "手动触发的 arm64 全量资产构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。" \
+              --prerelease
           fi
