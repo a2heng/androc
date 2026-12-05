@@ -1736,7 +1736,7 @@ private fun CompactPartChip(
     // 命中率做成右上角小指示灯，压在边框上、不占布局空间；同一步的思考/工具共用同一个颜色
     val dot = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
     // 外层也锁死 46dp：卡片先出现、内容后到时高度完全不变
-    Box(modifier.height(46.dp)) {
+    Box(modifier.height(36.dp)) {
         Surface(
             color = AndrocColor.Medium,
             shape = RoundedCornerShape(10.dp),
@@ -1747,20 +1747,20 @@ private fun CompactPartChip(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(36.dp)
                 .clickableNoRipple(onClick),
         ) {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
-                Spacer(Modifier.width(7.dp))
+                Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = accent)
+                Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     // 给右上角的命中率灯留出空位，避免压住参数
-                    Row(Modifier.height(18.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(15.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
@@ -1782,7 +1782,7 @@ private fun CompactPartChip(
                         }
                     }
                     // 第二行固定占 14dp：内容为空/刚清空时也不改变卡片高度
-                    Box(Modifier.height(14.dp).fillMaxWidth().padding(top = 1.dp)) {
+                    Box(Modifier.height(12.dp).fillMaxWidth().padding(top = 1.dp)) {
                         Text(
                             preview,
                             style = MaterialTheme.typography.labelSmall,
@@ -1790,7 +1790,7 @@ private fun CompactPartChip(
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = TextOverflow.Clip,
                         )
                     }
                 }
@@ -1801,7 +1801,7 @@ private fun CompactPartChip(
                 Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-3).dp, y = 1.dp)
-                    .size(12.dp)
+                    .size(10.dp)
                     .background(AndrocColor.Medium, CircleShape)
                     .padding(1.5.dp)
                     .background(dot, CircleShape),
@@ -2110,13 +2110,13 @@ private fun MessageItem(
                     AssistantText(text, onOpenPath)
                 } else {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val gap = 4.dp
-                        val columns = (((maxWidth + gap) / 168.dp).toInt()).coerceAtLeast(2)
+                        val gap = 3.dp
+                        val columns = (((maxWidth + gap) / 112.dp).toInt()).coerceAtLeast(3)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(gap),
+                                .padding(vertical = 1.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             group.parts.chunked(columns).forEach { rowParts ->
                                 Row(
@@ -3263,7 +3263,7 @@ private fun LiveBubble(
             (reasoning.isNotBlank() || (model.liveReasoningActive && sending))
         if (showLiveReasoning) {
             // 和消息网格一样留 2dp 上下内边距：卡片从流式区移进消息时总高度不变（否则会跳 14px）
-            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
             if (detail == "compact") {
                 // 精简模式：和消息网格同宽，正好占一格
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
