@@ -1728,8 +1728,12 @@ private fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): I
     return (((width + 3.dp) / target).toInt()).coerceAtLeast(1)
 }
 
-/** 小 = 1 行预览（两行卡）；中/大 = 3 行预览（四行卡）。 */
-private fun capsuleLines(level: String): Int = if (level == "compact") 1 else 3
+/** 小 = 两行（首行 + 1 行预览）；中 = 五行；大 = 七行。 */
+private fun capsuleLines(level: String): Int = when (level) {
+    "compact" -> 1
+    "full" -> 4
+    else -> 6
+}
 
 private fun detailLevelLabel(level: String): String = when (level) {
     "compact" -> "小"
