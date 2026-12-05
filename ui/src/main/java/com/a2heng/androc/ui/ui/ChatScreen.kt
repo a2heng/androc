@@ -197,7 +197,6 @@ fun ChatScreen(
     var showCommands by remember { mutableStateOf(false) }
     var showUsage by remember { mutableStateOf(false) }
     var showFilePicker by remember { mutableStateOf(false) }
-    var innerPage by remember { mutableStateOf<Int?>(null) } // 1=文件 2=终端
     var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var backEdge by remember { androidx.compose.runtime.mutableIntStateOf(androidx.activity.BackEventCompat.EDGE_LEFT) }
     // Nav3 的 NavDisplay 会把真实的返回栈放进 backInfo；这里没有栈，
@@ -211,11 +210,11 @@ fun ChatScreen(
     val runningShells = model.shells.filter { it.sessionID == session.id }
     val goal = model.goal
     var confirmStop by remember { mutableStateOf(false) }
-    LaunchedEffect(innerPage, runningShells.isEmpty()) {
-        if (innerPage != null || runningShells.isEmpty()) shellsExpanded = false
+    LaunchedEffect(runningShells.isEmpty()) {
+        if (runningShells.isEmpty()) shellsExpanded = false
     }
-    LaunchedEffect(innerPage, goal?.id) {
-        if (innerPage != null || goal == null) goalExpanded = false
+    LaunchedEffect(goal?.id) {
+        if (goal == null) goalExpanded = false
     }
     val deviceCorner = rememberDeviceCornerRadius()
     val listState = rememberLazyListState()
@@ -340,7 +339,7 @@ fun ChatScreen(
     }
     NavigationEventHandler(
         state = navBackState,
-        isBackEnabled = innerPage == null && !imeVisibleState,
+        isBackEnabled = !imeVisibleState,
         onBackCancelled = {
             backProgress = 0f
         },
@@ -358,14 +357,6 @@ fun ChatScreen(
         },
     )
     }
-    // 内层文件/终端页仍用普通返回；聊天页只用 NavigationEvent，避免任何旧的
-    // AndroidX BackHandler 把 Activity 切到 legacy 返回路径。
-    if (innerPage != null) {
-        BackHandler(enabled = true) {
-            innerPage = null
-            model.closeGit()
-        }
-    }
 
     Scaffold(
         modifier = Modifier.graphicsLayer {
@@ -382,7 +373,6 @@ fun ChatScreen(
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (innerPage == null) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 3.dp,
@@ -402,10 +392,7 @@ fun ChatScreen(
                             .size(40.dp)
                             .background(AndrocColor.Soft, CircleShape)
                             .clickableNoRipple {
-                                if (innerPage != null) {
-                                    innerPage = null
-                                    model.closeGit()
-                                } else if (standalone) {
+                                if (standalone) {
                                     onClose()
                                 } else {
                                     model.closeSession()
@@ -469,10 +456,10 @@ fun ChatScreen(
                     }
                 }
             }
-        }},
+        },
         bottomBar = {
             Column {
-            if (innerPage == null && model.current?.revertMessageID?.isNotBlank() == true) {
+            if (model.current?.revertMessageID?.isNotBlank() == true) {
                 RevertNoticeBar(onUndo = { model.clearRevert() })
             }
             ChatComposer(
@@ -487,7 +474,7 @@ fun ChatScreen(
                 onRemoveAttachment = { attachments.removeAt(it) },
                 onStop = { confirmStop = true },
                 focusRequester = composerFocus,
-                showInput = innerPage == null,
+                showInput = true,
                 onSend = {
                     val text = input.trim()
                     if (text.isNotEmpty() || attachments.isNotEmpty()) {
@@ -550,37 +537,20 @@ fun ChatScreen(
                         model.updateDetailLevel(nextDetailLevel(model.detailLevel))
                     },
                     onGit = {
-                        if (innerPage == 3) {
-                            innerPage = null
-                            model.closeGit()
-                        } else {
-                            model.openGit(session.directory)
-                            innerPage = 3
-                        }
+                        model.closeGit()
+                        com.a2heng.androc.ui.GitActivity.start(context, session.directory)
                     },
                     onCache = {
                         com.a2heng.androc.ui.CacheActivity.start(context, session)
                     },
                     onFiles = {
-                        if (innerPage == 1) {
-                            innerPage = null
-                            model.closeGit()
-                        } else {
-                            model.closeGit()
-                            innerPage = 1
-                        }
+                        model.closeGit()
+                        com.a2heng.androc.ui.FilesActivity.start(context, session.directory)
                     },
                     onTerminal = {
-                        // 会话内的终端和文件 / Git 一样是内层页，返回先回会话，
-                        // 不启动独立 Activity。
-                        if (innerPage == 2) {
-                            innerPage = null
-                            model.closeGit()
-                        } else {
-                            model.closeGit()
-                            model.loadPtys()
-                            innerPage = 2
-                        }
+                        model.closeGit()
+                        model.loadPtys()
+                        com.a2heng.androc.ui.TerminalActivity.start(context)
                     },
                 )
             }
@@ -768,7 +738,7 @@ fun ChatScreen(
 
         // 气泡栈：位置可在设置里选右下角或右上角。
         // 从边缘往里的顺序固定是 Pending → 后台 Shell → 目标，目标优先级最高。
-        if (innerPage == null && (runningShells.isNotEmpty() || model.queue.isNotEmpty() || goal != null)) {
+        if (runningShells.isNotEmpty() || model.queue.isNotEmpty() || goal != null) {
             val atTop = model.bubblePosition == "top"
             Column(
                 Modifier
@@ -814,24 +784,6 @@ fun ChatScreen(
             }
         }
 
-        if (innerPage != null) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                    when (innerPage) {
-                        1 -> FilesScreen(model, wide, startDir = session.directory)
-                        2 -> TerminalScreen(model)
-                        else -> GitScreen(
-                            model = model,
-                            directory = session.directory,
-                            onBack = {
-                                innerPage = null
-                                model.closeGit()
-                            },
-                        )
-                    }
-                }
-            }
-        }
         }
     }
 
@@ -3398,7 +3350,8 @@ private fun FormDialog(form: FormInfo, onDismiss: () -> Unit, onSubmit: (JsonObj
         onDismissRequest = onDismiss,
         title = { Text(form.title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // AppDialog 的内容区本身已经 verticalScroll；再套一层会拿到无限高度约束并闪退。
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 form.fields.forEach { field ->
                     FieldEditor(field, values, bools, multis)
                 }

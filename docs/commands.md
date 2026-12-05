@@ -155,5 +155,6 @@ curl -G http://127.0.0.1:42010/shell --data-urlencode 'cmd=git status --short'
 - `/shell?cmd=`：在 proot 里执行任意命令。
 - `/health`：存活检查。
 - 便捷脚本：`scripts/oc-debug.sh [serial] state|git <dir> <args...>|shell <cmd...>`。
+- 真机调试台：`scripts/phone-lab.sh doctor|inventory [oc|apk]|shell <oc|apk> '<cmd>'|logs|push|pull|install`。
 - 仅 loopback，不监听局域网；不暴露服务端密码。
 - **release 必须没有它**：发版前确认 `usage.txt` 里 `DebugApi` 被移除，并实测 `42010` 连不上；开发结束后按 `AGENTS.md` 第 13 条删除。

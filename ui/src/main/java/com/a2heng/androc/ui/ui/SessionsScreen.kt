@@ -74,6 +74,7 @@ fun SessionsScreen(
     model: AppModel,
     onNewSession: () -> Unit,
     onOpenCache: (SessionInfo) -> Unit,
+    onOpenSession: (SessionInfo) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val grouped = model.sessionsGroupByFolder
@@ -396,12 +397,12 @@ fun SessionsScreen(
                                     FolderHeader(dir, groupItems.size, model.homeDir)
                                 }
                                 items(groupItems, key = { it.id }) { session ->
-                                    SessionRow(model, session, onOpenCache)
+                                    SessionRow(model, session, onOpenCache) { onOpenSession(session) }
                                 }
                             }
                         } else {
                             items(ordered, key = { it.id }) { session ->
-                                SessionRow(model, session, onOpenCache)
+                                SessionRow(model, session, onOpenCache) { onOpenSession(session) }
                             }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
@@ -550,6 +551,7 @@ private fun SessionRow(
     model: AppModel,
     session: SessionInfo,
     onOpenCache: (SessionInfo) -> Unit,
+    onOpen: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -574,7 +576,7 @@ private fun SessionRow(
                     Modifier
                 },
             )
-            .clickableNoRipple { model.openSession(session) }
+            .clickableNoRipple(onOpen)
             .padding(
                 start = if (narrow) 5.dp else 8.dp,
                 end = if (narrow) 1.dp else 2.dp,

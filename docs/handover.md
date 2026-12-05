@@ -113,6 +113,23 @@ kernel/ tools/ plugin-sdk/ runtime-plugin/   预留模块，不参与当前启�
 
 ---
 
+## 4.1 端侧环境层（2026-12-05）
+
+- **OC 工具层**：`app/src/oc/assets/runtime/oc-tools.tar.zst`
+  （`scripts/build-oc-tools.sh` 生成）。首次启动由
+  `RuntimeAssets.ensureTools()` 叠到 Alpine rootfs，提供 `rg` / `fd` / `jq` /
+  `gcc` / `g++` / `make` / `cmake` / `ninja` / `zip` / `rsync` 等；
+  统一环境脚本 `/opt/androc/env.sh`，并自动补 guest uid 的 passwd/group。
+- **APK 离线 Gradle 缓存**：`app/src/apk/assets/android/gradle-deps.tar.zst`
+  （`scripts/build-gradle-seed.sh` 生成）。首次启动解压到 `$HOME/.gradle`，
+  预置 AGP 9.5.1 + 最小 Java 项目依赖，`OC_BUILD_ONLINE=0` 首次即可离线构建。
+- **SDK 补丁层**：`app/src/apk/assets/android/sdk-meta.tar.zst`（6.7 KB），
+  给旧 android pack 补 `platforms/android-37.0/package.xml`；`AndroidAssets.rootfs()`
+  发现缺失时自动叠加，避免 AGP 报 `Failed to find target android-37.0`。
+- **PC 调试台**：`scripts/phone-lab.sh doctor|inventory|shell|logs|push|pull|install`，
+  走 debug 构建的 `127.0.0.1:42010`，自动释放端口、adb forward、等待 `/health`，
+  并给命令加超时，避免 proot 管道挂死。
+
 ## 4. 构建与安装
 
 ```sh

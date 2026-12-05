@@ -80,6 +80,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var serverVersion by mutableStateOf("")
         private set
     var homeDir by mutableStateOf("")
+    /** 服务器/本机真正用于“Home”胶囊的目录；远程 Windows 取 %USERPROFILE%。 */
+    var filesHome by mutableStateOf("")
+        private set
+    private var filesHomeTried = false
         private set
 
     /**
@@ -449,7 +453,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var sessionsLoading by mutableStateOf(false)
         private set
     var current by mutableStateOf<SessionInfo?>(null)
-        private set
+
     /** 最近打开过的会话（顶部下拉里展示的“活着的标签页”） */
     var openSessions by mutableStateOf<List<SessionInfo>>(emptyList())
         private set
@@ -669,6 +673,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var openFileMediaKind by mutableStateOf<String?>(null)
         private set
     var openFileBytesSize by mutableStateOf(0L)
+        private set
+    /** PDF / 压缩包 / APK / 字体 / HTML / 十六进制等扩展预览。 */
+    var openFileSpecial by mutableStateOf<SpecialPreview?>(null)
         private set
 
     // ---- Git / VCS（上下文按钮打开）-----------------------------------------
@@ -1666,9 +1673,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private data class FsState(val root: String?, val dir: String, val home: String)
     private val fsStateByServer = mutableMapOf<String, FsState>()
 
-    fun openSession(session: SessionInfo) {
+    /** 最新 ChatActivity 的令牌；旧 Activity 晚销毁时不能清掉新页面。 */
+    var activeChatToken: String? = null
+
+    fun openSession(session: SessionInfo, force: Boolean = false) {
         // 已经在当前会话里再点一次列表：不要重新打开、重新拉消息（右侧会闪）。
-        if (current?.id == session.id) return
+        // ChatActivity 重开同一个会话时 force=true，必须重新装载，否则旧页被清空后是空白。
+        if (!force && current?.id == session.id) return
         current?.let { prev ->
             if (prev.id != session.id) {
                 saveMessageCache(prev.id)
@@ -2100,7 +2111,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun createSession(directory: String? = null) {
+    fun createSession(directory: String? = null, onCreated: ((SessionInfo) -> Unit)? = null) {
         val c = client ?: return
         viewModelScope.launch {
             try {
@@ -2129,7 +2140,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     s = s.copy(agent = defaultAgent)
                 }
                 refreshSessions()
-                if (s != null) openSession(s)
+                if (s != null) {
+                    openSession(s)
+                    onCreated?.invoke(s)
+                }
             } catch (e: Exception) {
                 lastError = friendlyError(e.message)
             }
@@ -2161,6 +2175,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
+
+    /** 重命名文件或文件夹（和新建文件夹一样走服务端 shell）。 */
+    fun renamePath(path: String, newName: String, onDone: () -> Unit) {
+        val c = client ?: return
+        val clean = newName.trim().trim('/')
+        if (clean.isEmpty()) return
+        val oldAbs = expandUserPath(path) ?: path
+        val parent = oldAbs.trimEnd('/').substringBeforeLast('/').ifBlank { "/" }
+        val newAbs = parent.trimEnd('/') + "/" + clean
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    c.runShell(
+                        "mv -- " + shellQuote(oldAbs) + " " + shellQuote(newAbs),
+                        parent,
+                    )
+                }
+                delay(400)
+                onDone()
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
 
     fun renameSession(id: String, title: String) {
         val c = client ?: return
@@ -2370,7 +2408,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val sid = sessionID ?: return
+        // 本地 runtime 的部分事件没有 sessionID；只有一个当前会话时按当前会话处理。
+        val sid = sessionID ?: current?.id ?: return
 
         if (current?.id != sid) return
 
@@ -2470,7 +2509,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "session.usage.recorded", "session.usage.updated" -> scheduleReload()
             else -> {
-                if (type.startsWith("session.tool.")) scheduleReload()
+                // 兼容本地 runtime 的其它 session.* 事件名：宁可多拉一次最新一页，
+                // 也不要因为不认识事件名而一直停在第一条消息。
+                if (type.startsWith("session.")) scheduleReload()
             }
         }
     }
@@ -2825,6 +2866,60 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return if (isAbsolutePath(p)) p else joinPath(fsBase(), p)
     }
 
+    /**
+     * 解析 Home 胶囊使用的目录：
+     * - 本机 Android：就是 App 的 home；
+     * - 远程 Linux：$HOME；
+     * - 远程 Windows：%USERPROFILE%，并转成 C:/Users/...。
+     * 用一次临时 shell 探测写到项目里的探针文件，再经 /api/fs/read 读回。
+     */
+    fun ensureFilesHome() {
+        if (filesHome.isNotBlank() || filesHomeTried) return
+        filesHomeTried = true
+        if (homeDir.startsWith("/data/data/")) {
+            filesHome = homeDir
+            return
+        }
+        val c = client ?: return
+        val cwd = homeDir.ifBlank { null }
+        val probe = ".androc-home-probe"
+        val probePath = if (cwd.isNullOrBlank()) probe else cwd.trimEnd('/') + "/" + probe
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    c.runShell(
+                        "echo %USERPROFILE% > $probe\n" +
+                            "printf '%s' \"\${HOME:-\$USERPROFILE}\" > $probe",
+                        cwd,
+                    )
+                }
+                delay(900)
+                val raw = withContext(Dispatchers.IO) { c.readFileRaw(probePath) }
+                val text = raw.bytes.toString(Charsets.UTF_8)
+                    .lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+                withContext(Dispatchers.IO) { c.runShell("rm -f $probe", cwd) }
+                val home = normalizeServerHome(
+                    if (text.isBlank() || text.startsWith("%")) homeDir else text,
+                )
+                filesHome = home
+            } catch (e: Exception) {
+                filesHome = normalizeServerHome(homeDir)
+            }
+        }
+    }
+
+    private fun normalizeServerHome(raw: String): String {
+        var p = raw.trim().trim('"')
+        if (p.isBlank()) return ""
+        Regex("^/mnt/([A-Za-z])/").find(p)?.let { m ->
+            p = m.groupValues[1].uppercase() + ":/" + p.removePrefix(m.value)
+        }
+        Regex("^/([A-Za-z])/").find(p)?.let { m ->
+            p = m.groupValues[1].uppercase() + ":/" + p.removePrefix(m.value)
+        }
+        return p.replace('\\', '/').trimEnd('/')
+    }
+
     fun ensureDrives() {
         if (fsDrives.isNotEmpty()) return
         val c = client ?: return
@@ -2928,6 +3023,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileMediaUri = null
         openFileMediaKind = null
         openFileBytesSize = 0L
+        openFileSpecial = null
         openFileLoading = true
         viewModelScope.launch {
             try {
@@ -2951,6 +3047,57 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             openFileText = "无法准备${if (mediaKind == "video") "视频" else "音频"}预览（${file.bytes.size / 1024} KB）"
                         }
                     }
+                    lower == "svg" || file.mime == "image/svg+xml" -> {
+                        openFileSpecial = SpecialPreview.Html(
+                            withContext(Dispatchers.Default) { decodeText(file.bytes) },
+                            svg = true,
+                        )
+                    }
+                    lower == "pdf" || file.mime == "application/pdf" -> {
+                        val f = withContext(Dispatchers.IO) { writeMediaCache(filePath, file.bytes, "pdf") }
+                        if (f != null) {
+                            openFileSpecial = SpecialPreview.Pdf(java.io.File(f.path))
+                        } else {
+                            openFileBinary = true
+                            openFileText = "PDF 预览准备失败（${file.bytes.size / 1024} KB）"
+                        }
+                    }
+                    lower in APK_EXTS -> {
+                        openFileSpecial = withContext(Dispatchers.IO) {
+                            buildApkPreview(filePath, file.bytes)
+                        }
+                    }
+                    lower in ARCHIVE_EXTS -> {
+                        openFileSpecial = withContext(Dispatchers.Default) {
+                            buildArchivePreview(lower, file.bytes)
+                        }
+                    }
+                    lower in FONT_EXTS -> {
+                        val f = withContext(Dispatchers.IO) { writeMediaCache(filePath, file.bytes, lower) }
+                        if (f != null) openFileSpecial = SpecialPreview.Font(java.io.File(f.path))
+                    }
+                    lower in HTML_EXTS || file.mime == "text/html" -> {
+                        openFileSpecial = SpecialPreview.Html(
+                            withContext(Dispatchers.Default) { decodeText(file.bytes).take(300_000) },
+                            svg = false,
+                        )
+                    }
+                    lower == "json" -> {
+                        val raw = withContext(Dispatchers.Default) { decodeText(file.bytes) }
+                        val pretty = withContext(Dispatchers.Default) {
+                            runCatching {
+                                val el = kotlinx.serialization.json.Json
+                                    .parseToJsonElement(raw)
+                                kotlinx.serialization.json.Json { prettyPrint = true }
+                                    .encodeToString(kotlinx.serialization.json.JsonElement.serializer(), el)
+                            }.getOrNull()
+                        }
+                        if (pretty != null) {
+                            openFileText = pretty.take(400_000)
+                        } else {
+                            openFileText = raw.take(400_000)
+                        }
+                    }
                     file.mime.startsWith("image/") || lower in IMAGE_EXTS -> {
                         val bmp = withContext(Dispatchers.Default) { decodeBitmapCapped(file.bytes, 4096) }
                         if (bmp != null) {
@@ -2961,8 +3108,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     looksBinary(file.bytes) -> {
-                        openFileBinary = true
-                        openFileText = "二进制文件（${file.bytes.size / 1024} KB）\nMIME: ${file.mime.ifBlank { "unknown" }}\n\n暂不支持预览，可在上级目录查看文件信息。"
+                        openFileSpecial = SpecialPreview.Hex(hexDump(file.bytes))
                     }
                     else -> {
                         val text = withContext(Dispatchers.Default) { decodeText(file.bytes) }
@@ -2992,6 +3138,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileMediaUri = null
         openFileMediaKind = null
         openFileBytesSize = 0L
+        openFileSpecial = null
     }
 
     /** 按 max 边长采样解码，避免 4K 图片直接把内存打爆。 */
@@ -3002,6 +3149,116 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         while (bounds.outWidth / sample > max || bounds.outHeight / sample > max) sample *= 2
         val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
         return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun buildApkPreview(path: String, bytes: ByteArray): SpecialPreview {
+        val f = writeMediaCache(path, bytes, "apk")?.let { java.io.File(it.path) }
+        val entries = f?.let(::readZipEntries).orEmpty()
+        val sb = StringBuilder()
+        if (f != null) {
+            runCatching {
+                val pm = getApplication<Application>().packageManager
+                val info = pm.getPackageArchiveInfo(
+                    f.absolutePath,
+                    android.content.pm.PackageManager.GET_PERMISSIONS,
+                )
+                if (info != null) {
+                    info.applicationInfo?.let { ai ->
+                        ai.sourceDir = f.absolutePath
+                        ai.publicSourceDir = f.absolutePath
+                    }
+                    sb.append("包名: ").append(info.packageName).append('\n')
+                    sb.append("版本: ").append(info.versionName)
+                        .append(" (").append(info.longVersionCode).append(")\n")
+                    info.applicationInfo?.let { ai ->
+                        sb.append("SDK: ").append(ai.minSdkVersion).append(" → ")
+                            .append(ai.targetSdkVersion).append('\n')
+                        runCatching { sb.append("应用名: ").append(pm.getApplicationLabel(ai)).append('\n') }
+                    }
+                    val perms = info.requestedPermissions
+                    sb.append("权限: ").append(perms?.size ?: 0).append(" 项\n")
+                    perms?.take(80)?.forEach { sb.append("  ").append(it).append('\n') }
+                } else {
+                    sb.append("无法解析 APK 元信息\n")
+                }
+            }.onFailure { sb.append("APK 解析失败: ").append(it.message).append('\n') }
+        }
+        return SpecialPreview.Apk(sb.toString(), entries)
+    }
+
+    private fun readZipEntries(file: java.io.File): List<ZipItem> = runCatching {
+        java.util.zip.ZipFile(file).use { zip ->
+            zip.entries().asSequence().take(600)
+                .map { ZipItem(it.name, it.size, it.isDirectory) }
+                .toList()
+        }
+    }.getOrDefault(emptyList())
+
+    private fun buildArchivePreview(ext: String, bytes: ByteArray): SpecialPreview {
+        val entries = mutableListOf<ZipItem>()
+        val text = StringBuilder()
+        runCatching {
+            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zin ->
+                var e = zin.nextEntry
+                while (e != null && entries.size < 600) {
+                    entries += ZipItem(e.name, e.size, e.isDirectory)
+                    if (!e.isDirectory && shouldExtractText(ext, e.name) && text.length < 180_000) {
+                        val buf = ByteArray(256 * 1024)
+                        var n = 0
+                        while (n < buf.size) {
+                            val r = zin.read(buf, n, buf.size - n)
+                            if (r <= 0) break
+                            n += r
+                        }
+                        text.append(stripXml(String(buf, 0, n, Charsets.UTF_8))).append('\n')
+                    }
+                    e = zin.nextEntry
+                }
+            }
+        }
+        return SpecialPreview.Archive(entries, text.toString().trim())
+    }
+
+    private fun shouldExtractText(ext: String, name: String): Boolean = when (ext) {
+        "docx" -> name == "word/document.xml"
+        "xlsx" -> name == "xl/sharedStrings.xml"
+        "pptx" -> name.startsWith("ppt/slides/slide") && name.endsWith(".xml")
+        "odt", "ods", "odp" -> name == "content.xml"
+        "epub" -> name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm")
+        else -> false
+    }
+
+    private fun stripXml(raw: String): String = raw
+        .replace(Regex("(?is)<script.*?</script>"), " ")
+        .replace(Regex("(?is)<style.*?</style>"), " ")
+        .replace(Regex("(?s)<[^>]+>"), " ")
+        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
+        .replace(Regex("[ \t]+"), " ")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+
+    private fun hexDump(bytes: ByteArray): String {
+        val n = minOf(bytes.size, 64 * 1024)
+        val sb = StringBuilder(n / 16 * 80 + 64)
+        var i = 0
+        while (i < n) {
+            sb.append(String.format("%08x  ", i))
+            val end = minOf(i + 16, n)
+            for (j in i until i + 16) {
+                if (j < end) sb.append(String.format("%02x ", bytes[j])) else sb.append("   ")
+                if (j == i + 7) sb.append(' ')
+            }
+            sb.append(" |")
+            for (j in i until end) {
+                val c = bytes[j].toInt() and 0xff
+                sb.append(if (c in 32..126) c.toChar() else '.')
+            }
+            sb.append("|\n")
+            i += 16
+        }
+        if (bytes.size > n) sb.append("\n…（只显示前 64 KB，共 ${bytes.size / 1024} KB）")
+        return sb.toString()
     }
 
     private fun writeMediaCache(path: String, bytes: ByteArray, ext: String): android.net.Uri? {
@@ -3020,6 +3277,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val DRIVES_PATH = "drives:/"
+        val APK_EXTS = setOf("apk")
+        val ARCHIVE_EXTS = setOf("zip", "jar", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "cbz", "aab")
+        val FONT_EXTS = setOf("ttf", "otf", "ttc")
+        val HTML_EXTS = setOf("html", "htm")
         val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "3gp", "ts")
         val AUDIO_EXTS = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "oga", "wma")
         val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif", "svg")

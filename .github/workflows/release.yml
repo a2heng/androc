@@ -102,6 +102,15 @@ jobs:
             --console=plain --no-daemon
 
 
+      - name: Build OC tools layer
+        run: bash scripts/build-oc-tools.sh
+
+      - name: Build Android SDK metadata patch
+        run: bash scripts/build-sdk-meta.sh
+
+      - name: Build Gradle offline seed
+        run: bash scripts/build-gradle-seed.sh
+
       - name: Build signed release
         env:
           ANDROC_KEYSTORE: ${{ runner.temp }}/signing/release.jks

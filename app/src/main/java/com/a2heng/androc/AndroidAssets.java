@@ -40,7 +40,30 @@ final class AndroidAssets {
         File dir = packDir(ctx);
         if (dir == null) return null;
         File fs = new File(dir, "rootfs");
-        return fs.isDirectory() ? fs : null;
+        if (!fs.isDirectory()) return null;
+        ensureSdkMeta(ctx, fs);
+        return fs;
+    }
+
+    /**
+     * 旧 pack 里 platforms/android-37.0 缺 package.xml（AGP 9 会报
+     * "Failed to find target android-37.0"）。用一个 18KB 的小补丁层自愈，
+     * 避免重新分发 400MB 的 android pack。
+     */
+    private static void ensureSdkMeta(Context ctx, File rootfs) {
+        File xml = new File(rootfs, "opt/android-sdk/platforms/android-37.0/package.xml");
+        if (xml.isFile()) return;
+        synchronized (LOCK) {
+            if (xml.isFile()) return;
+            try (java.io.InputStream raw = new java.io.BufferedInputStream(
+                         ctx.getAssets().open("android/sdk-meta.tar.zst"), 1 << 13);
+                 java.io.InputStream dec = new ZstdCompressorInputStream(raw);
+                 TarArchiveInputStream tar = new TarArchiveInputStream(dec)) {
+                RuntimeAssets.extract(tar, rootfs);
+            } catch (Exception e) {
+                android.util.Log.w(TAG, "sdk meta patch failed: " + e.getMessage());
+            }
+        }
     }
 
     static boolean hasBundled(Context ctx) {

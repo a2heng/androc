@@ -23,6 +23,9 @@ final class RuntimeAssets {
     private static final String TAG = "OpenCodeRuntimeAssets";
     private static final String[] ASSETS = {"runtime/rootfs.tar.zst", "runtime/rootfs.tar.xz"};
     private static final String MARKER = ".installed-v2";
+    /** OC 额外工具层（jq/rg/fd/build-base/cmake/zip/rsync 等），解压进 rootfs。 */
+    private static final String TOOLS_ASSET = "runtime/oc-tools.tar.zst";
+    private static final String TOOLS_MARKER = ".androc-oc-tools-v1";
     /** 同一进程里可能同时有多个启动请求；解压必须串行，否则会互相删掉半成品。 */
     private static final Object LOCK = new Object();
 
@@ -50,6 +53,50 @@ final class RuntimeAssets {
         for (String a : ASSETS) { try { ctx.getAssets().open(a).close(); return true; } catch (Exception ignored) {} }
         return false;
     }
+    /** OC 工具层是否已解压；没有内置工具层的构建视为就绪。 */
+    static boolean toolsReady(Context ctx) {
+        File fs = rootfs(ctx);
+        if (fs == null) return true;
+        if (!hasBundledTools(ctx)) return true;
+        return new File(fs, TOOLS_MARKER).isFile();
+    }
+
+    private static boolean hasBundledTools(Context ctx) {
+        try {
+            ctx.getAssets().open(TOOLS_ASSET).close();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 把 OC 工具层叠到已解压的 rootfs 上；APK 包不走这里。 */
+    static void ensureTools(Context ctx) throws IOException {
+        File fs = rootfs(ctx);
+        if (fs == null) return;
+        File marker = new File(fs, TOOLS_MARKER);
+        if (marker.isFile()) return;
+        if (!hasBundledTools(ctx)) {
+            Log.i(TAG, "no bundled oc tools, skip");
+            return;
+        }
+        synchronized (LOCK) {
+            if (marker.isFile()) return;
+            try (java.io.InputStream raw = new BufferedInputStream(
+                         ctx.getAssets().open(TOOLS_ASSET), 1 << 16);
+                 java.io.InputStream dec = new ZstdCompressorInputStream(raw);
+                 TarArchiveInputStream tar = new TarArchiveInputStream(dec)) {
+                Log.i(TAG, "extracting oc tools: " + TOOLS_ASSET);
+                extract(tar, fs);
+            } catch (IOException e) {
+                Log.w(TAG, "oc tools layer failed: " + e.getMessage());
+                throw e;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            marker.createNewFile();
+        }
+    }
+
     private static String bundledAsset(Context ctx) {
         for (String a : ASSETS) { try { ctx.getAssets().open(a).close(); return a; } catch (Exception ignored) {} }
         return null;
@@ -86,7 +133,7 @@ final class RuntimeAssets {
         }
     }
 
-    private static void extract(TarArchiveInputStream tar, File dest) throws IOException {
+    static void extract(TarArchiveInputStream tar, File dest) throws IOException {
         String root = dest.getCanonicalPath() + File.separator;
         org.apache.commons.compress.archivers.tar.TarArchiveEntry entry;
         while ((entry = tar.getNextTarEntry()) != null) {
@@ -98,6 +145,22 @@ final class RuntimeAssets {
             if (entry.isDirectory()) {
                 if (!out.isDirectory() && !out.mkdirs() && !out.isDirectory()) {
                     throw new IOException("cannot create " + out);
+                }
+            } else if (entry.isLink()) {
+                // 硬链接：解压时直接链到目标；目标不可用时退化为复制。
+                File target = new File(dest, entry.getLinkName());
+                String targetCanonical = target.getCanonicalPath();
+                if (!targetCanonical.startsWith(root) && !targetCanonical.equals(dest.getCanonicalPath())) {
+                    throw new IOException("unsafe hardlink " + entry.getLinkName());
+                }
+                File parent = out.getParentFile();
+                if (parent != null) parent.mkdirs();
+                java.nio.file.Files.deleteIfExists(out.toPath());
+                try {
+                    java.nio.file.Files.createLink(out.toPath(), target.toPath());
+                } catch (Exception e) {
+                    java.nio.file.Files.copy(target.toPath(), out.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
             } else if (entry.isSymbolicLink()) {
                 File parent = out.getParentFile();
@@ -127,7 +190,7 @@ final class RuntimeAssets {
         }
     }
 
-    private static boolean deleteTree(File file) {
+    static boolean deleteTree(File file) {
         if (file == null) return true;
         java.nio.file.Path path = file.toPath();
         try {

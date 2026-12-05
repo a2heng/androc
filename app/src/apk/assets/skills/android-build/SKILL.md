@@ -34,11 +34,15 @@ AGP 9 从 Maven 取自己的 x86_64 aapt2；脚本已用
 
 ## 依赖缓存
 
-首次构建联网解析依赖，之后走缓存。要离线构建：
+APK 版首次启动会把预置的 Gradle 依赖缓存解压到 `$HOME/.gradle/caches/modules-2`
+（AGP 9.5.1 + 一个最小 Java 项目的完整依赖）。所以**第一次构建也可以离线**：
 
 ```sh
 OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
 ```
+
+只有新增了预置缓存里没有的库、或换用其它 AGP 版本时，才需要联网跑一次，
+之后继续离线。缓存由 `android/gradle-deps.tar.zst` 提供，升级 APK 时整体替换。
 
 缓存目录较大时：
 

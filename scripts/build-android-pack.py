@@ -170,6 +170,13 @@ def stage_sdk(rootfs, manifest):
     os.makedirs(os.path.dirname(platform_dst), exist_ok=True)
     os.makedirs(os.path.dirname(build_dst), exist_ok=True)
     shutil.copytree(platform_src, platform_dst, symlinks=True)
+    # AGP 9 需要 package.xml；某些 platform zip 把它放在版本目录之外。
+    if not os.path.isfile(os.path.join(platform_dst, "package.xml")):
+        for candidate in (os.path.join(platform_src, "package.xml"),
+                          os.path.join(platform_stage, "package.xml")):
+            if os.path.isfile(candidate):
+                shutil.copy2(candidate, os.path.join(platform_dst, "package.xml"))
+                break
     shutil.copytree(build_src, build_dst, symlinks=True)
 
     # Keep AGP's Java helpers (d8/apksigner jars, scripts). lib64/ contains

@@ -101,3 +101,18 @@ bash ~/.config/opencode/skills/android-build/scripts/build.sh <project> debug
   `/dev/log/*`。
 - logcat 抓取保持短小且带过滤；完整缓冲区非常大。
 - 绝不要把日志里的 API key 或 token 贴出来。对 `sk-`、`ghp_`、`Bearer` 做脱敏。
+
+## PC 侧调试 Androc 本体（开发者）
+
+开发 Androc 自己时，用仓库里的调试台比反复装 APK 快：
+
+```sh
+scripts/phone-lab.sh doctor          # 设备、包、悬浮窗权限、42010
+scripts/phone-lab.sh inventory oc    # PATH/工具/缺失项
+scripts/phone-lab.sh shell oc '...'  # 在 proot 里执行
+scripts/phone-lab.sh logs oc
+```
+
+只有 debug 构建会监听 `127.0.0.1:42010`；release 必须没有监听。
+`phone-lab.sh` 会自动释放端口、adb forward、等待 `/health`，并给命令加超时，
+避免 proot 管道把调试会话挂死。

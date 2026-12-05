@@ -632,6 +632,19 @@ data class CacheStep(
     val rate: Double get() = tokens.hitRate
 }
 
+/** ZIP/APK 里的一个条目。 */
+data class ZipItem(val name: String, val size: Long, val isDir: Boolean)
+
+/** openFile 的扩展预览类型；不支持的类型继续走文本/二进制。 */
+sealed interface SpecialPreview {
+    data class Pdf(val file: java.io.File) : SpecialPreview
+    data class Archive(val entries: List<ZipItem>, val text: String) : SpecialPreview
+    data class Apk(val info: String, val entries: List<ZipItem>) : SpecialPreview
+    data class Font(val file: java.io.File) : SpecialPreview
+    data class Html(val content: String, val svg: Boolean) : SpecialPreview
+    data class Hex(val dump: String) : SpecialPreview
+}
+
 data class SessionCache(
     val session: SessionInfo,
     val steps: List<CacheStep>,

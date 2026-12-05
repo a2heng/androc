@@ -71,8 +71,9 @@ fun GitScreen(
     model: AppModel,
     directory: String,
     onBack: () -> Unit,
+    standalone: Boolean = false,
 ) {
-    BackHandler(onBack = onBack)
+    if (!standalone) BackHandler(onBack = onBack)
     val info = model.gitInfo
     val selected = model.gitSelectedFile
     val files = mergeGitFiles(model.gitStatus, model.gitDiffFiles)

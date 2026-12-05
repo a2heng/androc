@@ -16,11 +16,16 @@ import com.a2heng.androc.ui.data.AppModel
 fun StandalonePage(model: AppModel, content: @Composable () -> Unit) {
     OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
         Surface(
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            // Surface 要铺到状态栏后面，否则系统状态栏区域会露出窗口的黑色背景。
+            modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            content()
+            androidx.compose.foundation.layout.Box(
+                Modifier.fillMaxSize().statusBarsPadding(),
+            ) {
+                content()
+            }
         }
     }
 }

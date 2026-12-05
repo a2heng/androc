@@ -17,14 +17,14 @@ description: 解析、下载并复用 Gradle/Maven 依赖；构建提示 "Could 
 
 ## 构建与依赖
 
-`android-build/scripts/build.sh` 使用 `$HOME/.gradle`，首次联网解析、之后复用。
-要离线构建：
+`android-build/scripts/build.sh` 使用 `$HOME/.gradle`。APK 首次启动已把
+`gradle-deps.tar.zst` 解压进去（AGP 9.5.1 + 最小项目），所以离线构建直接可用：
 
 ```sh
 OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
 ```
 
-缺少依赖时联网构建一次即可补齐。
+只有缓存里没有的新依赖才需要联网构建一次补齐。
 
 ## 单独预热
 

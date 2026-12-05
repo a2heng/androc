@@ -20,14 +20,15 @@ dependencyResolutionManagement {
 
 ## 默认离线
 
-构建默认联网解析依赖，结果缓存在 `$HOME/.gradle`（所有项目共享）。
-要让构建只读缓存：
+`$HOME/.gradle` 预置了一份依赖缓存（AGP 9.5.1 + 最小 Java 项目），
+所以默认配置下**首次构建就能离线**：
 
 ```sh
 OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
 ```
 
-依赖缺失时先联网跑一次；移动网络下先征得用户同意。
+只有预置里没有的库/插件版本才需要联网一次，之后所有项目共享缓存。
+移动网络下先征得用户同意。
 
 若需要可复用的下载（所有项目和其他工具共用一份副本），
 改用 `android-lib-cache` 技能：

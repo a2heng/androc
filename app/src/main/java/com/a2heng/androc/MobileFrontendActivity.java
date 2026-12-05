@@ -178,7 +178,9 @@ public class MobileFrontendActivity extends AppCompatActivity {
         if ("ui".equals(BuildConfig.FLAVOR)) return false;
         boolean runtime = RuntimeAssets.rootfs(this) != null;
         boolean android = !"apk".equals(BuildConfig.FLAVOR) || AndroidAssets.rootfs(this) != null;
-        return !runtime || !android;
+        boolean tools = !"oc".equals(BuildConfig.FLAVOR) || RuntimeAssets.toolsReady(this);
+        boolean gradle = !"apk".equals(BuildConfig.FLAVOR) || GradleSeed.ready(this);
+        return !runtime || !android || !tools || !gradle;
     }
 
     /** 首次/升级后：单独的解压页，带取消；完成后再进登录/连接 UI。 */
@@ -194,7 +196,13 @@ public class MobileFrontendActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 RuntimeAssets.ensure(MobileFrontendActivity.this);
+                if ("oc".equals(BuildConfig.FLAVOR)) {
+                    RuntimeAssets.ensureTools(MobileFrontendActivity.this);
+                }
                 AndroidAssets.ensure(MobileFrontendActivity.this);
+                if ("apk".equals(BuildConfig.FLAVOR)) {
+                    GradleSeed.ensure(MobileFrontendActivity.this);
+                }
                 if (!preparingCancelled) ui.post(this::showFrontend);
             } catch (Exception e) {
                 ui.post(() -> {

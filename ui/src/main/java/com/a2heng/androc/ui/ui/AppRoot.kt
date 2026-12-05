@@ -68,17 +68,6 @@ fun AppRoot(model: AppModel) {
     // 会话页、缓存页都盖在列表上：预测式返回时整页滑走，露出下面的上一页（否则背景是黑的）
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         MainScreen(model, wide, tab, onTab = { tab = it })
-        val current = model.current
-        // 手机模式：会话是独立 ChatActivity，返回由系统做 Activity 预测式转场。
-        // 平板分栏仍留在当前 Activity 里。
-        // 平板且侧栏展开时，聊天内嵌在主界面右侧；手机/收起侧栏才用 ChatActivity。
-        if (tab == 0 && (!wide || model.sidebarCollapsed)) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            androidx.compose.runtime.LaunchedEffect(current?.id) {
-                val cur = current ?: return@LaunchedEffect
-                com.a2heng.androc.ui.ChatActivity.start(context, cur)
-            }
-        }
     }
 }
 
@@ -134,6 +123,7 @@ fun MainScreen(
                 model = model,
                 onNewSession = { showNewSession = true },
                 onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
+                onOpenSession = { com.a2heng.androc.ui.ChatActivity.start(context, it) },
             )
             1 -> FilesScreen(model, wide)
             2 -> TerminalScreen(model)
@@ -187,6 +177,7 @@ fun MainScreen(
                                             model = model,
                                             onNewSession = { showNewSession = true },
                                             onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
+                                            onOpenSession = { model.openSession(it) },
                                         )
                                     }
                                     androidx.compose.material3.VerticalDivider(
@@ -243,7 +234,11 @@ fun MainScreen(
             onDismiss = { showNewSession = false },
             onCreate = { dir ->
                 showNewSession = false
-                model.createSession(dir)
+                model.createSession(dir) { s ->
+                    if (!wide || model.sidebarCollapsed) {
+                        com.a2heng.androc.ui.ChatActivity.start(context, s)
+                    }
+                }
             },
         )
     }

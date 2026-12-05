@@ -107,6 +107,11 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name="com.a2heng.androc.ui.GitActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+        <activity
             android:name="com.a2heng.androc.ui.CacheActivity"
             android:exported="false"
             android:theme="@style/AppTheme"

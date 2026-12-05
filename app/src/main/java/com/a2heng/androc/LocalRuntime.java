@@ -399,6 +399,7 @@ public final class LocalRuntime {
         File bin = runtimeBinary(app);
         if (bin == null) bin = new File(nd, "libopencode2_bin.so");
         File rootfs = MuslRootfs.dir(app);
+        prepareExtendedRootfs(app, rootfs, home);
         File proot = new File(nd, "libproot.so");
         File loader = new File(nd, "libproot_loader.so");
 
@@ -442,6 +443,7 @@ public final class LocalRuntime {
         if (rootfs == null) throw new IOException("Android 插件（musl rootfs）未安装");
         File nd = new File(app.getApplicationInfo().nativeLibraryDir);
         File home = homeDir(app);
+        prepareExtendedRootfs(app, rootfs, home);
         File tmp = new File(app.getCacheDir(), "tmp");
         File etc = new File(home, ".oc-etc");
         File lib = new File(home, "lib");
@@ -466,12 +468,13 @@ public final class LocalRuntime {
             cmd.add("-q");
             cmd.add("-f");
             cmd.add("-c");
-            cmd.add("exec /bin/bash -l -i");
+            // 打开终端就把统一环境带进来：不用再手输 source。
+            cmd.add(". /opt/androc/env.sh 2>/dev/null; PATH=$(printf \"%s\" \"$PATH\" | awk -v RS=: '!seen[$0]++' | paste -sd:); export PATH; exec /bin/bash -i");
             cmd.add("/dev/null");
         } else {
-            cmd.add("/bin/bash");
-            cmd.add("-i");
-            cmd.add("-l");
+            cmd.add("/bin/sh");
+            cmd.add("-c");
+            cmd.add(". /opt/androc/env.sh 2>/dev/null; PATH=$(printf \"%s\" \"$PATH\" | awk -v RS=: '!seen[$0]++' | paste -sd:); export PATH; exec /bin/bash -i");
         }
         return startShell(cmd, home, env);
     }
@@ -513,6 +516,7 @@ public final class LocalRuntime {
             File rootfs = MuslRootfs.dir(app);
             if (rootfs == null) return "Android 插件（musl rootfs）未安装";
             File home = homeDir(app);
+            prepareExtendedRootfs(app, rootfs, home);
             File tmp = new File(app.getCacheDir(), "tmp");
             File prootTmp = new File(tmp, "proot");
             File lib = new File(home, "lib");
@@ -606,23 +610,28 @@ public final class LocalRuntime {
         env.put("XDG_RUNTIME_DIR", new File(home, ".run").getAbsolutePath());
         env.put("ANDROID_ROOT", "/system");
         env.put("ANDROID_DATA", "/data");
-        env.put("PATH", "/opt/android-sdk/build-tools/36.0.0:"
-                + "/opt/android-sdk/platform-tools:/opt/platform-tools:"
-                + "/opt/gradle/gradle-9.9.1/bin:"
-                + "/usr/lib/jvm/java-21-openjdk/bin:"
-                + "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        String basePath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+        env.put("PATH", "apk".equals(BuildConfig.FLAVOR)
+                ? "/opt/android-sdk/build-tools/36.0.0:"
+                    + "/opt/android-sdk/platform-tools:/opt/platform-tools:"
+                    + "/opt/gradle/gradle-9.9.1/bin:"
+                    + "/usr/lib/jvm/java-21-openjdk/bin:" + basePath
+                : basePath);
         env.put("SHELL", "/bin/bash");
         env.put("LANG", "C.UTF-8");
         env.put("LC_ALL", "C.UTF-8");
         env.put("TERM", "xterm-256color");
-        String appUser = "u0_a" + (android.os.Process.myUid() % 100000);
-        env.put("USER", appUser);
-        env.put("LOGNAME", appUser);
+        // 与 /etc/passwd 里补的 guest 用户名保持一致，避免 whoami/ssh 又出现 uid。
+        env.put("USER", "androc");
+        env.put("LOGNAME", "androc");
         env.put("NO_COLOR", "1");
         env.put("CI", "1");
-        env.put("JAVA_HOME", "/usr/lib/jvm/java-21-openjdk");
-        env.put("ANDROID_HOME", "/opt/android-sdk");
-        env.put("ANDROID_SDK_ROOT", "/opt/android-sdk");
+        // Android 工具链只在 apk 包里存在；OC/UI 不要暴露不存在的路径。
+        if ("apk".equals(BuildConfig.FLAVOR)) {
+            env.put("JAVA_HOME", "/usr/lib/jvm/java-21-openjdk");
+            env.put("ANDROID_HOME", "/opt/android-sdk");
+            env.put("ANDROID_SDK_ROOT", "/opt/android-sdk");
+        }
         env.put("OPENCODE_DISABLE_AUTOUPDATE", "1");
         env.put("OPENCODE_RUNTIME", "proot");
         env.put("OC_ENGINE", "proot");
@@ -762,6 +771,49 @@ public final class LocalRuntime {
     private static void mkdirs(File dir) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
             throw new IOException("no se pudo crear " + dir);
+        }
+    }
+
+    /** OC 工具层（jq/rg/fd/gcc/make/cmake/zip/rsync 等）+ guest uid 条目。 */
+    private static void prepareExtendedRootfs(Context app, File rootfs, File home) {
+        if (rootfs == null) return;
+        if ("oc".equals(BuildConfig.FLAVOR)) {
+            try {
+                RuntimeAssets.ensureTools(app);
+            } catch (Exception e) {
+                Log.w(TAG, "oc tools layer: " + e.getMessage());
+            }
+        }
+        ensureGuestUser(rootfs, home);
+    }
+
+    /**
+     * proot 里没有 Android 的 uid 条目时，ssh / pip / getpwuid 会报
+     * "No user exists for uid ..."。补一条与 App uid 对齐的 guest 用户。
+     */
+    private static void ensureGuestUser(File rootfs, File home) {
+        int uid = android.os.Process.myUid();
+        appendIfMissing(new File(rootfs, "etc/passwd"),
+                "androc:x:" + uid + ":" + uid + ":Androc:"
+                        + home.getAbsolutePath() + ":/bin/bash");
+        appendIfMissing(new File(rootfs, "etc/group"), "androc:x:" + uid + ":");
+    }
+
+    private static void appendIfMissing(File file, String line) {
+        try {
+            String existing = file.isFile()
+                    ? new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
+                    : "";
+            String[] parts = line.split(":", -1);
+            if (parts.length > 2 && existing.contains(parts[0] + ":x:" + parts[2] + ":")) return;
+            File parent = file.getParentFile();
+            if (parent != null) mkdirs(parent);
+            try (java.io.FileWriter w = new java.io.FileWriter(file, true)) {
+                if (!existing.isEmpty() && !existing.endsWith("\n")) w.write("\n");
+                w.write(line + "\n");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "guest user: " + e.getMessage());
         }
     }
 

@@ -7,7 +7,7 @@ description: 在这台手机上创建或修复 Android Gradle 项目：模块、
 
 ## 本机默认配置
 
-- AGP **9.5.1**、Gradle **9.9.0**（内置）
+- AGP **9.5.1**、Gradle **9.9.1**（内置，依赖已预置，可离线首次构建；换其它 AGP 版本需联网一次）
 - `compileSdk 36`, `buildToolsVersion "36.0.0"`
 - `minSdk 24`, `targetSdk 34`
 - Java 17
