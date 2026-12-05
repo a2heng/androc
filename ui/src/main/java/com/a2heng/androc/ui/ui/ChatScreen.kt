@@ -1789,8 +1789,14 @@ private fun CompactPartChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val cardHeight = (36 + (previewLines - 1) * 14).dp
-    val previewHeight = (14 * previewLines).dp
+    val big = previewLines > 1
+    val headerHeight = if (big) 18.dp else 15.dp
+    val lineStep = if (big) 16.dp else 14.dp
+    val cardHeight = 6.dp + headerHeight + lineStep * previewLines
+    val previewHeight = lineStep * previewLines
+    val labelSize = if (big) 12.sp else 11.sp
+    val previewSize = if (big) 11.5.sp else 10.sp
+    val previewLine = if (big) 15.sp else 13.sp
     val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
     // 命中率：精简模式在胶囊内左侧用一小条颜色；适中/更大卡片用数字
     val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
@@ -1833,10 +1839,11 @@ private fun CompactPartChip(
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     // 给右上角的命中率灯留出空位，避免压住参数
-                    Row(Modifier.height(15.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(headerHeight).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
+                            fontSize = labelSize,
                             fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (highlight) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1847,6 +1854,7 @@ private fun CompactPartChip(
                             Text(
                                 stat,
                                 style = MaterialTheme.typography.labelSmall,
+                                fontSize = labelSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Clip,
@@ -1860,8 +1868,8 @@ private fun CompactPartChip(
                             preview,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
+                            fontSize = previewSize,
+                            lineHeight = previewLine,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             maxLines = previewLines,
                             overflow = TextOverflow.Clip,
