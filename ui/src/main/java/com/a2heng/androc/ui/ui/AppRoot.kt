@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,9 +152,15 @@ fun MainScreen(
                 Column(
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .statusBarsPadding(),
+                        .fillMaxHeight(),
                 ) {
+                    // 状态栏也铺成和顶栏一致的 surface，避免顶部按钮区和状态栏两种底色
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(MaterialTheme.colorScheme.surface),
+                    )
                     ErrorBanner(model)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         // 手机上分栏时左列不能固定 300dp（会挤掉右侧内容）；窄屏按比例分，
@@ -221,7 +228,14 @@ fun MainScreen(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                // 状态栏铺成 surface，和会话列表/聊天顶栏的按钮区保持一致
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.surface),
+                )
                 ErrorBanner(model)
                 content()
             }

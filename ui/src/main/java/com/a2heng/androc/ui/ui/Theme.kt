@@ -190,13 +190,39 @@ private fun lightPreset(accent: Color): ColorScheme = MonoLight.copy(
     secondary = lerp(accent, Color.Black, 0.25f),
 )
 
-fun rateColor(rate: Double, dark: Boolean): Color = when {
-    rate >= 95.0 -> if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
-    rate >= 90.0 -> if (dark) Color(0xFFA3E635) else Color(0xFF4D7C0F)
-    rate >= 80.0 -> if (dark) Color(0xFFFACC15) else Color(0xFF9A6700)
-    rate >= 70.0 -> if (dark) Color(0xFFFB923C) else Color(0xFFB45309)
-    rate >= 50.0 -> if (dark) Color(0xFFF87171) else Color(0xFFC0323D)
-    else -> if (dark) Color(0xFFEF4444) else Color(0xFF991B1B)
+/**
+ * 命中率刻度：按「未命中概率」分布，越接近 100% 分得越细（99.9 → 99.5 → 99 → 98 → 97 → 95）。
+ * 颜色走鲜艳的 绿 → 黄 → 橙 → 红；95% 是底线，再低进入告警区。
+ * 所有命中率展示（圆点、柱状图、数字）共用这一套。
+ */
+private val RATE_STOPS = listOf(
+    100.0 to Color(0xFF22C55E), // 鲜绿
+    99.9 to Color(0xFF4ADE80),  // 亮绿
+    99.5 to Color(0xFF86EFAC),  // 浅绿
+    99.0 to Color(0xFFBEF264),  // 黄绿
+    98.0 to Color(0xFFFACC15),  // 黄
+    97.0 to Color(0xFFFBBF24),  // 琥珀
+    95.0 to Color(0xFFF97316),  // 橙（底线）
+    90.0 to Color(0xFFEF4444),  // 红
+    80.0 to Color(0xFFDC2626),
+    0.0 to Color(0xFF991B1B),
+)
+
+fun rateColor(rate: Double, dark: Boolean): Color {
+    val v = rate.coerceIn(0.0, 100.0)
+    var out = RATE_STOPS.last().second
+    for (i in 0 until RATE_STOPS.size - 1) {
+        val (p0, c0) = RATE_STOPS[i]
+        val (p1, c1) = RATE_STOPS[i + 1]
+        if (v <= p0 && v >= p1) {
+            val k = if (p0 == p1) 0f else ((p0 - v) / (p0 - p1)).toFloat().coerceIn(0f, 1f)
+            out = lerp(c0, c1, k)
+            break
+        }
+    }
+    if (dark) return out
+    // 浅色底整体压暗，避免黄/青在纯白上发灰看不清
+    return Color(out.red * 0.72f, out.green * 0.72f, out.blue * 0.72f, out.alpha)
 }
 
 /** 上下文占用：越低越好，绿 → 黄 → 红，多档渐变。 */

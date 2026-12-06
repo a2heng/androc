@@ -214,19 +214,19 @@ fun SettingsScreen(model: AppModel) {
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         CouiSectionTitle("聊天显示")
         TripleOptionRow(
-            titles = listOf("精简", "适中", "完整"),
-            subtitles = listOf("一行 + 气泡", "预览 + 展开", "全部平铺"),
+            titles = listOf("小", "中", "大"),
+            subtitles = listOf("三列 · 两行", "两列 · 四行", "单列 · 四行"),
             selected = when (model.detailLevel) {
+                "compact" -> 0
                 "full" -> 1
-                "expanded" -> 2
-                else -> 0
+                else -> 2
             },
             onSelect = {
                 model.updateDetailLevel(
                     when (it) {
+                        0 -> "compact"
                         1 -> "full"
-                        2 -> "expanded"
-                        else -> "compact"
+                        else -> "expanded"
                     },
                 )
             },

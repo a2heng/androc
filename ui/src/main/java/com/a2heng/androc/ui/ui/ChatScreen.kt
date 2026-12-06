@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,7 +91,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -219,6 +221,8 @@ fun ChatScreen(
     val deviceCorner = rememberDeviceCornerRadius()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // 调试：拖动调整聊天内容宽度（dp），0 表示自适应屏幕；用于验证不同宽度下的分列
+    var simWidth by rememberSaveable { mutableStateOf(0f) }
 
     // 键盘只跟随「用户手势」：列表一离开底部就收起；只有在底部再往下拉才弹出。
     // 内容流式增长、程序滚动都不触发，避免正文/工具输出把键盘顶来顶去。
@@ -384,7 +388,7 @@ fun ChatScreen(
                             if (wide) Modifier
                             else Modifier.windowInsetsPadding(WindowInsets.statusBars),
                         )
-                        .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+                        .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -409,30 +413,29 @@ fun ChatScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    // 两个圆按钮之间只有两行：上面标题，下面是「模型」「模式」两张卡片。
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        // 标题带上项目名，避免在同名会话之间走错。
-                        val projectName = session.directory.trimEnd('/')
-                            .substringAfterLast('/')
-                            .ifBlank { session.directory }
+                    // 标题带上项目名，避免在同名会话之间走错。
+                    val projectName = session.directory.trimEnd('/')
+                        .substringAfterLast('/')
+                        .ifBlank { session.directory }
+                    val titleText = if (projectName.isBlank()) session.shortTitle
+                    else "$projectName · ${session.shortTitle}"
+                    if (wide) {
+                        // 宽屏：标题 + 模型/模式压成一行，顶栏高度和左侧按钮条对齐
                         Text(
-                            if (projectName.isBlank()) session.shortTitle
-                            else "$projectName · ${session.shortTitle}",
-                            // 标题要比下面的模型/模式胶囊更有分量，避免顶栏上下颠倒。
+                            titleText,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.width(8.dp))
                         Row(
+                            Modifier.widthIn(max = 320.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // 和设置页完全同一套卡片、同一份数据
                             ModelControlCard(
                                 model = model,
                                 session = session,
@@ -441,17 +444,57 @@ fun ChatScreen(
                                     pickModel = true
                                 },
                                 modifier = Modifier.weight(1f),
+                                compact = true,
                             )
-                            // 模式名短，别再和模型平分宽度，只占文本自身
                             AgentControlCard(
                                 model = model,
                                 session = session,
                                 fill = false,
+                                compact = true,
                                 onClick = {
                                     model.loadMeta(session.directory)
                                     pickAgent = true
                                 },
                             )
+                        }
+                    } else {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                titleText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ModelControlCard(
+                                    model = model,
+                                    session = session,
+                                    onClick = {
+                                        model.loadMeta(session.directory)
+                                        pickModel = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    compact = true,
+                                )
+                                AgentControlCard(
+                                    model = model,
+                                    session = session,
+                                    fill = false,
+                                    compact = true,
+                                    onClick = {
+                                        model.loadMeta(session.directory)
+                                        pickAgent = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -636,7 +679,8 @@ fun ChatScreen(
                     ) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = (if (simWidth > 0f) Modifier.width(simWidth.dp).fillMaxHeight()
+                            else Modifier.fillMaxSize()).align(Alignment.TopCenter),
                             reverseLayout = true,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                 if (model.detailLevel == "compact") 8.dp else 12.dp,
@@ -672,11 +716,13 @@ fun ChatScreen(
                                     }
                                 }
                             }
+                            val runs = buildRuns(model.messages.asReversed())
                             items(
-                                items = model.messages.asReversed(),
-                                key = { it.id },
-                                contentType = { if (it.isUser) "user" else "assistant" },
-                            ) { msg ->
+                                items = runs,
+                                // key 固定用 run 里最新那条消息的 id：老的并进来 key 不变，避免 item 重建导致错位
+                                key = { run -> run.messages.first().id },
+                                contentType = { "run" },
+                            ) { run ->
                                 // 卡片出现/消失统一用 CardMotion（淡入淡出，不位移）。
                                 // 精简模式行更密，关掉逐项淡入，避免快速滑动时像卡顿/闪烁。
                                 Box(
@@ -691,17 +737,32 @@ fun ChatScreen(
                                         )
                                         .clipToBounds(),
                                 ) {
-                                    MessageItem(
-                                        msg = msg,
-                                        detail = model.detailLevel,
-                                        baseDir = session.directory,
-                                        onBackground = { model.backgroundCurrent() },
-                                        onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
-                                        onLongPressUser = { revertTarget = it },
-                                        onOpenTool = { detailToolID = it.toolID },
-                                        onOpenPath = openPath,
-                                        onOpenCard = { title, body -> cardView = title to body },
-                                    )
+                                    if (run.messages.size == 1) {
+                                        val msg = run.messages[0]
+                                        MessageItem(
+                                            msg = model.displayMessage(msg),
+                                            detail = model.detailLevel,
+                                            baseDir = session.directory,
+                                            onBackground = { model.backgroundCurrent() },
+                                            onOpenReasoning = {
+                                                reasoningView = ReasoningView(it, live = false, rate = msg.tokens?.hitRate)
+                                            },
+                                            onLongPressUser = { revertTarget = it },
+                                            onOpenTool = { detailToolID = it.toolID },
+                                            onOpenPath = openPath,
+                                            onOpenCard = { title, body -> cardView = title to body },
+                                        )
+                                    } else {
+                                        AssistantRunItem(
+                                            messages = run.messages.map { model.displayMessage(it) },
+                                            detail = model.detailLevel,
+                                            baseDir = session.directory,
+                                            onBackground = { model.backgroundCurrent() },
+                                            onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
+                                            onOpenTool = { detailToolID = it.toolID },
+                                            onOpenPath = openPath,
+                                        )
+                                    }
                                 }
                             }
                             if (model.loadingOlderMessages) {
@@ -714,6 +775,33 @@ fun ChatScreen(
                                             modifier = Modifier.size(16.dp),
                                             strokeWidth = 2.dp,
                                         )
+                                    }
+                                }
+                            }
+                        }
+                        // 调试滑块：DEBUG_WIDTH_SLIDER 打开时显示，拖动调整内容宽度（dp）
+                        if (DEBUG_WIDTH_SLIDER) {
+                            Surface(
+                                color = AndrocColor.Medium,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                    Text(
+                                        if (simWidth > 0f) "宽度 ${simWidth.toInt()}dp" else "宽度 自适应",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Slider(
+                                            value = if (simWidth > 0f) simWidth else 340f,
+                                            onValueChange = { simWidth = it },
+                                            valueRange = 180f..800f,
+                                            modifier = Modifier.width(150.dp),
+                                        )
+                                        TextButton(onClick = { simWidth = 0f }) {
+                                            Text("自适应", style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
@@ -943,7 +1031,7 @@ fun ChatScreen(
         }
         reasoningShown?.let { view ->
             SideDetailPane(onDismiss = { reasoningView = null }) { close ->
-                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel)
+                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel, rate = view.rate)
             }
         }
         cardView?.let { (title, body) ->
@@ -965,7 +1053,7 @@ fun ChatScreen(
         }
         reasoningShown?.let { view ->
             DetailOverlay(onDismiss = { reasoningView = null }) { close ->
-                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel)
+                ReasoningDetailCard(view.text, view.live, close, detail = model.detailLevel, rate = view.rate)
             }
         }
         cardView?.let { (title, body) ->
@@ -1675,10 +1763,55 @@ private fun MetaDot() {
     )
 }
 
+/** 调试开关：为 true 时显示宽度滑块，用来验证不同宽度下的分列；正式使用保持 false。 */
+private const val DEBUG_WIDTH_SLIDER = false
+
+/** 胶囊列数：按尺寸给目标宽度，列数随可用宽度自动增加（手机约 3/2/1，横屏更多）。 */
+private fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): Int {
+    // 小：手机两列；中/大：手机一列，宽屏（横屏/平板）按宽度自动变两列
+    val target = if (level == "compact") 168.dp else 340.dp
+    // 用四舍五入而不是截断：手机内容宽约 328dp 时 (328+3)/168 = 1.97，
+    // 截断成 1 列就永远摆不出贪吃蛇（实测就是这个问题）。
+    return (((width + 3.dp) / target).roundToInt()).coerceAtLeast(1)
+}
+
+/** 小 = 两行；中 = 四行；大 = 六行。 */
+private fun capsuleLines(level: String): Int = when (level) {
+    "compact" -> 2
+    "full" -> 4
+    else -> 6
+}
+
+/** 估算一张卡片占几行，用来把后续卡片补到最矮的列（贪吃蛇）。 */
+private fun partLines(part: Part, level: String): Int = when (part) {
+    is Part.Reasoning -> capsuleLines(level)
+    is Part.Tool -> {
+        val name = part.name.lowercase()
+        when {
+            name in setOf("shell", "bash", "sh") -> capsuleLines(level)
+            part.name in setOf("edit", "patch", "multiedit") -> capsuleLines(level)
+            else -> capsuleLines(level)
+        }
+    }
+    else -> 1
+}
+
+/** 按「最矮的列」分配卡片：下一张自动补进上一行留下的空位，而不是另起一行。 */
+private fun bucketParts(parts: List<Part>, level: String, columns: Int): List<List<Part>> {
+    val buckets = List(columns) { mutableListOf<Part>() }
+    val heights = IntArray(columns)
+    parts.forEach { part ->
+        val index = heights.indices.minByOrNull { heights[it] } ?: 0
+        buckets[index] += part
+        heights[index] += partLines(part, level)
+    }
+    return buckets
+}
+
 private fun detailLevelLabel(level: String): String = when (level) {
-    "compact" -> "精简"
-    "full" -> "适中"
-    else -> "完整"
+    "compact" -> "小"
+    "full" -> "中"
+    else -> "大"
 }
 
 private fun nextDetailLevel(level: String): String = when (level) {
@@ -1701,7 +1834,322 @@ private fun ComposerAction(
 }
 
 /** 思考详情打开时记住来源：live 表示底部流式区，内容要继续跟着 model.liveReasoning 长。 */
-private data class ReasoningView(val text: String, val live: Boolean)
+private data class ReasoningView(val text: String, val live: Boolean, val rate: Double? = null)
+
+/**
+ * 精简模式卡片里的数字：最多 5 位直接显示；6–8 位压成 k；9 位及以上压成 m。
+ */
+private fun compactCount(n: Int): String = when {
+    n < 100_000 -> n.toString()
+    n < 100_000_000 -> "${(n + 500) / 1000}k"
+    else -> "${(n + 500_000) / 1_000_000}m"
+}
+
+/**
+ * 胶囊卡片：纯内容 + 悬浮在右上角的图标，不占横/纵空间；命中率用左侧贴边色条。
+ */
+@Composable
+private fun CompactPartChip(
+    icon: ImageVector,
+    preview: String,
+    tint: Color,
+    rate: Double? = null,
+    highlight: Boolean = false,
+    previewLines: Int = 2,
+    head: String = "",
+    headLines: Int = 0,
+    image: String? = null,
+    diff: Boolean = false,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val lineStep = 16.dp
+    val split = head.isNotBlank() && headLines > 0
+    // 横线不占高度：大中小同档位的卡片高度必须完全一致
+    val dividerHeight = if (split) 1.dp else 0.dp
+    // 高度按「约定的行数」算，不按实际内容：还没有内容时也保持标准高度，不会比别人矮
+    val cardHeight = 6.dp + lineStep * (previewLines + headLines.coerceAtLeast(0))
+    val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
+    val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
+    // 外层锁死高度并裁剪：内容再多也只能在卡片内部，绝不画到下一张卡上
+    Box(modifier.height(cardHeight).clipToBounds()) {
+        Surface(
+            color = AndrocColor.Medium,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(
+                1.dp,
+                if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .clip(RoundedCornerShape(10.dp))
+                .clickableNoRipple(onClick),
+        ) {
+            Row(Modifier.fillMaxSize()) {
+                // 命中率：左侧一条贴边框的色条，上下顶满；没有颜色时也占住 3dp，避免内容左右抖
+                if (rateTint != null) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(rateTint))
+                } else {
+                    Spacer(Modifier.width(3.dp))
+                }
+                // 纯内容：每行按源文本裁切，不自动换行；只有第一行给右上角图标留位
+                // 头部实际只有一行时，把空出来的行让给预览（中 1+4、大 1+6…）
+                val headList = if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
+                val totalLines = previewLines + (if (split) headLines else 0)
+                val effectivePreview = (totalLines - headList.size).coerceAtLeast(0)
+                // 胶囊里去掉所有空行，并按显示行的最小缩进整体左移；详情卡仍是原始内容
+                val previewList = dedentLines(
+                    preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
+                    diff = diff,
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 4.dp, top = 3.dp, bottom = 3.dp)
+                        .clipToBounds(),
+                ) {
+                    headList.forEachIndexed { index, line ->
+                        ClipPreviewLine(
+                            text = line,
+                            lineStep = lineStep,
+                            rightPad = if (index == 0) 18.dp else 4.dp,
+                            alpha = 0.95f,
+                        )
+                    }
+                    if (split) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(dividerHeight)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                    if (image != null) {
+                        val bitmap = remember(image) { decodeDataUri(image) }
+                        var zoom by remember(image) { mutableStateOf(false) }
+                        if (bitmap != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(end = 4.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickableNoRipple { zoom = true },
+                            ) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "图片",
+                                    // 按高度或宽度等比缩放，完整显示，不裁切也不拉伸
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            if (zoom) ZoomableImageDialog(bitmap, "图片") { zoom = false }
+                        } else {
+                            previewList.forEachIndexed { index, line ->
+                                ClipPreviewLine(
+                                    text = line,
+                                    lineStep = lineStep,
+                                    rightPad = if (headList.isEmpty() && index == 0) 18.dp else 4.dp,
+                                    alpha = 0.7f,
+                                )
+                            }
+                        }
+                    } else {
+                        previewList.forEachIndexed { index, line ->
+                            ClipPreviewLine(
+                                text = line,
+                                lineStep = lineStep,
+                                rightPad = if (headList.isEmpty() && index == 0) 18.dp else 4.dp,
+                                alpha = 0.9f,
+                                diff = diff,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 图标漂浮在右上角，不占布局空间
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 3.dp).size(16.dp)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+        }
+        // 胶囊内按钮：运行中的 shell 在底部空白处放「后台运行」
+        if (actionLabel != null && onAction != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    // 贴住胶囊底部，悬在横线与底边之间
+                    .padding(end = 2.dp, bottom = 1.dp)
+                    .clickableNoRipple(onAction),
+            ) {
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 单行预览：不换行，能显示多少显示多少；右侧可留出图标位置。 */
+@Composable
+private fun ClipPreviewLine(
+    text: String,
+    lineStep: androidx.compose.ui.unit.Dp,
+    rightPad: androidx.compose.ui.unit.Dp,
+    alpha: Float,
+    diff: Boolean = false,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val color = when {
+        diff && text.startsWith("+") -> if (dark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF17864A)
+        diff && text.startsWith("-") -> if (dark) androidx.compose.ui.graphics.Color(0xFFF87171) else androidx.compose.ui.graphics.Color(0xFFC0323D)
+        diff && text.startsWith("@@") -> if (dark) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFF1D7FA6)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+    }
+    Box(Modifier.fillMaxWidth().height(lineStep).padding(end = rightPad).clipToBounds()) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            ),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
+    }
+}
+
+/**
+ * 取这些行里最小的缩进，整体左移这么多；缩进不再占卡片左侧。
+ * diff 行（+/-/空格开头）先跳过标记，只按标记后面的内容算缩进，这样 diff 也能去缩进。
+ */
+private fun dedentLines(lines: List<String>, diff: Boolean = false): List<String> {
+    if (lines.isEmpty()) return lines
+    fun marker(s: String) = if (diff && s.isNotEmpty() && (s[0] == '+' || s[0] == '-' || s[0] == ' ')) 1 else 0
+    val minIndent = lines.minOfOrNull { line ->
+        val p = marker(line)
+        line.substring(p).takeWhile { it == ' ' || it == '\t' }.length
+    } ?: 0
+    if (minIndent <= 0) return lines
+    return lines.map { line ->
+        val p = marker(line)
+        val body = line.substring(p)
+        line.substring(0, p) + body.drop(minIndent.coerceAtMost(body.length))
+    }
+}
+
+/** 路径太长时只保留尾部：优先「…/上一级/文件名」，放不下就「…/文件名」。 */
+private fun tailPath(path: String, max: Int = 22): String {
+    val p = path.trim()
+    if (p.isEmpty()) return p
+    if (p.length <= max) return p
+    val parts = p.trimEnd('/').split('/').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return p
+    val name = parts.last()
+    var tail = name
+    if (parts.size >= 2) {
+        val withParent = parts[parts.size - 2] + "/" + name
+        if (withParent.length + 2 <= max) tail = withParent
+    }
+    return "…/" + tail
+}
+
+/** 精简模式的一行预览：取第一段非空文本，压掉换行和多余空格。 */
+private fun compactPreview(text: String, limit: Int = 120): String =
+    text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(limit).orEmpty()
+
+/** 从 diff 的 hunk 头取新文件的行号范围：`@@ -a,b +12,4 @@` → `L12–15`。 */
+private fun diffLineRange(patch: String): String {
+    val m = Regex("""(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@""").find(patch) ?: return ""
+    val start = m.groupValues[1].toIntOrNull() ?: return ""
+    val len = m.groupValues[2].toIntOrNull() ?: 1
+    return if (len <= 1) "L$start" else "L$start–${start + len - 1}"
+}
+
+/** 卡片条目：part + 它所属那一步的命中率（跨消息合并时每条消息不同）。 */
+private data class PartEntry(val part: Part, val rate: Double?)
+
+/** 一个网格段：text 非空表示正文段，否则是一串要放进贪吃蛇网格的卡片。 */
+private data class EntryGroup(val text: String?, val entries: List<PartEntry>)
+
+private fun entryGroups(entries: List<PartEntry>): List<EntryGroup> {
+    val out = mutableListOf<EntryGroup>()
+    var run = mutableListOf<PartEntry>()
+    fun flush() {
+        if (run.isNotEmpty()) {
+            out += EntryGroup(null, run)
+            run = mutableListOf()
+        }
+    }
+    for (entry in entries) {
+        if (entry.part is Part.Text) {
+            flush()
+            out += EntryGroup(entry.part.text, emptyList())
+        } else {
+            run += entry
+        }
+    }
+    flush()
+    return out
+}
+
+/** 按「最矮的列」分配卡片：下一张自动补进上一行留下的空位。 */
+private fun bucketEntries(entries: List<PartEntry>, level: String, columns: Int): List<List<PartEntry>> {
+    val buckets = List(columns) { mutableListOf<PartEntry>() }
+    val heights = IntArray(columns)
+    entries.forEach { entry ->
+        // 严格贪吃蛇：所有卡片（含思考）都补到当前最矮的列，横屏利用率最高
+        val index = heights.indices.minByOrNull { heights[it] } ?: 0
+        buckets[index] += entry
+        heights[index] += partLines(entry.part, level)
+    }
+    return buckets
+}
+
+/** 连续的多条普通 assistant 消息合并成一个网格渲染，卡片不再按消息分界。 */
+private data class MsgRun(val messages: List<Msg>)
+
+private fun buildRuns(messages: List<Msg>): List<MsgRun> {
+    fun hasText(msg: Msg) = msg.parts.any { it is Part.Text } || (msg.parts.isEmpty() && msg.text.isNotBlank())
+
+    val out = mutableListOf<MsgRun>()
+    var run = mutableListOf<Msg>()
+    fun flush() {
+        if (run.isNotEmpty()) {
+            out += MsgRun(run)
+            run = mutableListOf()
+        }
+    }
+    for (msg in messages) {
+        // 连续的 assistant 消息都合并；正文在 PartsMasonry 里单独占一行断开，
+        // 正文后面的卡片继续和下一批卡片共用同一个行流，不会被拆成两段
+        val plain = msg.isAssistant && msg.retryAttempt == null && msg.error == null
+        if (plain) {
+            run += msg
+        } else {
+            flush()
+            out += MsgRun(listOf(msg))
+        }
+    }
+    flush()
+    return out
+}
 
 @Composable
 private fun ConversationCard(
@@ -1725,7 +2173,7 @@ private fun ConversationCard(
         else -> Accent
     }
     if (detail == "compact") {
-        // 精简：一行，点击打开卡片
+        // 精简：一行，点击打开卡片；复制/展开都在详情卡里，行尾不再放按钮
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1750,17 +2198,12 @@ private fun ConversationCard(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "${body.length} 字",
+                compactCount(body.length),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            if (onOpen != null) {
-                ActionChip("展开") { onOpen.invoke() }
-                Spacer(Modifier.width(4.dp))
-            }
-            ActionChip("复制") { copyToClipboard(context, body) }
         }
         return
     }
@@ -1964,16 +2407,126 @@ private fun MessageItem(
                 onOpen = { onOpenCard("错误", errText) },
             )
         }
-        msg.parts.forEach { part ->
-            when (part) {
-                is Part.Reasoning -> ReasoningBlock(part.text, detail, onOpenReasoning = onOpenReasoning)
-                is Part.Tool -> ToolBlock(part, detail, onOpenTool, msg.tokens?.hitRate, baseDir, onBackground, onOpenPath)
-                is Part.Text -> AssistantText(part.text, onOpenPath)
+        val entries = buildList {
+            msg.parts.forEach {
+                // 空 reasoning（text 为空串）不渲染：否则界面上会多出一个空白「思考」胶囊，
+                // 而且它总跟在正在运行的 Shell 后面，看起来像卡住。（2026-12-06 用户报告）
+                if (it is Part.Reasoning && it.text.isBlank()) return@forEach
+                add(PartEntry(it, msg.tokens?.hitRate))
+            }
+            if (msg.parts.isEmpty() && msg.text.isNotBlank()) add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
+        }
+        PartsMasonry(
+            entries = entries,
+            detail = detail,
+            onOpenReasoning = onOpenReasoning,
+            onOpenTool = onOpenTool,
+            baseDir = baseDir,
+            onBackground = onBackground,
+            onOpenPath = onOpenPath,
+        )
+    }
+}
+
+/** 共享的贪吃蛇网格：把一串卡片（可跨多条 assistant 消息）按最矮列排布，正文单独成段。 */
+@Composable
+private fun PartsMasonry(
+    entries: List<PartEntry>,
+    detail: String,
+    onOpenReasoning: (String) -> Unit,
+    onOpenTool: (Part.Tool) -> Unit,
+    baseDir: String = "",
+    onBackground: () -> Unit = {},
+    onOpenPath: ((String) -> Unit)? = null,
+) {
+    // 多个分组（正文/网格段）必须有 Column 容器，否则会全部叠在同一个位置
+    Column(Modifier.fillMaxWidth()) {
+    entryGroups(entries).forEach { group ->
+        val text = group.text
+        if (text != null) {
+            // 正文永远单独占一行：前后留出间距，卡片的行流在这里强制断开
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                AssistantText(text, onOpenPath)
+            }
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 3.dp
+                val columns = capsuleColumns(detail, maxWidth)
+                // 严格贪吃蛇：按卡片顺序一行填满 columns 个，再开始下一行
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 1.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    group.entries.chunked(columns).forEach { rowEntries ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            rowEntries.forEach { entry ->
+                                Box(Modifier.weight(1f)) {
+                                    when (val part = entry.part) {
+                                        is Part.Reasoning -> ReasoningBlock(
+                                            part.text,
+                                            detail,
+                                            onOpenReasoning = onOpenReasoning,
+                                            rate = entry.rate,
+                                        )
+                                        is Part.Tool -> ToolBlock(
+                                            part,
+                                            detail,
+                                            onOpenTool,
+                                            entry.rate,
+                                            baseDir,
+                                            onBackground,
+                                            onOpenPath,
+                                        )
+                                        else -> {}
+                                    }
+                                }
+                            }
+                            // 最后一行不足列数时补空位，保证每张卡宽度一致
+                            repeat(columns - rowEntries.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (msg.parts.isEmpty() && msg.text.isNotBlank()) AssistantText(msg.text, onOpenPath)
-        if (detail == "expanded") Footer(msg)
     }
+    }
+}
+
+/** 连续 assistant 消息合并后的渲染：所有 parts 共享一个贪吃蛇网格，卡片之间没有消息分界。 */
+@Composable
+private fun AssistantRunItem(
+    messages: List<Msg>,
+    detail: String,
+    baseDir: String,
+    onBackground: () -> Unit,
+    onOpenReasoning: (String) -> Unit,
+    onOpenTool: (Part.Tool) -> Unit,
+    onOpenPath: ((String) -> Unit)? = null,
+) {
+    // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，
+    // 后面的卡自动补进前面的空位。
+    val entries = buildList {
+        messages.reversed().forEach { msg ->
+            msg.parts.forEach { add(PartEntry(it, msg.tokens?.hitRate)) }
+        }
+    }
+    PartsMasonry(
+        entries = entries,
+        detail = detail,
+        onOpenReasoning = onOpenReasoning,
+        onOpenTool = onOpenTool,
+        baseDir = baseDir,
+        onBackground = onBackground,
+        onOpenPath = onOpenPath,
+    )
 }
 
 @Composable
@@ -2070,42 +2623,19 @@ private fun ReasoningBlock(
     detail: String,
     live: Boolean = false,
     onOpenReasoning: (String) -> Unit = {},
+    rate: Double? = null,
 ) {
-    if (text.isBlank()) return
     val context = LocalContext.current
-    if (detail == "compact") {
-        // 精简模式也给一行思考，点开看完整内容
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { onOpenReasoning(text) }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.Psychology,
-                contentDescription = null,
-                modifier = Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                "思考",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${text.length} 字",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-            )
-            Spacer(Modifier.weight(1f))
-            ActionChip("展开") { onOpenReasoning(text) }
-            Spacer(Modifier.width(4.dp))
-            ActionChip("复制") { copyToClipboard(context, text) }
-        }
+    if (text.isBlank() && !live) return
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
+        // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
+        CompactPartChip(
+            Icons.Outlined.Lightbulb,
+            text.trim().take(1200),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            rate = rate,
+            previewLines = capsuleLines(detail),
+        ) { onOpenReasoning(text) }
     } else {
     Surface(
         color = AndrocColor.Medium,
@@ -2118,7 +2648,7 @@ private fun ReasoningBlock(
         Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Rounded.Psychology,
+                    Icons.Outlined.Lightbulb,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2177,8 +2707,9 @@ private fun ReasoningDetailCard(
     live: Boolean,
     onClose: () -> Unit,
     title: String = "思考",
-    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Psychology,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Lightbulb,
     detail: String = "expanded",
+    rate: Double? = null,
 ) {
     val context = LocalContext.current
     val (contentMin, contentMax) = rememberDialogContentHeight()
@@ -2221,6 +2752,19 @@ private fun ReasoningDetailCard(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
+                if (rate != null) {
+                    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                    Box(Modifier.size(7.dp).background(rateColor(rate, dark), CircleShape))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f%%", rate),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = rateColor(rate, dark),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 ActionChip("复制") { copyToClipboard(context, text) }
             }
             Column(
@@ -2306,100 +2850,22 @@ private fun ToolBlock(
         "running" -> Sky
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // 图标颜色：普通工具/思考统一用中性灰，运行中的 shell 主题色，错误红
+    val iconTint = when {
+        part.status == "error" || part.status == "failed" -> MaterialTheme.colorScheme.error
+        part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running" ->
+            MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val runningShell = part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running"
     var backgrounded by remember(part.toolID) { mutableStateOf(false) }
     // 适中模式 Shell 正文共用 4 行：命令最多 2 行，输出拿走剩下的（1 行命令 → 3 行输出）
     var shellCmdLines by remember(part.toolID) { mutableStateOf(2) }
 
-    if (detail == "compact") {
-        val summary = part.input.lineSequence().firstOrNull()?.take(140).orEmpty()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { onOpen(part) }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(12.dp), tint = statusColor)
-            Spacer(Modifier.width(5.dp))
-            Text(
-                part.name,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (summary.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            val extra = when {
-                hasImages -> "图片"
-                hasDiff -> "diff"
-                part.payload.isNotBlank() -> "内容"
-                hasOutput -> "输出"
-                hasError -> "错误"
-                else -> ""
-            }
-            if (runningShell && !backgrounded) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "后台",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickableNoRipple {
-                            backgrounded = true
-                            onBackground()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-            if (rate != null) {
-                Spacer(Modifier.width(6.dp))
-                val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-                Text(
-                    rateLabel(rate),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = rateColor(rate, dark),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(48.dp),
-                )
-            } else if (extra.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    extra,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor.copy(alpha = 0.9f),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(48.dp),
-                )
-            }
-            ActionChip("复制") { copyToClipboard(context, toolCopyText(part)) }
-        }
-        return
-    }
-
     val isShellTool = part.name.lowercase() in setOf("shell", "bash", "sh")
     val isEditTool = part.name in setOf("edit", "patch", "multiedit")
     val isWriteTool = part.name == "write"
     val isReadTool = part.name.lowercase() == "read"
-    val isExpanded = detail == "expanded"
-    val displayName = toolDisplayName(part.name)
     val inputPath = if (isReadTool || isEditTool || isWriteTool) firstLineText(part.input) else ""
     val relPath = shortToolPath(inputPath, baseDir)
     val readRange = if (isReadTool) {
@@ -2410,6 +2876,95 @@ private fun ToolBlock(
     val writeLineCount = if (isWriteTool) part.payload.lineSequence().count() else 0
     val addLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("+") } else 0
     val delLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("-") } else 0
+    val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
+
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
+        // 第一行：名称 + 关键参数；小 1 行预览，中/大 3 行预览（合计四行）
+        val preview = (when {
+            isShellTool -> part.output.trim()
+            isEditTool -> cleanPatch.lineSequence()
+                .filter { it.startsWith("+") || it.startsWith("-") }
+                .joinToString("\n")
+            isWriteTool -> part.payload.trim()
+            isReadTool -> readBody.trim()
+            else -> part.output.trim()
+        }).take(1200)
+        // 读到图片：卡片里直接显示缩略图，点图看大图；中/大在顶部加图片路径
+        if (part.images.isNotEmpty()) {
+            val total = capsuleLines(detail)
+            val withHead = detail != "compact"
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                statusColor,
+                rate = rate,
+                previewLines = (total - if (withHead) 1 else 0).coerceAtLeast(1),
+                head = if (withHead) tailPath(inputPath.ifBlank { firstLineText(part.input) }) else "",
+                headLines = if (withHead) 1 else 0,
+                image = part.images.first(),
+            ) { onOpen(part) }
+        } else if (isShellTool) {
+        // 跑着的 shell：明显的主题色高亮；已完成/其它工具恢复常态色
+            // 小 1+1，中 2+3，大 2+5（命令行 + 输出行）
+            val (headLines, outLines) = when (detail) {
+                "compact" -> 1 to 1
+                "full" -> 2 to 3
+                else -> 2 to 5
+            }
+            // 第一行就是命令行本身；**内容没到就什么都不显示**，不要拿工具名兜底
+            // （之前会先闪一下 "shell" 再被真实命令顶掉）
+            val shellHead = part.input.trim().take(600)
+            CompactPartChip(
+                toolIcon(part.name),
+                part.output.trim().take(1200),
+                iconTint,
+                rate = rate,
+                highlight = part.status == "running",
+                previewLines = outLines,
+                head = shellHead,
+                headLines = headLines,
+                actionLabel = if (part.status == "running") "后台运行" else null,
+                onAction = if (part.status == "running") onBackground else null,
+            ) { onOpen(part) }
+        } else if (isEditTool) {
+            // edit：卡片只留文件名，行号留给点进去的详情卡；剩下的行全给 diff
+            val total = capsuleLines(detail)
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = (total - 1).coerceAtLeast(1),
+                head = tailPath(inputPath),
+                headLines = 1,
+                diff = true,
+            ) { onOpen(part) }
+        } else if (isWriteTool) {
+            // write：上面一行是尾部文件名（…/上一级/文件），下面接内容
+            val total = capsuleLines(detail)
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = (total - 1).coerceAtLeast(1),
+                head = tailPath(inputPath),
+                headLines = 1,
+            ) { onOpen(part) }
+        } else {
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = capsuleLines(detail),
+            ) { onOpen(part) }
+        }
+        return
+    }
+
+    val isExpanded = detail == "expanded"
+    val displayName = toolDisplayName(part.name)
     val subtitle = when {
         isReadTool -> listOfNotNull(relPath.ifBlank { null }, readRange).joinToString(" · ")
         isWriteTool -> listOfNotNull(relPath.ifBlank { null }, "${writeLineCount} 行").joinToString(" · ")
@@ -2419,7 +2974,6 @@ private fun ToolBlock(
         ).joinToString(" · ")
         else -> ""
     }
-    val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
     Surface(
         color = AndrocColor.Medium,
         shape = RoundedCornerShape(10.dp),
@@ -3117,10 +3671,26 @@ private fun LiveBubble(
     onOpenPath: ((String) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        if (reasoning.isNotBlank()) {
-            ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+        // 不再单独画「流式思考卡」：思考卡只从消息网格里出（displayMessage 会补进去），
+        // 避免它先在末尾新起一行、随后又跳进上一行的抖动。
+        val showLiveReasoning = false
+        if (showLiveReasoning) {
+            // 和消息网格一样留 2dp 上下内边距：卡片从流式区移进消息时总高度不变（否则会跳 14px）
+            Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+            // 和消息网格同一套列数：小/中/大随宽度自动，横屏自动增加列
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 3.dp
+                val columns = capsuleColumns(detail, maxWidth)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Box(Modifier.weight(1f)) {
+                        ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+                    }
+                    repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            }
         }
-        if (text.isNotBlank()) {
+        if (text.isNotBlank() && !model.liveTextSettled) {
             AssistantText(text, onOpenPath)
         } else if (sending) {
             Row(

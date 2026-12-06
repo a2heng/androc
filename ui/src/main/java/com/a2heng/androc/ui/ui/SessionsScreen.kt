@@ -125,6 +125,7 @@ fun SessionsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

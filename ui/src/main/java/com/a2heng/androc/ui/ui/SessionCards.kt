@@ -70,11 +70,12 @@ fun ModelControlCard(
     session: SessionInfo? = model.current,
     hint: String? = null,
     fill: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     // 第一行：「模型」后面跟来源（opencode 免费 / opencode go / opencode console）
     val source = resolvedModelSource(model, session)
-    ControlCard("模型", resolvedModelLabel(model, session), modifier, hint ?: source, fill, onClick)
+    ControlCard("模型", resolvedModelLabel(model, session), modifier, hint ?: source, fill, compact, onClick)
 }
 
 @Composable
@@ -84,9 +85,10 @@ fun AgentControlCard(
     session: SessionInfo? = model.current,
     hint: String? = null,
     fill: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
-    ControlCard("模式", agentTitle(resolvedAgentId(model, session)), modifier, hint, fill, onClick)
+    ControlCard("模式", agentTitle(resolvedAgentId(model, session)), modifier, hint, fill, compact, onClick)
 }
 
 /** 两张卡片共用的外观：中强调底 + 深主题色文字 + 右箭头。 */
@@ -97,14 +99,45 @@ private fun ControlCard(
     modifier: Modifier,
     hint: String?,
     fill: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
 ) {
+    if (compact) {
+        Row(
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(AndrocColor.Medium)
+                .clickableNoRipple(onClick)
+                .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                value,
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AndrocColor.Deep,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (fill) Modifier.weight(1f) else Modifier,
+            )
+            Icon(
+                Icons.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = AndrocColor.Deep.copy(alpha = 0.65f),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        return
+    }
     Row(
         modifier
             .clip(RoundedCornerShape(10.dp))
             .background(AndrocColor.Medium)
             .clickableNoRipple(onClick)
-            .padding(start = 10.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+            .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
