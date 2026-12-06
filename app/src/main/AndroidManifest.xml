@@ -122,6 +122,12 @@
             android:theme="@style/AppTheme"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 子代理（task/subagent）只读页：没有输入框，不能选模型/模式。 -->
+        <activity
+            android:name="com.a2heng.androc.ui.SubagentActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <service
             android:name=".LocalServerService"
             android:exported="false"

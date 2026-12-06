@@ -435,18 +435,56 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---- 会话 ---------------------------------------------------------------
     var sessions by mutableStateOf<List<SessionInfo>>(emptyList())
         private set
+
+    /** 全部会话（含子代理会话）。子会话不进列表，只在 task 卡里点开查看。 */
+    private var allSessions: List<SessionInfo> = emptyList()
     var activeIds by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** 每个运行中会话第一次被观察为 active 的时间；用于稳定的"先活动在下"排序。 */
+    /** 每个「活跃会话」第一次被观察为 active 的时间；用于稳定的"先活动在上"排序。 */
     var activeSince by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
 
+    /**
+     * 会话结束后不会立刻变成「不活跃」：最后一次观察到它 active 之后的一个宽限期内
+     * 仍算活跃（只影响列表分组/排序，不影响真正的 busy 判断）。
+     * 这样刚聊完的会话不会马上掉到下面，两个会话也不会因为其中一个结束而互换位置。
+     */
+    private val lastSeenActive = mutableMapOf<String, Long>()
+
+    /** 手动「取消置顶」的会话：不再算活跃，直到它下一次真的开始跑。 */
+    var hiddenHot by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** 仍然算「活跃」：正在跑，或者刚结束不到 [ACTIVE_GRACE_MS]。 */
+    fun isHot(sessionID: String, now: Long = System.currentTimeMillis()): Boolean =
+        sessionID !in hiddenHot && (sessionID in activeIds || now - (lastSeenActive[sessionID] ?: 0L) < ACTIVE_GRACE_MS)
+
+    /** 列表菜单里的「取消置顶」：清掉活跃标记，立刻落回普通列表；下次真正运行会自动恢复。 */
+    fun cancelHot(sessionID: String) {
+        hiddenHot = hiddenHot + sessionID
+        lastSeenActive.remove(sessionID)
+        if (sessionID in activeSince) activeSince = activeSince - sessionID
+    }
+
     private fun applyActiveIds(next: Set<String>) {
-        if (next == activeIds) return
         val now = System.currentTimeMillis()
+        // 每轮都刷新「最后一次活跃时间」（即便集合没变），否则长时间运行后停止会立刻过期
+        if (next.isNotEmpty()) next.forEach { lastSeenActive[it] = now }
+        // 会话重新开始跑：清掉手动的「取消置顶」，下一轮结束仍然按活跃展示
+        if (hiddenHot.isNotEmpty()) {
+            val back = next.filter { it in hiddenHot }
+            if (back.isNotEmpty()) hiddenHot = hiddenHot - back.toSet()
+        }
+        if (next == activeIds) return
         // 活动集合没变时不要新建 map，避免会话列表因为 activeSince 引用变化整表重组。
         if (activeSince.keys != next) {
-            activeSince = next.associateWith { activeSince[it] ?: now }
+            val since = activeSince.toMutableMap()
+            next.forEach { if (since[it] == null) since[it] = now }
+            // 已经过了宽限期、又不在运行中的，忘掉它的开始时间
+            since.keys.toList().forEach { id ->
+                if (id !in next && now - (lastSeenActive[id] ?: 0L) >= ACTIVE_GRACE_MS) since.remove(id)
+            }
+            activeSince = since
         }
         activeIds = next
     }
@@ -1061,6 +1099,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         current = null
         messages = emptyList()
         sessions = emptyList()
+        allSessions = emptyList()
         openSessions = emptyList()
         caches = emptyList()
         permissions = emptyList()
@@ -1642,6 +1681,37 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // 会话
     // =========================================================================
 
+    /** 按 id 找会话（含子代理会话）。 */
+    fun sessionById(id: String): SessionInfo? = allSessions.firstOrNull { it.id == id }
+
+    /**
+     * task/subagent 卡片对应的子会话：优先用工具输出里的会话 id，其次用父会话 + 标题（= description）匹配。
+     */
+    fun subagentSession(part: com.a2heng.androc.ui.data.Part.Tool, parentID: String): SessionInfo? {
+        if (parentID.isBlank()) return null
+        val idPattern = Regex("ses_[A-Za-z0-9]{8,}")
+        val byId = (idPattern.find(part.output)?.value ?: idPattern.find(part.input)?.value)
+        if (byId != null) allSessions.firstOrNull { it.id == byId }?.let { return it }
+        val desc = part.input.trim()
+        val kids = allSessions.filter { it.parentID == parentID }
+        if (kids.isEmpty()) return null
+        if (desc.isBlank()) return kids.maxByOrNull { it.updated }
+        return kids.firstOrNull { it.title.trim() == desc }
+            ?: kids.firstOrNull { it.title.trim().startsWith(desc.take(12)) && desc.take(12).isNotBlank() }
+            ?: kids.maxByOrNull { it.updated }
+    }
+
+    /** 只读拉取某个会话的消息（子代理查看页用），按时间正序。 */
+    suspend fun sessionMessages(sessionID: String): List<Msg> {
+        val c = client ?: return emptyList()
+        return try {
+            val list = withContext(Dispatchers.IO) { c.allMessages(sessionID, pageSize = 200) }
+            collapseMessages(list).asReversed()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun refreshSessions() {
         val c = client ?: return
         if (sessionsJob?.isActive == true) return
@@ -1651,10 +1721,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val (list, active) = withContext(Dispatchers.IO) {
                     c.sessionList() to c.activeSessionIds()
                 }
-                val nextSessions = list.sortedByDescending { it.updated }.map { fresh ->
-                    val old = sessions.firstOrNull { it.id == fresh.id }
+                val all = list.sortedByDescending { it.updated }.map { fresh ->
+                    val old = allSessions.firstOrNull { it.id == fresh.id }
                     if (fresh.model == null && old?.model != null) fresh.copy(model = old.model) else fresh
                 }
+                allSessions = all
+                // 子代理会话不出现在会话列表里（它们从 task 卡里点开看）
+                val nextSessions = all.filter { it.parentID.isBlank() }
                 if (nextSessions != sessions) sessions = nextSessions
                 applyActiveIds(active)
                 current?.let { cur ->
@@ -1866,7 +1939,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return list.filter {
             when {
                 it.isUser -> true
-                it.isAssistant -> it.parts.isNotEmpty() || it.text.isNotBlank()
+                it.isAssistant -> it.parts.isNotEmpty() || it.text.isNotBlank() || it.error != null
                 it.isCompaction -> it.text.isNotBlank() || it.error != null
                 it.isError -> true
                 else -> false
@@ -3367,6 +3440,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** 会话结束后仍算「活跃」的宽限期（列表分组/排序用）：一天。 */
+        private const val ACTIVE_GRACE_MS = 24 * 60 * 60 * 1000L
         const val DRIVES_PATH = "drives:/"
         val APK_EXTS = setOf("apk")
         val ARCHIVE_EXTS = setOf("zip", "jar", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "cbz", "aab")

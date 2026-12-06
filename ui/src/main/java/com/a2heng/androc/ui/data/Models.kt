@@ -103,6 +103,8 @@ data class MessagesPage(
 
 data class SessionInfo(
     val id: String = "",
+    /** 子代理会话的父会话 id；顶层会话为空。子会话不进会话列表，只在 task 卡里打开。 */
+    val parentID: String = "",
     val title: String = "",
     val projectID: String = "",
     val directory: String = "",
@@ -125,6 +127,7 @@ data class SessionInfo(
             val time = o.obj("time")
             return SessionInfo(
                 id = o.str("id") ?: "",
+                parentID = o.str("parentID") ?: "",
                 title = o.str("title") ?: "",
                 projectID = o.str("projectID") ?: "",
                 directory = normPath(o.obj("location")?.str("directory") ?: ""),
@@ -320,9 +323,14 @@ fun localizeError(raw: String?): String {
     return when {
         l.contains("region") || l.contains("country") || l.contains("not available in your") ->
             "当前地区不可用"
-        l.contains("rate limit") || l.contains("too many requests") ||
-            l.contains("quota") || l.contains("usage limit") || l.contains("usage cap") ->
-            "使用上限/请求过于频繁，请稍后重试"
+        l.contains("rate limit") || l.contains("too many requests") ->
+            "请求过于频繁，请稍后重试"
+        l.contains("quota") || l.contains("usage limit") || l.contains("usage cap") ->
+            "已达到使用上限，请稍后再试"
+        l.contains("model unavailable") || l.contains("no-route") || l.contains("no route") ||
+            l.contains("model not found") -> "模型不可用（未开放或没有权限）"
+        l.contains("econnreset") || l.contains("connection lost") || l.contains("socket") ->
+            "网络连接中断，请重试"
         l.contains("unauthorized") || l.contains("401") || l.contains("invalid api key") ||
             l.contains("invalid key") -> "认证失败，请检查 API key"
         l.contains("forbidden") || l.contains("403") -> "没有权限访问该模型"
@@ -364,7 +372,9 @@ fun parseMessage(o: JsonObject): Msg {
             finish = o.str("finish"),
             // 没有 error 对象就不要构造错误文案：流式第一帧 parts 还是空的，
             // 否则会先冒出一张「请求失败（无错误详情）」的卡，几十毫秒后又消失（高度抖动）。
-            error = o.obj("error")?.let { localizeError(errorDetail(it)) },
+            // 用户中断（aborted）不是错误，不画错误卡
+            error = o.obj("error")?.takeIf { it.str("type") != "aborted" }
+                ?.let { localizeError(errorDetail(it)) },
             retryAttempt = o.obj("retry")?.let { r ->
                 (r["attempt"] as? JsonPrimitive)?.content?.toIntOrNull()
             },
@@ -379,6 +389,22 @@ fun parseMessage(o: JsonObject): Msg {
             finish = o.str("status"),
             error = o.obj("error")?.str("message"),
         )
+        "idle" -> {
+            // 本轮失败结束时服务端只给一个 idle 消息（带 error、没有正文）：
+            // 以前当成未知类型丢掉，用户就什么提示都看不到（额度上限/地区限制/模型不可用都走这里）。
+            val err = o.obj("error")?.takeIf { it.str("type") != "aborted" }
+            if (err == null) Msg(
+                id = o.str("id") ?: "",
+                role = "idle",
+                created = created,
+                text = o.str("text") ?: o.str("summary") ?: "",
+            ) else Msg(
+                id = o.str("id") ?: "",
+                role = "error",
+                created = created,
+                error = localizeError(errorDetail(err)),
+            )
+        }
         else -> Msg(
             id = o.str("id") ?: "",
             role = type,

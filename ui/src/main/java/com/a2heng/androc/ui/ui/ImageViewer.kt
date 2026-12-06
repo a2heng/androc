@@ -1,5 +1,7 @@
 package com.a2heng.androc.ui.ui
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.util.Base64
 import android.util.LruCache
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -177,6 +181,62 @@ fun ZoomableImageDialog(
                 )
             }
         }
+    }
+}
+
+/**
+ * 分享：统一走「写 cache/share → FileProvider → 系统分享面板」。
+ * 不需要任何存储权限（比「保存到相册」省掉 WRITE_EXTERNAL_STORAGE / MANAGE_MEDIA 之类）。
+ */
+private fun shareDir(context: Context): File {
+    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+    // 顺手清掉一天前的旧分享文件，避免 cache 越攒越大
+    val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+    dir.listFiles()?.forEach { f -> if (f.isFile && f.lastModified() < cutoff) f.delete() }
+    return dir
+}
+
+private fun safeShareName(name: String): String =
+    name.ifBlank { "androc" }.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
+
+/** 把 cache/share 里的文件交给系统分享面板。 */
+private fun shareFile(context: Context, file: File, mime: String, label: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, label))
+}
+
+/** 长按分享图片。 */
+fun shareImage(context: Context, bitmap: Bitmap, name: String = "image") {
+    try {
+        val file = File(shareDir(context), "${safeShareName(name)}-${System.currentTimeMillis()}.png")
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shareFile(context, file, "image/png", "分享图片")
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(
+            context,
+            "分享失败：${e.message ?: "未知错误"}",
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+}
+
+/** 长按分享卡片：把格式化的输入/输出写成 .md 文件，以文件形式发出去。 */
+fun shareText(context: Context, text: String, name: String = "card") {
+    try {
+        val file = File(shareDir(context), "${safeShareName(name)}-${System.currentTimeMillis()}.md")
+        file.writeText(text)
+        shareFile(context, file, "text/plain", "分享卡片")
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(
+            context,
+            "分享失败：${e.message ?: "未知错误"}",
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 

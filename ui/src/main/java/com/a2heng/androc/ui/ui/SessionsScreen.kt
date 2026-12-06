@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,8 +93,16 @@ fun SessionsScreen(
         }
     }
 
-    val running = remember(list, model.activeIds) { list.filter { model.isActive(it.id) } }
-    val rest = remember(list, model.activeIds) { list.filterNot { model.isActive(it.id) } }
+    // 「活跃」= 正在跑 + 刚结束还在宽限期内（每 15s 走一格，过期后自然落回普通列表）
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val running = remember(list, model.activeIds, nowMs) { list.filter { model.isHot(it.id, nowMs) } }
+    val rest = remember(list, model.activeIds, nowMs) { list.filterNot { model.isHot(it.id, nowMs) } }
     // 没有运行中的会话时，顶部用「最近」补位，避免一大片空白
     val recent = remember(rest, running) { if (running.isEmpty()) rest.take(3) else emptyList() }
     val groupedRest = remember(rest, recent) {
@@ -363,10 +373,10 @@ fun SessionsScreen(
                 else -> {
                     // 非活动：按最后活动时间，旧的上、新的下。
                     // 活动：按第一次活动时间，后来的在上、先活动的在下，避免两个会话互相换位。
-                    val ordered = remember(list, model.activeIds, model.activeSince) {
+                    val ordered = remember(list, model.activeIds, model.activeSince, nowMs) {
                         list.sortedWith { a, b ->
-                            val aActive = a.id in model.activeIds
-                            val bActive = b.id in model.activeIds
+                            val aActive = model.isHot(a.id, nowMs)
+                            val bActive = model.isHot(b.id, nowMs)
                             when {
                                 aActive != bActive -> if (aActive) 1 else -1
                                 aActive -> (model.activeSince[b.id] ?: 0L)
@@ -398,12 +408,12 @@ fun SessionsScreen(
                                     FolderHeader(dir, groupItems.size, model.homeDir)
                                 }
                                 items(groupItems, key = { it.id }) { session ->
-                                    SessionRow(model, session, onOpenCache) { onOpenSession(session) }
+                                    SessionRow(model, session, nowMs, onOpenCache) { onOpenSession(session) }
                                 }
                             }
                         } else {
                             items(ordered, key = { it.id }) { session ->
-                                SessionRow(model, session, onOpenCache) { onOpenSession(session) }
+                                SessionRow(model, session, nowMs, onOpenCache) { onOpenSession(session) }
                             }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
@@ -456,7 +466,7 @@ private fun RunningHeader(count: Int) {
         )
         Spacer(Modifier.size(7.dp))
         Text(
-            "运行中",
+            "活跃",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
@@ -551,13 +561,17 @@ private fun FolderHeader(dir: String, count: Int, home: String) {
 private fun SessionRow(
     model: AppModel,
     session: SessionInfo,
+    nowMs: Long,
     onOpenCache: (SessionInfo) -> Unit,
     onOpen: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
-    val active = model.isActive(session.id)
+    // 边框跟「活跃」一致：刚结束的会话在宽限期内仍然高亮，不会一停就没边框
+    val active = model.isHot(session.id, nowMs)
+    // 真正在跑的时候取消置顶没有意义（它仍然在跑），只有「已结束但还算活跃」时才提供
+    val hotActive = active && !model.isActive(session.id)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     // 分栏极窄时（手机开平板模式）：按可用宽度丢掉次要元素，宽度用 dp 判断，与 DPI 无关。
@@ -651,6 +665,23 @@ private fun SessionRow(
                     )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // 只有「活跃」（正在跑或刚结束还在宽限期内、且没被手动取消）时才提供取消置顶
+                    if (hotActive) {
+                        DropdownMenuItem(
+                            text = { Text("取消置顶") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menu = false
+                                model.cancelHot(session.id)
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("重命名") },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },

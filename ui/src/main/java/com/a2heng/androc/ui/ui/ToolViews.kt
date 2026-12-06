@@ -17,16 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.DataObject
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -48,16 +48,20 @@ import androidx.compose.ui.unit.sp
 
 /** 不同工具用不同图标，一眼能分清 shell / 读文件 / 编辑 / 搜索 / 网络。 */
 fun toolIcon(name: String): ImageVector = when (name.lowercase()) {
-    "shell", "bash", "sh", "terminal" -> Icons.Rounded.Terminal
-    "read", "cat" -> Icons.Rounded.Description
-    "write", "create" -> Icons.Rounded.NoteAdd
-    "edit", "patch", "multiedit" -> Icons.Rounded.Edit
-    "glob", "grep", "search", "find" -> Icons.Rounded.Search
-    "webfetch", "fetch", "websearch" -> Icons.Rounded.Language
-    "task", "agent", "subagent" -> Icons.Rounded.AccountTree
-    "question", "ask" -> Icons.Rounded.HelpOutline
-    "todowrite", "todo", "todos" -> Icons.Rounded.Checklist
-    else -> Icons.Rounded.Build
+    // 统一用描边版：实心版在 16dp 下发闷、发重（终端尤其明显）
+    "shell", "bash", "sh", "terminal" -> Icons.Outlined.Terminal
+    // 读取 = 书（比文件图标更好认，也不跟「新建文件」混）
+    "read", "cat" -> Icons.Outlined.MenuBook
+    // 新建文件：加号落在页面右下角，不压页面中间
+    "write", "create" -> Icons.Outlined.NoteAdd
+    "edit", "patch", "multiedit" -> Icons.Outlined.Edit
+    "glob", "grep", "search", "find" -> Icons.Outlined.Search
+    "webfetch", "fetch", "websearch" -> Icons.Outlined.Language
+    // 子任务：尖括号 + 横线（原来的 AccountTree 跟 Git 按钮撞图形了）
+    "task", "agent", "subagent" -> Icons.Outlined.DataObject
+    "question", "ask" -> Icons.Outlined.HelpOutline
+    "todowrite", "todo", "todos" -> Icons.Outlined.Checklist
+    else -> Icons.Outlined.Build
 }
 
 /** 把 data:image/...;base64,... 解码成 Bitmap，限制最大边避免 OOM。 */
