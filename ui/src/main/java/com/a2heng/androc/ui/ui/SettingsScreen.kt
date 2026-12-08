@@ -77,19 +77,17 @@ fun SettingsScreen(model: AppModel) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(vertical = 2.dp),
         ) {
             // 紧凑页头：只用一行 18sp 标题，不再额外占一条顶栏的高度。
             CouiText(
                 "设置",
                 style = CouiTheme.type.navTitle,
                 color = CouiTheme.colors.onSurface,
-                modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 4.dp),
             )
             // ------------------------------------------------------------ 连接
-            CouiSectionTitle("连接")
-            SettingGroup {
+            SettingGroup(title = "连接") {
                 CouiListItem(
                     "服务器",
                     subtitle = model.serverUrl,
@@ -111,8 +109,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // -------------------------------------------------- 模型与模式
-            CouiSectionTitle("模型与模式")
-            SettingGroup {
+            SettingGroup(title = "模型与模式") {
                 CouiListItem(
                     "模型",
                     subtitle = resolvedModelLabel(model) + " · " + resolvedModelSource(model),
@@ -134,12 +131,10 @@ fun SettingsScreen(model: AppModel) {
                 )
             }
             if (goModel) {
-                Spacer(Modifier.height(6.dp))
-                GoUsageCard(model)
+                GoUsageCard(model, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
 
             // -------------------------------------------------- Provider
-            Spacer(Modifier.height(6.dp))
             SettingGroup {
                 CouiListItem(
                     "连接 Provider / API",
@@ -150,8 +145,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 外观
-            CouiSectionTitle("外观")
-            SettingGroup {
+            SettingGroup(title = "外观") {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,8 +174,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 聊天
-            CouiSectionTitle("聊天")
-            SettingGroup {
+            SettingGroup(title = "聊天") {
                 SettingLabel("运行中发送消息时")
                 ChoiceTiles(
                     titles = listOf("steer", "queue", "中断后发送"),
@@ -232,8 +225,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 界面
-            CouiSectionTitle("界面")
-            SettingGroup {
+            SettingGroup(title = "界面") {
                 CouiSwitchRow(
                     "平板模式（分栏）",
                     checked = model.tabletMode,
@@ -288,8 +280,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 更新
-            CouiSectionTitle("更新")
-            SettingGroup {
+            SettingGroup(title = "更新") {
                 CouiListItem(
                     "检查更新",
                     subtitle = model.updateMessage ?: "当前 v${model.appVersion}",
@@ -331,8 +322,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 关于
-            CouiSectionTitle("关于")
-            SettingGroup {
+            SettingGroup(title = "关于") {
                 Text(
                     "Androc v${model.appVersion}（内置 Androc UI，MIT）\n" +
                         "数据全部来自局域网 opencode 服务，App 只在内存里做聚合。",
@@ -386,29 +376,19 @@ fun SettingsScreen(model: AppModel) {
     }
 }
 
-/** 一组设置：圆角卡片 + 行之间细分隔线（和系统设置页同一个结构）。
- *  用背景色区分分块，不加边框：边框会把整页切得太碎，分隔线也只需要很淡。 */
+/** 一组设置：官方 COUI Group（自带 16dp 页边距、分组间距与标题）。 */
 @Composable
-private fun SettingGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Coui.radiusCard))
-            .background(CouiTheme.colors.surface)
-            .padding(vertical = 4.dp),
-        content = content,
-    )
+private fun SettingGroup(
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    com.itos.coui.layout.Group(title = title, content = content)
 }
 
-/** 组内的行分隔线，左右留出和行内容对齐的缩进。 */
+/** 组内的行分隔线，官方 COUI Divider 默认和行内容对齐。 */
 @Composable
 private fun SettingsDivider() {
-    HorizontalDivider(
-        Modifier.padding(horizontal = 16.dp),
-        color = CouiTheme.colors.outlineVariant.copy(
-            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
-        ),
-    )
+    com.itos.coui.layout.Divider()
 }
 
 /** 组内的小标题（例如「透明度」），缩进和行内容一致。 */
@@ -719,12 +699,3 @@ private fun ThemeColorDialog(
     )
 }
 
-@Composable
-private fun CouiSectionTitle(text: String) {
-    CouiText(
-        text,
-        style = CouiTheme.type.labelSmall,
-        color = CouiTheme.colors.onSurfaceVariant,
-        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 2.dp),
-    )
-}

@@ -488,6 +488,7 @@ fun CouiTextField(
 
 /* -------------------------------------------------------------------- item */
 
+/** 官方 COUI 列表行：标题 + 可选说明 + 行尾内容，整行可点。 */
 @Composable
 fun CouiListItem(
     title: String,
@@ -496,30 +497,27 @@ fun CouiListItem(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            CouiText(title)
-            if (subtitle != null) {
-                CouiText(
-                    subtitle,
-                    style = CouiTheme.type.bodySmall,
-                    color = Coui.label(),
-                    maxLines = 2,
+    com.itos.coui.layout.Item(
+        modifier = modifier,
+        summary = if (subtitle != null) {
+            {
+                com.itos.coui.text.Text(
+                    text = subtitle,
+                    kind = com.itos.coui.text.CouiTextKind.ItemSummary,
                 )
             }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(12.dp))
-            trailing()
-        }
-    }
+        } else {
+            null
+        },
+        trailing = { trailing?.invoke() },
+        onClick = onClick,
+        title = {
+            com.itos.coui.text.Text(
+                text = title,
+                kind = com.itos.coui.text.CouiTextKind.ItemTitle,
+            )
+        },
+    )
 }
 
 /* ------------------------------------------------------------------ switch */
