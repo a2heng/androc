@@ -114,9 +114,19 @@ fun CouiTheme(
         container = container ?: base.container,
         card = card ?: base.card,
     )
+    // 字阶全部取官方 COUI 的语义排版，不再自己定字号；字段名保留是为了不动调用点。
+    val types = CouiType(
+        title = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.SheetTitle),
+        headline = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.HomeTitle),
+        body = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.Search),
+        bodySmall = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.ItemSummary),
+        label = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.ItemValue),
+        labelSmall = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.GroupTitle),
+        navTitle = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.TopBar),
+    )
     CompositionLocalProvider(
         LocalCouiColors provides colors,
-        LocalCouiType provides CouiTypes,
+        LocalCouiType provides types,
         content = content,
     )
 }

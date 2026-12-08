@@ -88,23 +88,13 @@ fun SettingsScreen(model: AppModel) {
             )
             // ------------------------------------------------------------ 连接
             SettingGroup(title = "连接") {
+                val version = model.serverVersion.takeIf { it.isNotBlank() }?.let { " · v$it" }.orEmpty()
+                val auth = if (model.password.isBlank()) "" else " · Basic"
                 CouiListItem(
                     "服务器",
-                    subtitle = model.serverUrl,
+                    subtitle = connectionKindOf(model.serverUrl).label + " · " + model.serverUrl + version + auth,
                     onClick = { showServers = true },
                     trailing = { Chevron() },
-                )
-                SettingsDivider()
-                CouiListItem("来源", subtitle = connectionKindOf(model.serverUrl).label)
-                SettingsDivider()
-                CouiListItem(
-                    "服务端版本",
-                    subtitle = if (model.serverVersion.isBlank()) "未知" else "v${model.serverVersion}",
-                )
-                SettingsDivider()
-                CouiListItem(
-                    "认证",
-                    subtitle = if (model.password.isBlank()) "无密码" else "Basic · opencode",
                 )
             }
 

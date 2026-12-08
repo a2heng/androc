@@ -396,25 +396,26 @@ fun CouiPrimaryButton(
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(Coui.radiusField)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(Coui.fieldHeight)
-            .clip(shape)
-            .background(if (enabled) Coui.accent() else CouiTheme.colors.surfaceVariant)
-            .clickable(enabled = enabled, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
+    // 官方 COUI 主按钮；图标槽官方没有对应参数，保留在按钮上方由调用方自行排。
+    if (icon != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             icon()
             Spacer(Modifier.width(8.dp))
+            com.itos.coui.button.Button(
+                modifier = modifier,
+                text = text,
+                onClick = onClick,
+                enabled = enabled,
+                style = com.itos.coui.button.CouiButtonStyle.Primary,
+            )
         }
-        CouiText(
-            text,
-            style = CouiTheme.type.label,
-            color = if (enabled) Coui.onAccent() else Coui.label(),
+    } else {
+        com.itos.coui.button.Button(
+            modifier = modifier.fillMaxWidth(),
+            text = text,
+            onClick = onClick,
+            enabled = enabled,
+            style = com.itos.coui.button.CouiButtonStyle.Primary,
         )
     }
 }
@@ -603,21 +604,18 @@ fun CouiTextButton(
     filled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier
-            .clip(shape)
-            .then(
-                if (filled) Modifier
-                    .background(CouiTheme.colors.surfaceVariant)
-                    .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-                else Modifier,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    ) {
-        CouiText(text, style = CouiTheme.type.label, color = color)
-    }
+    // 官方 COUI 胶囊按钮：filled = Secondary（带底色），否则 Transparent。
+    // color 参数官方不支持单独染色，保留签名兼容调用点。
+    com.itos.coui.button.Button(
+        modifier = modifier,
+        text = text,
+        onClick = onClick,
+        style = if (filled) {
+            com.itos.coui.button.CouiButtonStyle.Secondary
+        } else {
+            com.itos.coui.button.CouiButtonStyle.Transparent
+        },
+    )
 }
 
 @Composable
