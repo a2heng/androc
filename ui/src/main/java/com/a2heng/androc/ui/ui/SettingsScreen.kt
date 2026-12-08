@@ -52,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.connectionKindOf
+import com.itos.coui.menu.couiMenuAnchor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,26 +94,35 @@ fun SettingsScreen(model: AppModel) {
             )
             // ------------------------------------------------------------ 连接
             SettingGroup(title = "连接") {
-                CouiListItem(
-                    // 标题就是当前连接类型（会随连接变化），地址单独一行，不再挤在一起。
-                    connectionKindOf(model.serverUrl).label + "服务器",
-                    subtitle = model.serverUrl,
-                    onClick = { showServers = true },
-                    trailing = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (model.password.isNotBlank()) {
-                                CouiGlyph(CouiIcon.Lock, tint = Coui.label(), size = 14)
+                val anchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
+                Box(Modifier.couiMenuAnchor(anchor)) {
+                    CouiListItem(
+                        // 标题就是当前连接类型（会随连接变化），地址单独一行，不再挤在一起。
+                        connectionKindOf(model.serverUrl).label + "服务器",
+                        subtitle = model.serverUrl,
+                        onClick = { anchor.open { showServers = true } },
+                        trailing = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (model.password.isNotBlank()) {
+                                    CouiGlyph(CouiIcon.Lock, tint = Coui.label(), size = 14)
+                                }
+                                if (model.serverVersion.isNotBlank()) {
+                                    CouiTag("v${model.serverVersion}")
+                                }
+                                Chevron()
                             }
-                            if (model.serverVersion.isNotBlank()) {
-                                CouiTag("v${model.serverVersion}")
-                            }
-                            Chevron()
-                        }
-                    },
-                )
+                        },
+                    )
+                    ServerMenu(
+                        model = model,
+                        expanded = showServers,
+                        onDismiss = { showServers = false },
+                        anchor = anchor,
+                    )
+                }
                 SettingsDivider()
                 CouiListItem(
                     "连接 Provider / API",
@@ -367,9 +377,6 @@ fun SettingsScreen(model: AppModel) {
                 onDismiss = { showAgentPicker = false },
             )
         }
-        if (showServers) {
-            ServerSwitchDialog(model) { showServers = false }
-        }
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
         }
@@ -512,10 +519,10 @@ private fun ThemeColorDialog(
     onDismiss: () -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
-    val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     // 系统强调色：点「跟随系统取色」直接把调色盘拨过去，所见即所得。
-    val systemAccent = remember(context) {
-        runCatching { Color(context.getColor(android.R.color.system_accent1_500)) }
+    val systemAccent = remember(resources) {
+        runCatching { Color(resources.getColor(android.R.color.system_accent1_500, null)) }
             .getOrDefault(Color(0xFF7AA2F7))
     }
     AppDialog(

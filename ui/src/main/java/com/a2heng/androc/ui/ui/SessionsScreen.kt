@@ -46,6 +46,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import com.itos.coui.menu.CouiMenuItem
+import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -239,7 +240,18 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 2) {
-                        TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
+                        val serverAnchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
+                        Box(Modifier.couiMenuAnchor(serverAnchor)) {
+                            TopBarCircle(Icons.Rounded.Dns, "切换服务器") {
+                                serverAnchor.open { showServers = true }
+                            }
+                            ServerMenu(
+                                model = model,
+                                expanded = showServers,
+                                onDismiss = { showServers = false },
+                                anchor = serverAnchor,
+                            )
+                        }
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 3) {
@@ -373,9 +385,6 @@ fun SessionsScreen(
                     }
                 }
             }
-        }
-        if (showServers) {
-            ServerSwitchDialog(model) { showServers = false }
         }
     }
 }

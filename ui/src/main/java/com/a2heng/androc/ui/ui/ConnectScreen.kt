@@ -204,7 +204,7 @@ fun ConnectScreen(model: AppModel) {
                                 lanScheme = it
                             },
                             label = "协议",
-                            modifier = Modifier.width(92.dp),
+                            modifier = Modifier.width(96.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         CouiField(
@@ -231,7 +231,7 @@ fun ConnectScreen(model: AppModel) {
                             label = "端口",
                             placeholder = "4096",
                             keyboardType = KeyboardType.Number,
-                            modifier = Modifier.width(84.dp),
+                            modifier = Modifier.width(76.dp),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -381,7 +381,7 @@ fun ConnectScreen(model: AppModel) {
                                 options = listOf("https", "http"),
                                 onSelect = { remoteScheme = it },
                                 label = "协议",
-                                modifier = Modifier.width(92.dp),
+                                modifier = Modifier.width(96.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             CouiField(
@@ -399,7 +399,7 @@ fun ConnectScreen(model: AppModel) {
                                 label = "端口",
                                 placeholder = "4096",
                                 keyboardType = KeyboardType.Number,
-                                modifier = Modifier.width(84.dp),
+                                modifier = Modifier.width(76.dp),
                             )
                         }
                         Spacer(Modifier.height(10.dp))

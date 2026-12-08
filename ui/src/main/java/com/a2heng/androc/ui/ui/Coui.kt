@@ -324,37 +324,59 @@ fun CouiSelect(
     var open by remember { mutableStateOf(false) }
     // 官方菜单锚点：点击位置决定菜单弹出的位置。
     val anchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
-    Box(modifier.couiMenuAnchor(anchor)) {
-        // 和普通输入框同一个外观：官方 COUI TextField（只读）+ 行尾箭头。
-        com.itos.coui.textfield.TextField(
-            modifier = Modifier.fillMaxWidth(),
-            value = optionLabel(value),
-            onValueChange = {},
-            readOnly = true,
-            title = label,
-            trailing = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label()) },
-        )
+    Column(modifier) {
+        if (label != null) {
+            CouiText(
+                label,
+                style = CouiTheme.type.labelSmall,
+                color = Coui.label(),
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+            )
+        }
+        val shape = RoundedCornerShape(14.dp)
         Box(
             Modifier
-                .matchParentSize()
-                .clickable { anchor.open { open = true } },
-        )
-        com.itos.coui.menu.Menu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            anchor = anchor,
-            items = options.map { option ->
-                com.itos.coui.menu.CouiMenuItem(
-                    value = option,
-                    text = optionLabel(option),
-                    selected = option == value,
-                )
-            },
-            onItemClick = { item ->
-                open = false
-                onSelect(item.value)
-            },
-        )
+                .fillMaxWidth()
+                .clip(shape)
+                .background(CouiTheme.colors.surface)
+                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                .couiMenuAnchor(anchor),
+        ) {
+            // 和普通输入框同一个外观：官方 COUI TextField（只读）+ 行尾箭头。
+            com.itos.coui.textfield.TextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = optionLabel(value),
+                onValueChange = {},
+                readOnly = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 12.dp,
+                    vertical = 12.dp,
+                ),
+                textStyle = CouiTheme.type.label,
+                trailing = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label(), size = 16) },
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable { anchor.open { open = true } },
+            )
+            com.itos.coui.menu.Menu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                anchor = anchor,
+                items = options.map { option ->
+                    com.itos.coui.menu.CouiMenuItem(
+                        value = option,
+                        text = optionLabel(option),
+                        selected = option == value,
+                    )
+                },
+                onItemClick = { item ->
+                    open = false
+                    onSelect(item.value)
+                },
+            )
+        }
     }
 }
 
@@ -477,6 +499,12 @@ fun CouiTextField(
                 minLines = 1,
                 maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
                 keyboardOptions = keyboardOptions,
+                // 比默认 16dp 更紧凑：窄列（端口、协议）里长数字/地址才不会被裁掉。
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 12.dp,
+                    vertical = 12.dp,
+                ),
+                textStyle = CouiTheme.type.label,
                 visualTransformation = visualTransformation ?: if (password) {
                     PasswordVisualTransformation()
                 } else {

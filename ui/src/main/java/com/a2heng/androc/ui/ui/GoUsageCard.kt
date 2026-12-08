@@ -214,10 +214,10 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
     val forecast = (current * totalDays / elapsed).coerceAtLeast(current)
     val maxY = ((maxOf(100.0, current, forecast) * 1.08 / 10.0).let { kotlin.math.ceil(it) } * 10.0)
         .coerceAtLeast(10.0)
-    val line = MaterialTheme.colorScheme.onSurface
-    val forecastColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val line = goQuotaColor(current, dark)
+    val forecastColor = if (forecast > 100.0) goQuotaColor(100.0, dark)
+    else MaterialTheme.colorScheme.onSurfaceVariant
     val frameColor = MaterialTheme.colorScheme.outlineVariant
-    val limitColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -241,7 +241,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                     maxLines = 1,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     // 百分比长度固定（如 12.3% / 100.0%），预留最长值，数字变化时不挤动布局。
-                    modifier = Modifier.width(72.dp),
+                    modifier = Modifier.width(92.dp),
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -264,7 +264,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                 // 100% 额度线
                 val yLimit = y(100.0)
                 drawLine(
-                    color = limitColor.copy(alpha = 0.45f),
+                    color = goQuotaColor(100.0, dark).copy(alpha = 0.55f),
                     start = Offset(left, yLimit),
                     end = Offset(right, yLimit),
                     strokeWidth = 1.dp.toPx(),
@@ -275,7 +275,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                     left,
                     (yLimit - 2.dp.toPx()).coerceAtLeast(10.dp.toPx()),
                     android.graphics.Paint().apply {
-                        color = limitColor.copy(alpha = 0.7f).toArgb()
+                        color = goQuotaColor(100.0, dark).copy(alpha = 0.8f).toArgb()
                         textSize = 9.dp.toPx()
                         isAntiAlias = true
                     },
