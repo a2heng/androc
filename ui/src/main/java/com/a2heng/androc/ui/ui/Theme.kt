@@ -24,6 +24,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiTheme as CouiKitTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 // ---------------------------------------------------------------------------
 // 默认是黑白灰（不抢内容），主题色可在设置里换成 Material You 或预设色。
@@ -297,11 +300,34 @@ fun OcTheme(
             container = colors.surfaceVariant,
             card = if (dark) colors.surfaceVariant else colors.surface,
         ) {
+            val miuixColors = androidx.compose.runtime.remember(dark, colors) {
+                if (dark) {
+                    top.yukonga.miuix.kmp.theme.darkColorScheme(
+                        primary = colors.primary,
+                        onPrimary = colors.onPrimary,
+                        background = colors.background,
+                        onBackground = colors.onBackground,
+                        surface = colors.surface,
+                        onSurface = colors.onSurface,
+                    )
+                } else {
+                    top.yukonga.miuix.kmp.theme.lightColorScheme(
+                        primary = colors.primary,
+                        onPrimary = colors.onPrimary,
+                        background = colors.background,
+                        onBackground = colors.onBackground,
+                        surface = colors.surface,
+                        onSurface = colors.onSurface,
+                    )
+                }
+            }
             MaterialTheme(
                 colorScheme = colors,
                 typography = CouiTypography,
                 shapes = CouiShapes,
-                content = content,
+                content = {
+                    MiuixTheme(colors = miuixColors) { content() }
+                },
             )
         }
     }

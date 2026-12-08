@@ -64,6 +64,9 @@ dependencies {
     implementation("io.github.itoseo:coui:17.0.0")
     implementation("io.github.itoseo:coui-icons:17.0.0")
 
+    // Miuix：新的整套 UI 组件库（Android 产物）。
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
+
     implementation("org.connectbot:termlib:0.3.16")
 
     // 图片缩放手势（双指缩放 / 双击 / 边界回弹）直接用 Telephoto，

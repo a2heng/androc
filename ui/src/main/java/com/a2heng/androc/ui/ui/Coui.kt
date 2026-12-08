@@ -301,12 +301,15 @@ fun CouiText(
     maxLines: Int = Int.MAX_VALUE,
     textAlign: TextAlign? = null,
 ) {
-    BasicText(
+    // 官方 Miuix Text，样式由我们传（保持现有字阶），其余交给库。
+    top.yukonga.miuix.kmp.basic.Text(
         text = text,
-        style = style.copy(color = color, textAlign = textAlign ?: TextAlign.Unspecified),
+        modifier = modifier,
+        color = color,
+        textAlign = textAlign,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+        style = style,
     )
 }
 
@@ -562,11 +565,11 @@ fun CouiSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 官方 COUI 开关：自带滑动/拖动动画与触觉反馈。
-    com.itos.coui.switch.Switch(
-        modifier = modifier,
+    // 官方 Miuix 开关。
+    top.yukonga.miuix.kmp.basic.Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
+        modifier = modifier,
     )
 }
 
@@ -600,31 +603,23 @@ fun CouiActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val style = when {
-        primary -> com.itos.coui.button.CouiButtonStyle.Primary
-        else -> com.itos.coui.button.CouiButtonStyle.Secondary
-    }
-    val colors = if (destructive) {
-        val base = com.itos.coui.button.CouiButtonDefaults.secondaryColors()
-        base.copy(
-            content = CouiTheme.colors.error,
-            disabledContent = CouiTheme.colors.error.copy(alpha = 0.4f),
-        )
-    } else {
-        when (style) {
-            com.itos.coui.button.CouiButtonStyle.Primary ->
-                com.itos.coui.button.CouiButtonDefaults.primaryColors()
-            else -> com.itos.coui.button.CouiButtonDefaults.secondaryColors()
-        }
-    }
-    com.itos.coui.button.Button(
-        modifier = modifier,
-        text = text,
+    top.yukonga.miuix.kmp.basic.Button(
         onClick = onClick,
+        modifier = modifier,
         enabled = enabled,
-        style = style,
-        colors = colors,
-    )
+        colors = when {
+            destructive -> top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
+                contentColor = CouiTheme.colors.error,
+            )
+            primary -> top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()
+            else -> top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors()
+        },
+    ) {
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+        )
+    }
 }
 
 @Composable
@@ -635,17 +630,11 @@ fun CouiTextButton(
     filled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    // 官方 COUI 胶囊按钮：filled = Secondary（带底色），否则 Transparent。
-    // color 参数官方不支持单独染色，保留签名兼容调用点。
-    com.itos.coui.button.Button(
-        modifier = modifier,
+    top.yukonga.miuix.kmp.basic.TextButton(
         text = text,
         onClick = onClick,
-        style = if (filled) {
-            com.itos.coui.button.CouiButtonStyle.Secondary
-        } else {
-            com.itos.coui.button.CouiButtonStyle.Transparent
-        },
+        modifier = modifier,
+        textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
     )
 }
 
@@ -682,22 +671,17 @@ private fun CouiIconButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier
-            .size(36.dp)
-            .clip(shape)
-            .then(
-                if (filled) {
-                    Modifier
-                        .background(CouiTheme.colors.accent.copy(alpha = 0.10f))
-                        .border(1.dp, CouiTheme.colors.accent.copy(alpha = 0.18f), shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    top.yukonga.miuix.kmp.basic.IconButton(
+        onClick = onClick,
+        modifier = modifier,
+        backgroundColor = if (filled) {
+            CouiTheme.colors.accent.copy(alpha = 0.10f)
+        } else {
+            Color.Unspecified
+        },
+        cornerRadius = 10.dp,
+        minHeight = 36.dp,
+        minWidth = 36.dp,
     ) {
         content()
     }
@@ -707,23 +691,18 @@ private fun CouiIconButton(
 
 @Composable
 fun CouiSpinner(size: Int = 16, color: Color = Coui.accent()) {
-    Canvas(Modifier.size(size.dp)) {
-        val stroke = this.size.width * 0.12f
-        drawArc(
-            color = color,
-            startAngle = -90f,
-            sweepAngle = 280f,
-            useCenter = false,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
-        )
-    }
+    // 官方 Miuix 圆形进度（不确定态）。
+    top.yukonga.miuix.kmp.basic.CircularProgressIndicator(
+        modifier = Modifier.size(size.dp),
+        progress = null,
+        size = size.dp,
+    )
 }
 
 /* -------------------------------------------------------------- segmented */
 
 /**
- * COUI 胶囊分段选择器：API 34+ 直接用官方 SegmentedControl，
- * 31–33 用同外观的滑块等价实现（官方组件本身要求 34+）。
+ * 胶囊组合按钮：官方 Miuix TabRow，内部滑块跟随选择移动。
  */
 @Composable
 fun CouiSegmented(
@@ -733,62 +712,12 @@ fun CouiSegmented(
     modifier: Modifier = Modifier,
 ) {
     if (labels.isEmpty()) return
-    val index = selectedIndex.coerceIn(labels.indices)
-    if (android.os.Build.VERSION.SDK_INT >= 34) {
-        com.itos.coui.segmentbutton.SegmentedControl(
-            modifier = modifier.fillMaxWidth(),
-            labels = labels,
-            selectedIndex = index,
-            onSelected = onSelected,
-        )
-        return
-    }
-    val colors = CouiTheme.colors
-    val shape = RoundedCornerShape(percent = 50)
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(shape)
-            .background(if (colors.dark) Color(0x1FFFFFFF) else Color(0x0F000000))
-            .padding(4.dp),
-    ) {
-        val cell = maxWidth / labels.size
-        val offset by androidx.compose.animation.core.animateDpAsState(
-            targetValue = cell * index,
-            animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.78f,
-                stiffness = 420f,
-            ),
-            label = "coui-segment",
-        )
-        Box(
-            Modifier
-                .offset(x = offset)
-                .width(cell)
-                .fillMaxHeight()
-                .clip(shape)
-                .background(if (colors.dark) Color(0x33FFFFFF) else Color(0xB2FFFFFF)),
-        )
-        Row(Modifier.fillMaxSize()) {
-            labels.forEachIndexed { i, label ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelected(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CouiText(
-                        label,
-                        style = CouiTheme.type.labelSmall,
-                        color = if (i == index) colors.onSurface else colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
+    top.yukonga.miuix.kmp.basic.TabRow(
+        tabs = labels,
+        selectedTabIndex = selectedIndex.coerceIn(labels.indices),
+        onTabSelected = onSelected,
+        modifier = modifier,
+    )
 }
 
 /* ------------------------------------------------------------------- tag */
@@ -817,11 +746,31 @@ fun CouiLoadingDialog(
     text: String,
     onCancel: (() -> Unit)? = null,
 ) {
-    com.itos.coui.dialog.LoadingDialog(
-        visible = true,
-        message = text,
-        onDismissRequest = onCancel,
-    )
+    val shape = RoundedCornerShape(24.dp)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { onCancel?.invoke() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = onCancel != null,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Column(
+            Modifier
+                .clip(shape)
+                .background(CouiTheme.colors.surface)
+                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CouiSpinner(size = 28)
+            Spacer(Modifier.height(12.dp))
+            CouiText(text, style = CouiTheme.type.bodySmall, color = Coui.label())
+            if (onCancel != null) {
+                Spacer(Modifier.height(10.dp))
+                CouiTextButton("取消", onClick = onCancel)
+            }
+        }
+    }
 }
 
 /** 和 CouiField 同高（48dp）的次级按钮，用来把「扫码」对齐到端口/协议输入框。 */
@@ -832,22 +781,19 @@ fun CouiFieldButton(
     modifier: Modifier = Modifier,
     icon: CouiIcon? = null,
 ) {
-    val shape = RoundedCornerShape(Coui.radiusField)
-    Row(
-        modifier
-            .height(Coui.fieldHeight)
-            .clip(shape)
-            .background(CouiTheme.colors.surface)
-            .border(1.dp, CouiTheme.colors.outline, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    top.yukonga.miuix.kmp.basic.Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
     ) {
         if (icon != null) {
             CouiGlyph(icon, tint = CouiTheme.colors.accent, size = 17)
             Spacer(Modifier.width(6.dp))
         }
-        CouiText(text, style = CouiTheme.type.label, color = CouiTheme.colors.onSurface, maxLines = 1)
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            maxLines = 1,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+        )
     }
 }

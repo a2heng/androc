@@ -66,3 +66,6 @@
 [submodule "reference/coui"]
 	path = reference/coui
 	url = https://github.com/ItosEO/COUI-Kit.git
+[submodule "reference/miuix"]
+	path = reference/miuix
+	url = https://github.com/compose-miuix-ui/miuix.git
