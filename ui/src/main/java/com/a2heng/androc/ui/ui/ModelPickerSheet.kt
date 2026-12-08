@@ -189,16 +189,7 @@ fun ModelPickerSheet(
     )
 }
 
-/** 弹窗里的小分组卡片：比页面卡片更浅一层，行之间不用再加外边距。 */
-@Composable
-private fun CouiGroup(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(14.dp)),
-        content = content,
-    )
-}
+/** 弹窗里的小分组卡片由 Coui.kt 的 CouiGroup 提供。 */
 
 @Composable
 private fun VariantChip(label: String, selected: Boolean, onClick: () -> Unit) {

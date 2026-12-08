@@ -1,23 +1,9 @@
 package com.a2heng.androc.ui.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.agentDescription
 import com.a2heng.androc.ui.data.agentLabel
@@ -61,71 +47,43 @@ fun AgentPickerSheet(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                "选择模式",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
+        title = { CouiText("选择模式", style = CouiTheme.type.title) },
         text = {
             if (agents.isEmpty()) {
-                Text(
+                CouiText(
                     "没有可用的模式",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.body,
+                    color = Coui.label(),
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             } else {
-                Column(
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
-                ) {
-                    agents.forEach { item ->
-                        val selected = item.id == selectedId
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (selected) AndrocColor.MediumStrong else AndrocColor.Medium,
-                                    RoundedCornerShape(12.dp),
-                                )
-                                .clickableNoRipple { onPick(item.id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) AndrocColor.Deep
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                                if (item.description.isNotBlank()) {
-                                    Text(
-                                        item.description,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = "当前",
-                                    tint = AndrocColor.Deep,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                CouiGroup {
+                    agents.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                Modifier.padding(horizontal = 14.dp),
+                                color = CouiTheme.colors.outlineVariant.copy(
+                                    alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+                                ),
+                            )
                         }
+                        val selected = item.id == selectedId
+                        CouiListItem(
+                            item.title,
+                            subtitle = item.description.ifBlank { null },
+                            onClick = { onPick(item.id) },
+                            trailing = if (selected) {
+                                { CouiGlyph(CouiIcon.Check, tint = Coui.accent(), size = 16) }
+                            } else {
+                                null
+                            },
+                        )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            CouiActionButton("关闭", onClick = onDismiss)
         },
         contentHeight = 220.dp,
     )

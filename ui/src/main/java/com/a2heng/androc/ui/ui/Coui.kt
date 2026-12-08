@@ -421,6 +421,21 @@ fun CouiCard(
     )
 }
 
+/** 弹窗/页面里的内嵌分组：比卡片浅一层的实色块，行之间自己加分隔线。 */
+@Composable
+fun CouiGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CouiTheme.colors.surfaceVariant),
+        content = content,
+    )
+}
+
 @Composable
 fun CouiSection(
     title: String,

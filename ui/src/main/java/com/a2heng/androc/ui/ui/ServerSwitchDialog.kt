@@ -1,22 +1,9 @@
 package com.a2heng.androc.ui.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
 
@@ -25,69 +12,54 @@ import com.a2heng.androc.ui.data.AppModel
 fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                "切换服务器",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
+        title = { CouiText("切换服务器", style = CouiTheme.type.title) },
         text = {
             if (model.savedConnections.isEmpty()) {
-                Text(
+                CouiText(
                     "还没有保存的服务器。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.body,
+                    color = Coui.label(),
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    model.savedConnectionsSorted().forEach { saved ->
-                        val active = saved.url == model.serverUrl
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(AndrocColor.Medium, RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onDismiss()
-                                    model.switchTo(saved)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    hostLabel(saved.url),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    "${saved.kind.label} · ${saved.url}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (active) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "当前",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                CouiGroup {
+                    model.savedConnectionsSorted().forEachIndexed { index, saved ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                Modifier.padding(horizontal = 14.dp),
+                                color = CouiTheme.colors.outlineVariant.copy(
+                                    alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+                                ),
+                            )
                         }
+                        val active = saved.url == model.serverUrl
+                        CouiListItem(
+                            hostLabel(saved.url),
+                            subtitle = "${saved.kind.label} · ${saved.url}",
+                            onClick = {
+                                onDismiss()
+                                model.switchTo(saved)
+                            },
+                            trailing = if (active) {
+                                { CouiTag("当前", color = Coui.accent()) }
+                            } else {
+                                null
+                            },
+                        )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            CouiActionButton("关闭", primary = true, onClick = onDismiss)
         },
         dismissButton = {
-            TextButton(onClick = {
-                onDismiss()
-                model.disconnect()
-            }) { Text("打开登录页") }
+            CouiActionButton(
+                "打开登录页",
+                onClick = {
+                    onDismiss()
+                    model.disconnect()
+                },
+            )
         },
         contentHeight = 300.dp,
     )
