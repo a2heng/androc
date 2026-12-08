@@ -14,7 +14,7 @@ import com.a2heng.androc.ui.data.AppModel
  */
 @Composable
 fun StandalonePage(model: AppModel, content: @Composable () -> Unit) {
-    OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
+    OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
         Surface(
             // Surface 要铺到状态栏后面，否则系统状态栏区域会露出窗口的黑色背景。
             modifier = Modifier.fillMaxSize(),

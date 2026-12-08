@@ -152,14 +152,21 @@ fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18, modifi
                 )
             }
             CouiIcon.Delete -> {
-                drawLine(tint, Offset(w * 0.26f, h * 0.3f), Offset(w * 0.74f, h * 0.3f), stroke.width, StrokeCap.Round)
-                drawRoundRect(
-                    tint, topLeft = Offset(w * 0.32f, h * 0.36f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.36f, h * 0.46f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.08f),
-                    style = Stroke(width = stroke.width),
-                )
-                drawLine(tint, Offset(w * 0.42f, h * 0.22f), Offset(w * 0.58f, h * 0.22f), stroke.width, StrokeCap.Round)
+                // 标准垃圾桶：提手 + 盖线 + 略微收窄的桶身 + 两条内线。
+                drawLine(tint, Offset(w * 0.2f, h * 0.28f), Offset(w * 0.8f, h * 0.28f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.4f, h * 0.2f), Offset(w * 0.6f, h * 0.2f), stroke.width, StrokeCap.Round)
+                val body = Path().apply {
+                    moveTo(w * 0.3f, h * 0.34f)
+                    lineTo(w * 0.7f, h * 0.34f)
+                    lineTo(w * 0.66f, h * 0.8f)
+                    quadraticTo(w * 0.655f, h * 0.86f, w * 0.6f, h * 0.86f)
+                    lineTo(w * 0.4f, h * 0.86f)
+                    quadraticTo(w * 0.345f, h * 0.86f, w * 0.34f, h * 0.8f)
+                    close()
+                }
+                drawPath(body, tint, style = Stroke(width = stroke.width, join = StrokeJoin.Round))
+                drawLine(tint, Offset(w * 0.44f, h * 0.44f), Offset(w * 0.45f, h * 0.74f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.56f, h * 0.44f), Offset(w * 0.55f, h * 0.74f), stroke.width, StrokeCap.Round)
             }
             CouiIcon.CheckCircle -> {
                 drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke.width))
@@ -394,30 +401,15 @@ fun CouiPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    icon: (@Composable () -> Unit)? = null,
 ) {
-    // 官方 COUI 主按钮；图标槽官方没有对应参数，保留在按钮上方由调用方自行排。
-    if (icon != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon()
-            Spacer(Modifier.width(8.dp))
-            com.itos.coui.button.Button(
-                modifier = modifier,
-                text = text,
-                onClick = onClick,
-                enabled = enabled,
-                style = com.itos.coui.button.CouiButtonStyle.Primary,
-            )
-        }
-    } else {
-        com.itos.coui.button.Button(
-            modifier = modifier.fillMaxWidth(),
-            text = text,
-            onClick = onClick,
-            enabled = enabled,
-            style = com.itos.coui.button.CouiButtonStyle.Primary,
-        )
-    }
+    // 官方 COUI 主按钮（只有文字，没有图标槽）。
+    com.itos.coui.button.Button(
+        modifier = modifier.fillMaxWidth(),
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        style = com.itos.coui.button.CouiButtonStyle.Primary,
+    )
 }
 
 /* -------------------------------------------------------------------- card */

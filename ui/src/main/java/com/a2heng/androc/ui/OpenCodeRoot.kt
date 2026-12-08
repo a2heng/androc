@@ -83,7 +83,7 @@ fun OpenCodeMobileRoot(
         // 退到后台：空闲时暂停 SSE 省电；有回合在跑则保持到结束。
         model.onBackground()
     }
-    OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
+    OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
         LaunchedEffect(shared) {
             shared?.let {
                 model.applyShare(it.text, it.image)

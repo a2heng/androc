@@ -120,7 +120,7 @@ private val MonoLight = lightColorScheme(
     onSecondaryContainer = Color(0xFF23272E),
     tertiary = Color(0xFF7A8089),
     onTertiary = Color.White,
-    background = Color(0xFFF5F5F7),
+    background = Color(0xFFF0F1F2),
     onBackground = Color(0xFF141416),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF141416),
@@ -242,6 +242,7 @@ fun contextUsageColor(pct: Double, dark: Boolean): Color = when {
 fun OcTheme(
     themeMode: String = "mono",
     appearance: String = "system",
+    customColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -252,8 +253,10 @@ fun OcTheme(
     }
     val context = LocalContext.current
     // 主题色只随模式/预设变化重算，避免每次重组都新建 ColorScheme。
-    val colors: ColorScheme = androidx.compose.runtime.remember(dark, themeMode) {
+    val colors: ColorScheme = androidx.compose.runtime.remember(dark, themeMode, customColor) {
         when {
+            themeMode == "custom" && customColor != null ->
+                if (dark) darkPreset(customColor) else lightPreset(customColor)
             themeMode == "dynamic" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             dark -> DarkAccents[themeMode]?.let(::darkPreset) ?: MonoDark
@@ -284,7 +287,8 @@ fun OcTheme(
             onSurfaceVariant = colors.onSurfaceVariant,
             outlineVariant = colors.outlineVariant,
             background = colors.background,
-            card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+            // 分组卡片要一眼能和页面底色分开：深色下用 surfaceVariant，不靠 10% 白。
+            card = if (dark) colors.surfaceVariant else colors.surface,
         ),
     ) {
         CouiTheme(
@@ -294,7 +298,7 @@ fun OcTheme(
             background = colors.background,
             surface = colors.surface,
             container = colors.surfaceVariant,
-            card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+            card = if (dark) colors.surfaceVariant else colors.surface,
         ) {
             MaterialTheme(
                 colorScheme = colors,

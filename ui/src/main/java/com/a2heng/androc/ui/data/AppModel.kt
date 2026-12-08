@@ -306,8 +306,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var bubblePosition by mutableStateOf(prefs.getString("bubble_position", "bottom") ?: "bottom")
         private set
 
-    /** 主题色：mono（默认）/ dynamic（Material You）/ blue / purple / orange / cyan */
+    /** 主题色：mono（默认）/ dynamic（Material You）/ custom（自定义强调色）/ 预设色名 */
     var themeMode by mutableStateOf(prefs.getString("theme_mode", "mono") ?: "mono")
+        private set
+
+    /** 自定义强调色（ARGB）。themeMode == "custom" 时生效。 */
+    var themeCustomColor by mutableStateOf(prefs.getLong("theme_custom_color", 0xFF8FA3B8))
         private set
 
     /** 外观：system（默认）/ light / dark */
@@ -1263,6 +1267,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun updateThemeMode(mode: String) {
         themeMode = mode
         prefs.edit().putString("theme_mode", mode).apply()
+    }
+
+    /** 选色盘应用：保存自定义颜色并切到 custom。 */
+    fun updateThemeCustomColor(argb: Long) {
+        themeCustomColor = argb
+        themeMode = "custom"
+        prefs.edit()
+            .putLong("theme_custom_color", argb)
+            .putString("theme_mode", "custom")
+            .apply()
     }
 
     fun updateAppearance(mode: String) {

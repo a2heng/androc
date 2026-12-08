@@ -45,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import com.itos.coui.menu.CouiMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -234,20 +235,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 3) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .background(AndrocColor.Soft, CircleShape)
-                                .clickableNoRipple(onNewSession),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = "新建会话",
-                                modifier = Modifier.size(21.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                        TopBarCircle(Icons.Rounded.Add, "新建会话", accent = true, onClick = onNewSession)
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 4) {
@@ -271,117 +259,39 @@ fun SessionsScreen(
                         if (firstVisible <= 6) Spacer(Modifier.width(10.dp))
                         Box {
                             TopBarCircle(Icons.Rounded.MoreVert, "更多") { showMore = true }
-                            DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                            val moreItems = buildList {
                                 if (firstVisible > 0) {
-                                    // 两种排序都列出来，当前使用的标色，点击直接切到对应方式。
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "按时间排序",
-                                                color = if (!grouped) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.Schedule,
-                                                null,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = if (!grouped) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMore = false
-                                            model.updateSessionsGroupByFolder(false)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "按文件夹排序",
-                                                color = if (grouped) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.FolderOpen,
-                                                null,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = if (grouped) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMore = false
-                                            model.updateSessionsGroupByFolder(true)
-                                        },
-                                    )
-                                    HorizontalDivider()
+                                    // 两种排序都列出来，当前使用的打勾，点击直接切到对应方式。
+                                    add(CouiMenuItem("time", "按时间排序", Icons.Rounded.Schedule, selected = !grouped))
+                                    add(CouiMenuItem("folder", "按文件夹排序", Icons.Rounded.FolderOpen, selected = grouped))
                                 }
                                 if (firstVisible > 1) {
-                                    DropdownMenuItem(
-                                        text = { Text("搜索") },
-                                        leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            searchOpen = true
-                                        },
-                                    )
+                                    add(CouiMenuItem("search", "搜索", Icons.Rounded.Search, dividerBefore = true))
                                 }
-                                if (firstVisible > 2) {
-                                    DropdownMenuItem(
-                                        text = { Text("切换服务器") },
-                                        leadingIcon = { Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            showServers = true
-                                        },
-                                    )
-                                }
-                                if (firstVisible > 3) {
-                                    DropdownMenuItem(
-                                        text = { Text("新建会话") },
-                                        leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            onNewSession()
-                                        },
-                                    )
-                                }
-                                if (firstVisible > 4) HorizontalDivider()
-                                if (firstVisible > 4) {
-                                    DropdownMenuItem(
-                                        text = { Text("文件") },
-                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            com.a2heng.androc.ui.FilesActivity.start(context)
-                                        },
-                                    )
-                                }
-                                if (firstVisible > 5) {
-                                    DropdownMenuItem(
-                                        text = { Text("终端") },
-                                        leadingIcon = { Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            com.a2heng.androc.ui.TerminalActivity.start(context)
-                                        },
-                                    )
-                                }
-                                if (firstVisible > 6) {
-                                    DropdownMenuItem(
-                                        text = { Text("设置") },
-                                        leadingIcon = { Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showMore = false
-                                            com.a2heng.androc.ui.SettingsActivity.start(context)
-                                        },
-                                    )
-                                }
+                                if (firstVisible > 2) add(CouiMenuItem("server", "切换服务器", Icons.Rounded.Dns))
+                                if (firstVisible > 3) add(CouiMenuItem("new", "新建会话", Icons.Rounded.Add))
+                                if (firstVisible > 4) add(CouiMenuItem("files", "文件", Icons.Rounded.FolderOpen, dividerBefore = true))
+                                if (firstVisible > 5) add(CouiMenuItem("terminal", "终端", Icons.Rounded.Terminal))
+                                if (firstVisible > 6) add(CouiMenuItem("settings", "设置", Icons.Rounded.Settings))
                             }
+                            com.itos.coui.menu.Menu(
+                                expanded = showMore,
+                                onDismissRequest = { showMore = false },
+                                items = moreItems,
+                                onItemClick = { item ->
+                                    showMore = false
+                                    when (item.value) {
+                                        "time" -> model.updateSessionsGroupByFolder(false)
+                                        "folder" -> model.updateSessionsGroupByFolder(true)
+                                        "search" -> searchOpen = true
+                                        "server" -> showServers = true
+                                        "new" -> onNewSession()
+                                        "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
+                                        "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                        "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -466,13 +376,14 @@ fun SessionsScreen(
 private fun TopBarCircle(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
+    accent: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(AndrocColor.MediumStrong)
+            .background(if (accent) Coui.accent() else CouiTheme.colors.surfaceVariant)
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -480,7 +391,7 @@ private fun TopBarCircle(
             icon,
             contentDescription = description,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            tint = if (accent) Coui.onAccent() else CouiTheme.colors.onSurface,
         )
     }
 }

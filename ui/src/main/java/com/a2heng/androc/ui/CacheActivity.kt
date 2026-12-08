@@ -41,7 +41,7 @@ class CacheActivity : ComponentActivity() {
         )
         model.openCache(session)
         setContent {
-            OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
+            OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

@@ -60,8 +60,8 @@ fun SettingsScreen(model: AppModel) {
     var showAgentPicker by remember { mutableStateOf(false) }
     var showServers by remember { mutableStateOf(false) }
     var showProviderConnect by remember { mutableStateOf(false) }
-    // 主题色先选中草稿，在卡片里预览后再应用。
-    var pendingTheme by remember { mutableStateOf<String?>(null) }
+    // 强调色先选中草稿，在卡片里预览后再应用。
+    var pendingTheme by remember { mutableStateOf<Color?>(null) }
     LaunchedEffect(Unit) {
         model.loadMeta()
     }
@@ -88,13 +88,24 @@ fun SettingsScreen(model: AppModel) {
             )
             // ------------------------------------------------------------ 连接
             SettingGroup(title = "连接") {
-                val version = model.serverVersion.takeIf { it.isNotBlank() }?.let { " · v$it" }.orEmpty()
-                val auth = if (model.password.isBlank()) "" else " · Basic"
                 CouiListItem(
                     "服务器",
-                    subtitle = connectionKindOf(model.serverUrl).label + " · " + model.serverUrl + version + auth,
+                    subtitle = connectionKindOf(model.serverUrl).label + " · " + model.serverUrl,
                     onClick = { showServers = true },
-                    trailing = { Chevron() },
+                    trailing = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (model.password.isNotBlank()) {
+                                CouiGlyph(CouiIcon.Lock, tint = Coui.label(), size = 14)
+                            }
+                            if (model.serverVersion.isNotBlank()) {
+                                CouiTag("v${model.serverVersion}")
+                            }
+                            Chevron()
+                        }
+                    },
                 )
             }
 
@@ -145,16 +156,26 @@ fun SettingsScreen(model: AppModel) {
                     AppearanceTile("深色", "dark", model.appearance == "dark", Modifier.weight(1f)) { model.updateAppearance("dark") }
                 }
                 SettingsDivider()
+                val accent = if (model.themeMode == "custom") {
+                    Color(model.themeCustomColor.toInt())
+                } else {
+                    themeAccentColor(model.themeMode, CouiTheme.colors.dark)
+                }
                 CouiListItem(
                     "强调色",
-                    subtitle = themeColorSummary(model.themeMode, CouiTheme.colors.dark),
-                    onClick = { pendingTheme = model.themeMode },
+                    subtitle = when (model.themeMode) {
+                        "dynamic" -> "跟随系统取色"
+                        "mono" -> "黑白灰 · ${accent.hex()}"
+                        "custom" -> accent.hex()
+                        else -> "${themePresetLabel(model.themeMode)} · ${accent.hex()}"
+                    },
+                    onClick = { pendingTheme = accent },
                     trailing = {
                         Box(
                             Modifier
                                 .size(22.dp)
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(themeBrush(model.themeMode, CouiTheme.colors.dark))
+                                .background(accent)
                                 .border(1.dp, CouiTheme.colors.outlineVariant, RoundedCornerShape(7.dp)),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -352,12 +373,11 @@ fun SettingsScreen(model: AppModel) {
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
         }
-        pendingTheme?.let { draft ->
+        pendingTheme?.let { initial ->
             ThemeColorDialog(
-                draft = draft,
-                onDraftChange = { pendingTheme = it },
-                onApply = { key ->
-                    model.updateThemeMode(key)
+                initial = initial,
+                onApply = { color ->
+                    model.updateThemeCustomColor(color.toArgb().toLong() and 0xFFFFFFFFL)
                     pendingTheme = null
                 },
                 onDismiss = { pendingTheme = null },
@@ -537,148 +557,24 @@ private fun AppearanceTile(
     }
 }
 
-/** 主题色选色盘：5 列方块，整块铺满颜色；点一下先在卡片里预览。 */
-@Composable
-private fun ThemeColorGrid(
-    keys: List<String>,
-    selected: String,
-    modifier: Modifier = Modifier,
-    onPick: (String) -> Unit,
-) {
-    val dark = CouiTheme.colors.dark
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        keys.chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { key ->
-                    ThemeColorCell(
-                        key = key,
-                        selected = key == selected,
-                        dark = dark,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onPick(key) },
-                    )
-                }
-                // 最后一行不足 5 个时补空位，方块宽度保持一致。
-                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeColorCell(
-    key: String,
-    selected: Boolean,
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val color = themeAccentColor(key, dark)
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier
-            .height(40.dp)
-            .clip(shape)
-            .background(themeBrush(key, dark))
-            .border(
-                if (selected) 2.dp else 1.dp,
-                if (selected) CouiTheme.colors.onSurface else CouiTheme.colors.outlineVariant,
-                shape,
-            )
-            .clickableNoRipple(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            CouiGlyph(
-                CouiIcon.Check,
-                tint = if (color.luminanceIsDark()) Color.White else Color.Black,
-                size = 16,
-            )
-        }
-    }
-}
-
-/** 选色行/卡片里用的短名字。 */
-private fun themeColorLabel(key: String): String = when (key) {
-    "mono" -> "黑白灰"
-    "dynamic" -> "跟随系统"
-    else -> themePresetLabel(key)
-}
-
-/** 色卡值：普通色给 hex，系统取色/黑白灰给说明文字。 */
-private fun themeColorValue(key: String, dark: Boolean): String = when (key) {
-    "mono", "dynamic" -> themeColorLabel(key)
-    else -> String.format("#%06X", themeAccentColor(key, dark).toArgb() and 0xFFFFFF)
-}
-
-private fun themeColorSummary(key: String, dark: Boolean): String = when (key) {
-    "mono", "dynamic" -> themeColorValue(key, dark)
-    else -> "${themeColorLabel(key)} · ${themeColorValue(key, dark)}"
-}
-
-/** 色块统一用一点上浅下深的渐变，纯色块在深色主题里会显得死板。 */
-private fun themeBrush(key: String, dark: Boolean): Brush = when (key) {    "dynamic" -> Brush.sweepGradient(
-        listOf(
-            Color(0xFF7AA2F7),
-            Color(0xFFBB9AF7),
-            Color(0xFFE0AF68),
-            Color(0xFF7DCFFF),
-            Color(0xFF7AA2F7),
-        ),
-    )
-    "mono" -> Brush.linearGradient(listOf(Color(0xFFF4F5F7), Color(0xFF23272E)))
-    else -> {
-        val color = themeAccentColor(key, dark)
-        Brush.linearGradient(listOf(lerp(color, Color.White, 0.22f), color))
-    }
-}
-
-/** 选色卡片：当前色值 + 网格选色盘，点「应用」才真正写回设置。 */
+/** 选色卡片：HSV 网格调色盘 + 透明度滑条，点「应用」才真正写回设置。 */
 @Composable
 private fun ThemeColorDialog(
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    onApply: (String) -> Unit,
+    initial: Color,
+    onApply: (Color) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val dark = CouiTheme.colors.dark
-    val shape = RoundedCornerShape(9.dp)
+    var draft by remember(initial) { mutableStateOf(initial) }
     AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text("强调色", style = CouiTheme.type.title, color = CouiTheme.colors.onSurface)
         },
         text = {
-            Column {
-                // 卡片顶部先给出现在选的是什么、色值多少，不用点开才知道。
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(shape)
-                            .background(themeBrush(draft, dark))
-                            .border(1.dp, CouiTheme.colors.outlineVariant, shape),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        CouiText(themeColorLabel(draft))
-                        CouiText(
-                            themeColorValue(draft, dark),
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.label(),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                ThemeColorGrid(
-                    keys = themePresetKeys(),
-                    selected = draft,
-                    onPick = onDraftChange,
-                )
-            }
+            CouiColorPalette(
+                color = draft,
+                onColorChanged = { draft = it },
+            )
         },
         dismissButton = {
             CouiActionButton("取消", onClick = onDismiss)

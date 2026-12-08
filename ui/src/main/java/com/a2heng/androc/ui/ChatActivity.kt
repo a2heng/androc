@@ -51,7 +51,7 @@ class ChatActivity : ComponentActivity() {
         model.activeChatToken = token
         model.openSession(session, force = true)
         setContent {
-            OcTheme(themeMode = model.themeMode, appearance = model.appearance) {
+            OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
                 ChatScreen(
                     model = model,
                     session = model.current ?: session,

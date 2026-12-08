@@ -349,7 +349,7 @@ fun ConnectScreen(model: AppModel) {
                     FormError(formError, model.pairingError ?: model.connectionError)
                     ConnectButton(
                         busy = model.pairing || model.connecting,
-                        label = if (remoteLink.isBlank()) "兑换并连接" else "兑换配对链接",
+                        label = if (remoteLink.isBlank()) "配对并连接" else "连接配对服务器",
                         enabled = remoteLink.isNotBlank(),
                         onClick = {
                             formError = null
@@ -383,7 +383,9 @@ fun ConnectScreen(model: AppModel) {
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        CouiTextButton("改用地址", filled = false) { manualRemote = !manualRemote }
+                        CouiTextButton(if (manualRemote) "收起地址" else "改用地址", filled = true) {
+                            manualRemote = !manualRemote
+                        }
                     }
                     if (manualRemote) {
                         Spacer(Modifier.height(12.dp))
@@ -575,10 +577,6 @@ private fun LocalPanel(model: AppModel) {
         onClick = {
             if (model.connecting) model.cancelConnect() else model.startLocalNow()
         },
-        icon = {
-            if (model.connecting) CouiSpinner(size = 16, color = colors.onAccent)
-            else CouiGlyph(CouiIcon.Terminal, tint = colors.onAccent, size = 18)
-        },
     )
     Spacer(Modifier.height(10.dp))
     CouiText(
@@ -632,10 +630,6 @@ private fun ConnectButton(
         text = if (busy) "取消" else label,
         onClick = { if (busy) onCancel() else onClick() },
         enabled = busy || enabled,
-        icon = {
-            if (busy) CouiSpinner(size = 16, color = CouiTheme.colors.onAccent)
-            else CouiGlyph(CouiIcon.CheckCircle, tint = CouiTheme.colors.onAccent, size = 18)
-        },
     )
 }
 
