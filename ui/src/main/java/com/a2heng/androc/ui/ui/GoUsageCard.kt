@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,9 +56,9 @@ fun GoUsageCard(
     Surface(
         color = AndrocColor.Medium,
         shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth().heightIn(min = 300.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "OpenCode Go 额度",
@@ -81,7 +79,7 @@ fun GoUsageCard(
             if (go == null) {
                 // 固定占位，避免加载完成后设置页高度突然变化。
                 Box(
-                    Modifier.fillMaxWidth().height(230.dp),
+                    Modifier.fillMaxWidth().height(160.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -126,16 +124,10 @@ fun GoUsageCard(
 fun GoUsageSheet(model: AppModel, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                "OpenCode Go",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
+        title = { CouiText("OpenCode Go", style = CouiTheme.type.title) },
         text = { GoUsageCard(model) },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            CouiActionButton("关闭", primary = true, onClick = onDismiss)
         },
         contentHeight = 460.dp,
     )
@@ -243,7 +235,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(104.dp),
+                    .height(96.dp),
             ) {
                 val left = 4.dp.toPx()
                 val right = size.width - 4.dp.toPx()
@@ -305,7 +297,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                 )
                 drawCircle(line, radius = 2.5.dp.toPx(), center = Offset(x(last.first), y(last.second.toDouble())))
             }
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Text(
                     "${start.monthValue}/${start.dayOfMonth}",
                     style = MaterialTheme.typography.labelSmall,
@@ -313,19 +305,11 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "${end.monthValue}/${end.dayOfMonth} 重置",
+                    "${end.monthValue}/${end.dayOfMonth}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                if (forecast > 100.0) "按当前速度，月底会超过额度（${goQuotaPercent(forecast)}）"
-                else "按当前速度，月底用到 ${goQuotaPercent(forecast)}，在额度内",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (forecast > 100.0) goQuotaColor(100.0, dark)
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
