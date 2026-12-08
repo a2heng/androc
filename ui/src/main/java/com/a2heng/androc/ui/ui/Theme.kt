@@ -3,7 +3,6 @@ package com.a2heng.androc.ui.ui
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -17,7 +16,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -303,18 +301,7 @@ fun OcTheme(
                 colorScheme = colors,
                 typography = CouiTypography,
                 shapes = CouiShapes,
-                content = {
-                    // 官方窗口背景源：菜单、弹窗、组合按钮才能启用 COUI 的凝光/模糊材质。
-                    com.itos.coui.menu.ProvideCouiMenuBackdrop(isolateContent = false) { windowSource ->
-                        androidx.compose.foundation.layout.Box(
-                            Modifier
-                                .fillMaxSize()
-                                .then(windowSource),
-                        ) {
-                            content()
-                        }
-                    }
-                },
+                content = content,
             )
         }
     }
