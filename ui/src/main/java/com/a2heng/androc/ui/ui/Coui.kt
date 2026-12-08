@@ -740,6 +740,7 @@ fun CouiSegmented(
             labels = labels,
             selectedIndex = index,
             onSelected = onSelected,
+            backdrop = com.itos.coui.menu.rememberCouiWindowBackdrop(),
         )
         return
     }

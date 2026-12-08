@@ -1523,7 +1523,7 @@ private fun ChatStatusBar(
         if (costLabel != null) {
             StatusChip2("花费", costLabel, valueWidth = 42.dp)
         } else if (goModel) {
-            StatusChip2("Go", goLabel ?: "0.0%", goColor, onClick = onUsage, valueWidth = 26.dp)
+            StatusChip2("Go", goLabel ?: "0.0%", goColor, onClick = onUsage, valueWidth = 30.dp)
         } else {
             StatusChip2("花费", formatCost(0.0), valueWidth = 42.dp)
         }
