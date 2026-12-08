@@ -8,7 +8,7 @@
 |---|---|
 | JDK | 17（Gradle 自身）；`JAVA_HOME` 指向它 |
 | Android SDK | 平台 34 / 36 / 37.0，build-tools 34.0.0 / 36.0.0 |
-| 设备 | arm64-v8a，Android 8.0+（minSdk 26） |
+| 设备 | arm64-v8a，Android 12+（minSdk 31） |
 | 网络 | 首次拉取 opencode/rootfs/Android 包需要访问 GitHub |
 
 ## 2. 脚本（`scripts/`）
