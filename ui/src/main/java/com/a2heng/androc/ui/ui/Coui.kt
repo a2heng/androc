@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -446,23 +447,47 @@ fun CouiTextField(
     password: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+    visualTransformation: VisualTransformation? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
-    com.itos.coui.textfield.TextField(
-        modifier = modifier,
-        value = value,
-        onValueChange = onValueChange,
-        minLines = 1,
-        maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
-        keyboardOptions = keyboardOptions,
-        visualTransformation = if (password) {
-            PasswordVisualTransformation()
-        } else {
-            VisualTransformation.None
-        },
-        interactionSource = interactionSource,
-        title = label,
-        placeholder = placeholder,
-    )
+    val source = interactionSource ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier) {
+        if (label != null) {
+            CouiText(
+                label,
+                style = CouiTheme.type.labelSmall,
+                color = Coui.label(),
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(CouiTheme.colors.surface)
+                // 强调色描边只在输入聚焦时出现。
+                .border(1.dp, if (focused) Coui.accent() else CouiTheme.colors.outlineVariant, shape),
+        ) {
+            com.itos.coui.textfield.TextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = value,
+                onValueChange = onValueChange,
+                minLines = 1,
+                maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
+                keyboardOptions = keyboardOptions,
+                visualTransformation = visualTransformation ?: if (password) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                interactionSource = source,
+                placeholder = placeholder,
+                trailing = trailing,
+            )
+        }
+    }
 }
 
 /** 二/三选一的方块磁贴：选中的用强调色描边和文字，其余是比卡片略亮的一块表面。 */

@@ -768,16 +768,14 @@ private fun HistoryPane(
 @Composable
 private fun BranchChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-        else AndrocColor.Medium,
-        contentColor = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (selected) Coui.accent().copy(alpha = 0.15f) else CouiTheme.colors.surfaceVariant,
+        contentColor = if (selected) Coui.accent() else Coui.label(),
         shape = RoundedCornerShape(50),
         modifier = Modifier.clickable(onClick = onClick),
     ) {
-        Text(
+        CouiText(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = CouiTheme.type.labelSmall,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )

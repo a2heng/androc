@@ -241,7 +241,7 @@ fun SettingsScreen(model: AppModel) {
                     "平板模式（分栏）",
                     checked = model.tabletMode,
                     onCheckedChange = { model.updateTabletMode(it) },
-                    subtitle = "关闭时横屏也和手机一样；开启后左侧多一列，可用左下箭头收起",
+                    subtitle = "横屏时启用分栏：左侧列表 + 右侧聊天",
                 )
                 SettingsDivider()
                 val overlayContext = LocalContext.current
@@ -266,8 +266,8 @@ fun SettingsScreen(model: AppModel) {
                         }
                     },
                     subtitle = when {
-                        !overlayAllowed -> "需要“显示在其他应用上层”权限，点此授权"
-                        model.overlayBubble -> "已开启：退出应用后在桌面显示，点击回到会话"
+                        !overlayAllowed -> "需要悬浮窗权限，点此授权"
+                        model.overlayBubble -> "已开启，桌面显示"
                         else -> "关闭"
                     },
                 )

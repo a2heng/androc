@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +80,7 @@ fun GoUsageCard(
             if (go == null) {
                 // 固定占位 = 下面实际内容（额度条 + 图表）的高度，加载完成时不跳。
                 Box(
-                    Modifier.fillMaxWidth().height(214.dp),
+                    Modifier.fillMaxWidth().height(190.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -106,7 +107,7 @@ fun GoUsageCard(
             if (monthly != null) {
                 Spacer(Modifier.height(10.dp))
                 // 图表位固定高度：数据没回来时只换里面的文字，卡片不弹跳。
-                Box(Modifier.fillMaxWidth().height(152.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(136.dp), contentAlignment = Alignment.Center) {
                     if (activity != null && activity.daily.isNotEmpty()) {
                         GoUsageChart(monthly, activity, dark)
                     } else {
@@ -132,7 +133,7 @@ fun GoUsageSheet(model: AppModel, onDismiss: () -> Unit) {
         confirmButton = {
             CouiActionButton("关闭", primary = true, onClick = onDismiss)
         },
-        contentHeight = 460.dp,
+        contentHeight = 380.dp,
     )
 }
 
@@ -152,6 +153,10 @@ private fun MeterTile(label: String, meter: GoMeter, dark: Boolean, modifier: Mo
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
+                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                // 固定宽度：百分比位数变化时不挤动左边标题。
+                modifier = Modifier.width(56.dp),
             )
         }
         Spacer(Modifier.height(3.dp))
@@ -209,10 +214,10 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
     val forecast = (current * totalDays / elapsed).coerceAtLeast(current)
     val maxY = ((maxOf(100.0, current, forecast) * 1.08 / 10.0).let { kotlin.math.ceil(it) } * 10.0)
         .coerceAtLeast(10.0)
-    val line = goQuotaColor(current, dark)
-    val forecastColor = if (forecast > 100.0) goQuotaColor(100.0, dark)
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    val line = MaterialTheme.colorScheme.onSurface
+    val forecastColor = MaterialTheme.colorScheme.onSurfaceVariant
     val frameColor = MaterialTheme.colorScheme.outlineVariant
+    val limitColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -225,21 +230,25 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                     "本月累计 ${formatCost(totalCost / 100_000_000.0)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
                 Text(
                     "月底约 ${goQuotaPercent(forecast)}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = forecastColor,
                     maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    // 百分比长度固定（如 12.3% / 100.0%），预留最长值，数字变化时不挤动布局。
+                    modifier = Modifier.width(72.dp),
                 )
             }
             Spacer(Modifier.height(4.dp))
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(96.dp),
+                    .height(80.dp),
             ) {
                 val left = 4.dp.toPx()
                 val right = size.width - 4.dp.toPx()
@@ -247,19 +256,15 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                 val bottom = size.height - 4.dp.toPx()
                 val w = (right - left).coerceAtLeast(1f)
                 val h = (bottom - top).coerceAtLeast(1f)
-                // 坐标框：四周一圈极淡的线，不画刻度（底下的日期就是横轴刻度）。
-                val frame = frameColor
-                drawLine(frame, Offset(left, top), Offset(right, top), 1.dp.toPx())
-                drawLine(frame, Offset(left, top), Offset(left, bottom), 1.dp.toPx())
-                drawLine(frame, Offset(right, top), Offset(right, bottom), 1.dp.toPx())
-                drawLine(frame, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
+                // 只留底部的坐标线，不画四周的框。
+                drawLine(frameColor, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
                 fun x(days: Float) = left + w * (days / totalDays).coerceIn(0f, 1f)
                 fun y(percent: Double) = bottom - h * (percent / maxY).toFloat().coerceIn(0f, 1f)
 
                 // 100% 额度线
                 val yLimit = y(100.0)
                 drawLine(
-                    color = goQuotaColor(100.0, dark).copy(alpha = 0.55f),
+                    color = limitColor.copy(alpha = 0.45f),
                     start = Offset(left, yLimit),
                     end = Offset(right, yLimit),
                     strokeWidth = 1.dp.toPx(),
@@ -270,7 +275,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                     left,
                     (yLimit - 2.dp.toPx()).coerceAtLeast(10.dp.toPx()),
                     android.graphics.Paint().apply {
-                        color = goQuotaColor(100.0, dark).copy(alpha = 0.8f).toArgb()
+                        color = limitColor.copy(alpha = 0.7f).toArgb()
                         textSize = 9.dp.toPx()
                         isAntiAlias = true
                     },
