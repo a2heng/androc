@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -81,8 +82,8 @@ enum class CouiIcon {
 }
 
 @Composable
-fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
-    Canvas(Modifier.size(size.dp)) {
+fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size.dp)) {
         val w = this.size.width
         val h = this.size.height
         // 0.12 在 18dp 下接近 2.2px，偏粗；0.09 ≈ 1.6px，接近 Material 图标的粗细
@@ -485,18 +486,31 @@ fun CouiSwitch(
     val trackH = 28.dp
     val thumb = 22.dp
     val padding = 3.dp
+    // 行点击和开关点击都走同一个状态，滑块用动画移动，不是瞬间跳过去。
+    val offset by androidx.compose.animation.core.animateDpAsState(
+        if (checked) trackW - thumb - padding * 2 else 0.dp,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
+        label = "coui-switch-thumb",
+    )
+    val trackColor by androidx.compose.animation.animateColorAsState(
+        if (checked) Coui.accent() else CouiTheme.colors.outline,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
+        label = "coui-switch-track",
+    )
     Box(
         modifier
             .size(trackW, trackH)
             .clip(CircleShape)
-            .background(if (checked) Coui.accent() else CouiTheme.colors.surfaceVariant)
+            .background(trackColor)
             .clickable { onCheckedChange(!checked) },
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier
-                .padding(horizontal = padding)
+                .padding(start = padding)
+                .offset(x = offset)
                 .size(thumb)
+                .shadow(1.5.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White),
         )
@@ -515,6 +529,8 @@ fun CouiSwitchRow(
         title = title,
         subtitle = subtitle,
         modifier = modifier,
+        // 整行都能点，和系统设置一致；开关自己也会吃掉点击，不会触发两次。
+        onClick = { onCheckedChange(!checked) },
         trailing = { CouiSwitch(checked, onCheckedChange) },
     )
 }

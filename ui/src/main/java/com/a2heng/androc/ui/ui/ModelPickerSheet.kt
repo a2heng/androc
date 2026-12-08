@@ -10,18 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
@@ -59,140 +52,125 @@ fun ModelPickerSheet(
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
+        title = { CouiText(title, style = CouiTheme.type.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column {
                 if (allowNone) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(AndrocColor.Medium, RoundedCornerShape(12.dp))
-                            .clickable {
+                    CouiGroup {
+                        CouiListItem(
+                            noneLabel,
+                            onClick = {
                                 onPick(null)
                                 onDismiss()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(noneLabel, style = MaterialTheme.typography.bodyMedium)
+                            },
+                            trailing = {
+                                CouiGlyph(CouiIcon.ChevronRight, tint = Coui.label(), size = 16)
+                            },
+                        )
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 entries.groupBy { it.group }.forEach { (group, groupEntries) ->
+                    // 分组头：小号灰字 + 数量 + 展开箭头，不加底色。
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .background(AndrocColor.MediumStrong, RoundedCornerShape(10.dp))
                             .clickable { expanded = if (expanded == group) -1 else group }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 2.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+                        CouiText(
                             modelGroupTitle(group),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AndrocColor.Deep,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.label(),
                         )
                         Spacer(Modifier.weight(1f))
-                        Text(
+                        CouiText(
                             groupEntries.size.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.label(),
                         )
-                        Icon(
-                            if (expanded == group) Icons.Rounded.KeyboardArrowUp
-                            else Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                        Spacer(Modifier.width(4.dp))
+                        CouiGlyph(
+                            CouiIcon.ChevronRight,
+                            tint = Coui.label(),
+                            size = 14,
+                            modifier = Modifier.rotate(if (expanded == group) 90f else 0f),
                         )
                     }
                     if (expanded == group) {
-                        groupEntries.forEach { entry ->
-                            val isCurrent = selected != null &&
-                                entry.ref.id == selected.id &&
-                                entry.ref.providerID == selected.providerID
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 3.dp)
-                                    .background(
-                                        if (isCurrent) AndrocColor.MediumStrong else AndrocColor.Medium,
-                                        RoundedCornerShape(12.dp),
-                                    ),
-                            ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (!isCurrent) {
-                                                onPick(entry.ref.copy(variant = null))
-                                                if (entry.variants.isEmpty()) onDismiss()
-                                            }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            entry.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold
-                                            else FontWeight.Normal,
-                                            color = if (isCurrent) AndrocColor.Deep
-                                            else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            buildString {
-                                                append(entry.providerID).append(" · ").append(entry.ref.id)
-                                                if (isCurrent) append(" · ").append(variantLabel(selected?.variant))
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (isCurrent) {
-                                        Icon(
-                                            Icons.Rounded.Check,
-                                            contentDescription = "当前",
-                                            tint = AndrocColor.Deep,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                        CouiGroup {
+                            groupEntries.forEachIndexed { index, entry ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 14.dp),
+                                        color = CouiTheme.colors.outlineVariant.copy(
+                                            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+                                        ),
+                                    )
                                 }
-                                if (isCurrent && entry.variants.isNotEmpty()) {
-                                    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-                                        Text(
-                                            "思考强度 · ${variantLabel(selected?.variant)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(
-                                            Modifier.horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            VariantChip(
-                                                "默认",
-                                                selected = selected?.variant == null,
-                                            ) {
-                                                onPick(entry.ref.copy(variant = null))
+                                val isCurrent = selected != null &&
+                                    entry.ref.id == selected.id &&
+                                    entry.ref.providerID == selected.providerID
+                                Column(Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (!isCurrent) {
+                                                    onPick(entry.ref.copy(variant = null))
+                                                    if (entry.variants.isEmpty()) onDismiss()
+                                                }
                                             }
-                                            entry.variants.forEach { v ->
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            CouiText(
+                                                entry.name,
+                                                color = if (isCurrent) Coui.accent() else CouiTheme.colors.onSurface,
+                                                maxLines = 1,
+                                            )
+                                            CouiText(
+                                                buildString {
+                                                    append(entry.providerID).append(" · ").append(entry.ref.id)
+                                                    if (isCurrent) append(" · ").append(variantLabel(selected?.variant))
+                                                },
+                                                style = CouiTheme.type.bodySmall,
+                                                color = Coui.label(),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        if (isCurrent) {
+                                            CouiGlyph(CouiIcon.Check, tint = Coui.accent(), size = 16)
+                                        }
+                                    }
+                                    if (isCurrent && entry.variants.isNotEmpty()) {
+                                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                                            CouiText(
+                                                "思考强度 · ${variantLabel(selected?.variant)}",
+                                                style = CouiTheme.type.labelSmall,
+                                                color = Coui.label(),
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(
+                                                Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
                                                 VariantChip(
-                                                    variantLabel(v),
-                                                    selected = selected?.variant == v,
+                                                    "默认",
+                                                    selected = selected?.variant == null,
                                                 ) {
-                                                    onPick(entry.ref.copy(variant = v))
+                                                    onPick(entry.ref.copy(variant = null))
+                                                }
+                                                entry.variants.forEach { v ->
+                                                    VariantChip(
+                                                        variantLabel(v),
+                                                        selected = selected?.variant == v,
+                                                    ) {
+                                                        onPick(entry.ref.copy(variant = v))
+                                                    }
                                                 }
                                             }
                                         }
@@ -205,26 +183,37 @@ fun ModelPickerSheet(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            CouiActionButton("关闭", onClick = onDismiss)
         },
         contentHeight = 420.dp,
     )
 }
 
+/** 弹窗里的小分组卡片：比页面卡片更浅一层，行之间不用再加外边距。 */
+@Composable
+private fun CouiGroup(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(14.dp)),
+        content = content,
+    )
+}
+
 @Composable
 private fun VariantChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) AndrocColor.Deep else AndrocColor.Medium,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.clickable(onClick = onClick),
+    val shape = RoundedCornerShape(percent = 50)
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .clip(shape)
+            .background(if (selected) Coui.accent() else CouiTheme.colors.container)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Text(
+        CouiText(
             label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            style = CouiTheme.type.labelSmall,
+            color = if (selected) Coui.onAccent() else CouiTheme.colors.onSurface,
         )
     }
 }
