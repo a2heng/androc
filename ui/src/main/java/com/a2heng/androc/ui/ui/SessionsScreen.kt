@@ -395,23 +395,12 @@ private fun TopBarCircle(
     accent: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(
-                if (accent) Coui.accent() else CouiTheme.colors.accent.copy(alpha = 0.10f),
-            )
-            .clickableNoRipple(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            modifier = Modifier.size(20.dp),
-            tint = if (accent) Coui.onAccent() else Coui.accent(),
-        )
-    }
+    CouiCircleButton(
+        icon = icon,
+        description = description,
+        accent = accent,
+        onClick = onClick,
+    )
 }
 
 @Composable

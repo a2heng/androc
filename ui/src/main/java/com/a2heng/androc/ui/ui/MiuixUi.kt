@@ -55,6 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -435,6 +436,36 @@ fun CouiTextField(
     }
 }
 
+/** 统一的圆形图标按钮：默认 40dp，强调色 10% 底 + 强调色图标；primary 时反转为实心。 */
+@Composable
+fun CouiCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
+    accent: Boolean = false,
+    enabled: Boolean = true,
+    iconRotation: Float = 0f,
+    onClick: () -> Unit,
+) {
+    top.yukonga.miuix.kmp.basic.IconButton(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        enabled = enabled,
+        backgroundColor = if (accent) Coui.accent() else CouiTheme.colors.accent.copy(alpha = 0.10f),
+        cornerRadius = size / 2,
+        minHeight = size,
+        minWidth = size,
+    ) {
+        top.yukonga.miuix.kmp.basic.Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (accent) Coui.onAccent() else Coui.accent(),
+            modifier = Modifier.size(size / 2).rotate(iconRotation),
+        )
+    }
+}
+
 /* -------------------------------------------------------------------- item */
 
 /** 官方 COUI 列表行：标题 + 可选说明 + 行尾内容，整行可点。 */
@@ -629,9 +660,9 @@ fun CouiSegmented(
         itemSpacing = if (compact) 4.dp else 9.dp,
         minWidth = if (compact) 52.dp else 76.dp,
         maxWidth = if (compact) 68.dp else 98.dp,
-        // 轨道和最外层卡片同色：不然相邻按键之间会露出黑色缝隙。
+        // 轨道透明：缝隙直接露出所在页面的底色（设置卡片或登录页背景）。
         colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
-            backgroundColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer,
+            backgroundColor = Color.Transparent,
             contentColor = Coui.label(),
             selectedBackgroundColor = Coui.accent().copy(alpha = 0.18f),
             selectedContentColor = Coui.accent(),

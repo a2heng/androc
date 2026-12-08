@@ -292,54 +292,16 @@ fun OcTheme(
             }
         }
     }
-    // Miuix 主题：整套界面的颜色来源（不再保留 COUI 主题）。
-    CouiTheme(
-        dark = dark,
-        accent = colors.primary,
-        onAccent = colors.onPrimary,
-        background = colors.background,
-        surface = colors.surface,
-        container = colors.surfaceVariant,
-        card = colors.surface,
-    ) {
-        val miuixColors = androidx.compose.runtime.remember(dark, colors) {
-            if (dark) {
-                top.yukonga.miuix.kmp.theme.darkColorScheme(
-                    primary = colors.primary,
-                    onPrimary = colors.onPrimary,
-                    background = colors.background,
-                    onBackground = colors.onBackground,
-                    surface = colors.surface,
-                    onSurface = colors.onSurface,
-                )
-            } else {
-                top.yukonga.miuix.kmp.theme.lightColorScheme(
-                    primary = colors.primary,
-                    onPrimary = colors.onPrimary,
-                    background = colors.background,
-                    onBackground = colors.onBackground,
-                    surface = colors.surface,
-                    onSurface = colors.onSurface,
-                )
-            }
+    // Miuix 在最外层：所有组件（包括我们的适配层）都从它取色。
+    MiuixTheme(colors = miuixColors) {
+        CouiTheme(dark = dark) {
+            MaterialTheme(
+                colorScheme = colors,
+                typography = CouiTypography,
+                shapes = CouiShapes,
+                content = content,
+            )
         }
-        MaterialTheme(
-            colorScheme = colors,
-            typography = CouiTypography,
-            shapes = CouiShapes,
-            content = {
-                MiuixTheme(colors = miuixColors) {
-                    // Miuix 的弹出层宿主：OverlayDialog / OverlayListPopup 等依赖根部 Scaffold。
-                    // 安全区仍由各页面自己处理，所以这里把 inset 清零。
-                    top.yukonga.miuix.kmp.basic.Scaffold(
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                    ) {
-                        content()
-                    }
-                }
-            },
-        )
     }
 }
 

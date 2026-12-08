@@ -98,24 +98,25 @@ val LocalCouiType = staticCompositionLocalOf { CouiTypes }
 @Composable
 fun CouiTheme(
     dark: Boolean = false,
-    accent: Color? = null,
-    onAccent: Color? = null,
-    background: Color? = null,
-    surface: Color? = null,
-    container: Color? = null,
-    card: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val base = if (dark) CouiDark else CouiLight
-    val colors = base.copy(
-        accent = accent ?: base.accent,
-        onAccent = onAccent ?: base.onAccent,
-        background = background ?: base.background,
-        surface = surface ?: base.surface,
-        container = container ?: base.container,
-        card = card ?: base.card,
+    // 颜色和字阶全部来自 MiuixTheme，这里只做字段名映射，不再维护自己的值。
+    val m = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+    val colors = CouiColors(
+        dark = dark,
+        background = m.background,
+        surface = m.surface,
+        container = m.surfaceContainer,
+        card = m.surfaceContainer,
+        surfaceVariant = m.surfaceVariant,
+        onSurface = m.onSurface,
+        onSurfaceVariant = m.onSurfaceSecondary,
+        outline = m.outline,
+        outlineVariant = m.dividerLine,
+        accent = m.primary,
+        onAccent = m.onPrimary,
+        error = m.error,
     )
-    // 字阶全部取 Miuix 的语义排版，不再自己定字号；字段名保留是为了不动调用点。
     val miuix = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
     val types = CouiType(
         title = miuix.title3,
