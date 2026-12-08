@@ -7,18 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.IntegrationInfo
@@ -55,7 +46,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text("连接 Provider") },
+        title = { CouiText("连接 Provider", style = CouiTheme.type.title) },
         text = {
             val connected = remember(integrations) { integrations.filter { it.connected } }
             val recommended = remember(integrations) {
@@ -64,66 +55,67 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
             val rest = remember(integrations) {
                 integrations.filter { !it.connected && !PROVIDER_RANK.containsKey(it.id) }
             }
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+            Column(Modifier.fillMaxWidth()) {
                 if (integrations.isEmpty()) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                Modifier.height(16.dp).width(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("正在读取 Provider…", style = MaterialTheme.typography.bodySmall)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CouiSpinner(size = 16)
+                        Spacer(Modifier.width(8.dp))
+                        CouiText("正在读取 Provider…", style = CouiTheme.type.bodySmall, color = Coui.label())
                     }
                 } else {
                     if (connected.isNotEmpty()) {
-                        item(key = "header-connected") { ProviderSection("已连接") }
-                        items(connected, key = { it.id }) { info ->
-                            ProviderRow(
-                                info,
-                                busy = model.integrationBusy == info.id,
-                                onKey = { keyFor = info },
-                                onOAuth = { startProviderOAuth(model, info) { oauth = it } },
-                                onDisconnect = { model.disconnectIntegration(info) },
-                            )
+                        ProviderSection("已连接")
+                        CouiGroup {
+                            connected.forEachIndexed { index, info ->
+                                if (index > 0) ProviderDivider()
+                                ProviderRow(
+                                    info,
+                                    busy = model.integrationBusy == info.id,
+                                    onKey = { keyFor = info },
+                                    onOAuth = { startProviderOAuth(model, info) { oauth = it } },
+                                    onDisconnect = { model.disconnectIntegration(info) },
+                                )
+                            }
                         }
                     }
                     if (recommended.isNotEmpty()) {
-                        item(key = "header-popular") { ProviderSection("常用") }
-                        items(recommended, key = { it.id }) { info ->
-                            ProviderRow(
-                                info,
-                                busy = model.integrationBusy == info.id,
-                                onKey = { keyFor = info },
-                                onOAuth = { startProviderOAuth(model, info) { oauth = it } },
-                                onDisconnect = { model.disconnectIntegration(info) },
-                            )
+                        ProviderSection("常用")
+                        CouiGroup {
+                            recommended.forEachIndexed { index, info ->
+                                if (index > 0) ProviderDivider()
+                                ProviderRow(
+                                    info,
+                                    busy = model.integrationBusy == info.id,
+                                    onKey = { keyFor = info },
+                                    onOAuth = { startProviderOAuth(model, info) { oauth = it } },
+                                    onDisconnect = { model.disconnectIntegration(info) },
+                                )
+                            }
                         }
                     }
                     if (rest.isNotEmpty()) {
-                        item(key = "header-all") { ProviderSection("全部") }
-                        items(rest, key = { it.id }) { info ->
-                            ProviderRow(
-                                info,
-                                busy = model.integrationBusy == info.id,
-                                onKey = { keyFor = info },
-                                onOAuth = { startProviderOAuth(model, info) { oauth = it } },
-                                onDisconnect = { model.disconnectIntegration(info) },
-                            )
+                        ProviderSection("全部")
+                        CouiGroup {
+                            rest.forEachIndexed { index, info ->
+                                if (index > 0) ProviderDivider()
+                                ProviderRow(
+                                    info,
+                                    busy = model.integrationBusy == info.id,
+                                    onKey = { keyFor = info },
+                                    onOAuth = { startProviderOAuth(model, info) { oauth = it } },
+                                    onDisconnect = { model.disconnectIntegration(info) },
+                                )
+                            }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { model.loadIntegrations() }) { Text("刷新") }
+            CouiActionButton("刷新", onClick = { model.loadIntegrations() })
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            CouiActionButton("关闭", primary = true, onClick = onDismiss)
         },
         contentHeight = 420.dp,
     )
@@ -132,36 +124,36 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
         var key by remember(info.id) { mutableStateOf("") }
         AppDialog(
             onDismissRequest = { keyFor = null },
-            title = { Text("${info.name} · API Key") },
+            title = { CouiText("${info.name} · API Key", style = CouiTheme.type.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CouiText(
                         "Key 只提交给当前连接的服务器，由服务器保存。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = CouiTheme.type.bodySmall,
+                        color = Coui.label(),
                     )
-                    OutlinedTextField(
-                        value = key,
-                        onValueChange = { key = it },
-                        singleLine = true,
-                        label = { Text("API Key") },
+                    CouiTextField(
+                        key,
+                        { key = it },
+                        label = "API Key",
+                        password = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                CouiActionButton(
+                    "连接",
+                    primary = true,
                     enabled = key.isNotBlank() && model.integrationBusy == null,
                     onClick = {
                         model.connectIntegrationKey(info, key.trim())
                         keyFor = null
                     },
-                ) { Text("连接") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { keyFor = null }) { Text("取消") }
+                CouiActionButton("取消", onClick = { keyFor = null })
             },
         )
     }
@@ -177,57 +169,63 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                 model.cancelOAuth(state.info, state.attemptID)
                 oauth = null
             },
-            title = { Text("${state.info.name} · OAuth") },
+            title = { CouiText("${state.info.name} · OAuth", style = CouiTheme.type.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CouiText(
                         instructions.ifBlank { "在浏览器完成授权，然后回到这里。" },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = CouiTheme.type.bodySmall,
                     )
                     if (url.isNotBlank()) {
-                        Text(
+                        CouiText(
                             url,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.accent(),
                             maxLines = 3,
                         )
                     }
                     if (paste) {
-                        OutlinedTextField(
-                            value = code,
-                            onValueChange = { code = it },
-                            singleLine = true,
-                            label = { Text("授权码 / 回调 URL") },
-                            modifier = Modifier.fillMaxWidth(),
+                        CouiTextField(
+                            code,
+                            { code = it },
+                            label = "授权码 / 回调 URL",
                         )
                     }
                 }
             },
             confirmButton = {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (paste) {
-                        TextButton(
+                        CouiActionButton(
+                            "提交",
+                            primary = true,
                             enabled = code.isNotBlank(),
                             onClick = {
                                 model.completeOAuth(state.info, state.attemptID, code.trim())
                                 oauth = null
                             },
-                        ) { Text("提交") }
+                        )
                     }
-                    TextButton(onClick = {
-                        if (url.isNotBlank()) {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    CouiActionButton(
+                        "打开浏览器",
+                        onClick = {
+                            if (url.isNotBlank()) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
                             }
-                        }
-                    }) { Text("打开浏览器") }
+                        },
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    model.cancelOAuth(state.info, state.attemptID)
-                    oauth = null
-                }) { Text("取消") }
+                CouiActionButton(
+                    "取消",
+                    onClick = {
+                        model.cancelOAuth(state.info, state.attemptID)
+                        oauth = null
+                    },
+                )
             },
         )
     }
@@ -241,11 +239,21 @@ private data class OAuthAttempt(
 
 @Composable
 private fun ProviderSection(title: String) {
-    Text(
+    CouiText(
         title,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+        style = CouiTheme.type.labelSmall,
+        color = Coui.label(),
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 2.dp),
+    )
+}
+
+@Composable
+private fun ProviderDivider() {
+    HorizontalDivider(
+        Modifier.padding(horizontal = 14.dp),
+        color = CouiTheme.colors.outlineVariant.copy(
+            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+        ),
     )
 }
 
@@ -257,39 +265,28 @@ private fun ProviderRow(
     onOAuth: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(providerLabel(info), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                methodSummary(info),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        when {
-            busy -> CircularProgressIndicator(
-                Modifier.height(16.dp).width(16.dp),
-                strokeWidth = 2.dp,
-            )
-            info.connected -> TextButton(onClick = onDisconnect) { Text("断开") }
-            info.keyMethod != null -> TextButton(onClick = onKey) { Text("API Key") }
-            info.oauthMethod != null -> TextButton(onClick = onOAuth) { Text("OAuth") }
-            info.envMethod != null -> Text(
-                "环境变量",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> Text(
-                "服务器端",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    CouiListItem(
+        providerLabel(info),
+        subtitle = methodSummary(info),
+        trailing = {
+            when {
+                busy -> CouiSpinner(size = 16)
+                info.connected -> CouiTextButton("断开", onClick = onDisconnect)
+                info.keyMethod != null -> CouiTextButton("API Key", onClick = onKey)
+                info.oauthMethod != null -> CouiTextButton("OAuth", onClick = onOAuth)
+                info.envMethod != null -> CouiText(
+                    "环境变量",
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
+                )
+                else -> CouiText(
+                    "服务器端",
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
+                )
+            }
+        },
+    )
 }
 
 private fun startProviderOAuth(

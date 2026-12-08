@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,6 +45,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -450,6 +454,55 @@ fun CouiSection(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
         )
         CouiCard(content = content)
+    }
+}
+
+/* ------------------------------------------------------------------- input */
+
+/** COUI 输入框：surfaceVariant 底 + 极淡描边，占满整行。 */
+@Composable
+fun CouiTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    singleLine: Boolean = true,
+    password: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    Column(modifier.fillMaxWidth()) {
+        if (label != null) {
+            CouiText(
+                label,
+                style = CouiTheme.type.labelSmall,
+                color = Coui.label(),
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        val shape = RoundedCornerShape(Coui.radiusField)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(CouiTheme.colors.surfaceVariant)
+                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                textStyle = CouiTheme.type.body.copy(color = CouiTheme.colors.onSurface),
+                cursorBrush = SolidColor(Coui.accent()),
+                visualTransformation = if (password) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                keyboardOptions = keyboardOptions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
