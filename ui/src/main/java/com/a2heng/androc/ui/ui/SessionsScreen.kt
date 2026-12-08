@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.MoreVert
@@ -81,6 +83,9 @@ fun SessionsScreen(
     onNewSession: () -> Unit,
     onOpenCache: (SessionInfo) -> Unit,
     onOpenSession: (SessionInfo) -> Unit,
+    /** 平板分栏：顶栏第一个图标位变成「收起 / 展开分栏」。 */
+    splitCollapsed: Boolean = false,
+    onToggleSplit: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val grouped = model.sessionsGroupByFolder
@@ -122,14 +127,16 @@ fun SessionsScreen(
         // 排序也当成普通按钮，和其余按钮一起右对齐、一起参与收纳。
         // 左右内边距 20dp，每个按钮 40dp、间隔 10dp：k 个按钮 + 「⋯」需要 60 + 50k；
         // 七个按钮全显示（无需「⋯」）需要 360dp。放不下时从左边整组往「⋯」里收。
+        // 平板分栏开关占一个按钮位，收纳阈值要相应减掉它的宽度。
+        val barWidth = maxWidth - if (onToggleSplit != null) 50.dp else 0.dp
         val totalActions = 7
         val visibleCount = when {
-            maxWidth >= 360.dp -> 7
-            maxWidth >= 310.dp -> 5
-            maxWidth >= 260.dp -> 4
-            maxWidth >= 210.dp -> 3
-            maxWidth >= 160.dp -> 2
-            maxWidth >= 110.dp -> 1
+            barWidth >= 360.dp -> 7
+            barWidth >= 310.dp -> 5
+            barWidth >= 260.dp -> 4
+            barWidth >= 210.dp -> 3
+            barWidth >= 160.dp -> 2
+            barWidth >= 110.dp -> 1
             else -> 0
         }
         val firstVisible = totalActions - visibleCount
@@ -144,6 +151,15 @@ fun SessionsScreen(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onToggleSplit != null) {
+                    TopBarCircle(
+                        if (splitCollapsed) Icons.Rounded.KeyboardDoubleArrowRight
+                        else Icons.Rounded.KeyboardDoubleArrowLeft,
+                        if (splitCollapsed) "展开分栏" else "收起分栏",
+                        onClick = onToggleSplit,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 if (searchOpen) {
                     Surface(
                         color = AndrocColor.Pill,

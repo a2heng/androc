@@ -1,38 +1,18 @@
 package com.a2heng.androc.ui.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -48,12 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
 import com.a2heng.androc.ui.data.AppModel
 
 @Composable
@@ -70,22 +45,6 @@ fun AppRoot(model: AppModel) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         MainScreen(model, wide, tab, onTab = { tab = it })
     }
-}
-
-private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
-private val tabs = listOf(
-    Tab("会话", Icons.Rounded.ChatBubbleOutline),
-    Tab("文件", Icons.Rounded.FolderOpen),
-    Tab("终端", Icons.Rounded.Terminal),
-    Tab("设置", Icons.Rounded.Settings),
-)
-
-private fun tabTitle(tab: Int): String = when (tab) {
-    0 -> "会话"
-    1 -> "文件"
-    2 -> "终端"
-    else -> "设置"
 }
 
 @Composable
@@ -133,8 +92,8 @@ fun MainScreen(
     }
 
     if (wide) {
-        // 横屏 / 平板：左侧 rail 只吃宽度、不吃高度，主区域完整保留；
-        // 会话页变成「列表 + 聊天」双栏（master-detail）。
+        // 平板模式：没有左侧 rail，整页就是分栏内容（会话列表 + 聊天）。
+        // 分栏开关放在会话列表顶栏的第一个图标位。
         // 注意用 Surface 提供 onBackground 内容色，否则各页标题会是默认的黑色。
         Surface(
             color = MaterialTheme.colorScheme.background,
@@ -142,13 +101,6 @@ fun MainScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             Row(Modifier.fillMaxSize()) {
-                RailNav(
-                    model = model,
-                    tab = tab,
-                    collapsed = model.sidebarCollapsed,
-                    onTab = onTab,
-                    onToggleCollapsed = { model.updateSidebarCollapsed(!model.sidebarCollapsed) },
-                )
                 Column(
                     Modifier
                         .weight(1f)
@@ -185,6 +137,8 @@ fun MainScreen(
                                             onNewSession = { showNewSession = true },
                                             onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
                                             onOpenSession = { model.openSession(it) },
+                                            splitCollapsed = false,
+                                            onToggleSplit = { model.updateSidebarCollapsed(true) },
                                         )
                                     }
                                     androidx.compose.material3.VerticalDivider(
@@ -194,7 +148,19 @@ fun MainScreen(
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
                                     if (model.sidebarCollapsed) {
-                                        content()
+                                        // 收起分栏后仍是单页结构：整页会话列表，顶栏图标可以再展开。
+                                        if (tab == 0) {
+                                            SessionsScreen(
+                                                model = model,
+                                                onNewSession = { showNewSession = true },
+                                                onOpenCache = { com.a2heng.androc.ui.CacheActivity.start(context, it) },
+                                                onOpenSession = { com.a2heng.androc.ui.ChatActivity.start(context, it) },
+                                                splitCollapsed = true,
+                                                onToggleSplit = { model.updateSidebarCollapsed(false) },
+                                            )
+                                        } else {
+                                            content()
+                                        }
                                     } else {
                                         val current = model.current
                                         if (current == null) EmptyChatHint()
@@ -255,126 +221,6 @@ fun MainScreen(
                 }
             },
         )
-    }
-}
-
-/** 宽屏左侧导航：64dp，图标 + 小标签，替代底部导航（不占高度）。 */
-@Composable
-private fun RailNav(
-    model: AppModel,
-    tab: Int,
-    collapsed: Boolean,
-    onTab: (Int) -> Unit,
-    onToggleCollapsed: () -> Unit,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-        // 手机上侧边栏收窄到 48dp；横屏太矮时导航项再压扁，保证底部箭头始终可见。
-        val compact = LocalConfiguration.current.screenWidthDp < 600
-        val short = LocalConfiguration.current.screenHeightDp < 600
-        val itemPad = if (short) 2.dp else 4.dp
-        val iconSize = if (short) 19.dp else 21.dp
-        val chipSize = if (short) 34.dp else 40.dp
-        Column(
-            Modifier
-                .fillMaxHeight()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .navigationBarsPadding()
-                .width(if (compact) 48.dp else 64.dp)
-                .padding(vertical = if (short) 4.dp else 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // 导航项可以滚动，但底部箭头固定在栏底，不会被挤出屏幕。
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 4.dp),
-            ) {
-            tabs.forEachIndexed { index, item ->
-                val selected = tab == index
-                val tint = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickableNoRipple {
-                            if (index == 0) {
-                                onTab(0)
-                            } else {
-                                when (index) {
-                                    1 -> com.a2heng.androc.ui.FilesActivity.start(context)
-                                    2 -> com.a2heng.androc.ui.TerminalActivity.start(context)
-                                    else -> com.a2heng.androc.ui.SettingsActivity.start(context)
-                                }
-                            }
-                        }
-                        .padding(vertical = itemPad),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .size(chipSize)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) AndrocColor.MediumStrong else Color.Transparent,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (index == 0 && model.activeIds.isNotEmpty()) {
-                            BadgedBox(
-                                badge = { Badge(containerColor = MaterialTheme.colorScheme.primary) },
-                            ) {
-                                Icon(
-                                    item.icon,
-                                    contentDescription = item.label,
-                                    modifier = Modifier.size(iconSize),
-                                    tint = tint,
-                                )
-                            }
-                        } else {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.label,
-                                modifier = Modifier.size(iconSize),
-                                tint = tint,
-                            )
-                        }
-                    }
-                    Text(
-                        item.label,
-                        fontSize = 9.sp,
-                        color = tint,
-                        maxLines = 1,
-                    )
-                }
-            }
-            }
-            Spacer(Modifier.height(if (short) 2.dp else 4.dp))
-            // 分栏开关：圆形箭头，收起后点亮；位置固定在最左侧一列的下方。
-            Box(
-                Modifier
-                    .size(if (compact || short) 34.dp else 40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (collapsed) AndrocColor.Soft else AndrocColor.Medium,
-                    )
-                    .clickableNoRipple(onToggleCollapsed),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (collapsed) Icons.Rounded.KeyboardDoubleArrowRight
-                    else Icons.Rounded.KeyboardDoubleArrowLeft,
-                    contentDescription = if (collapsed) "展开分栏" else "收起分栏",
-                    modifier = Modifier.size(if (compact || short) 19.dp else 22.dp),
-                    tint = if (collapsed) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.height(if (short) 2.dp else 4.dp))
-        }
     }
 }
 
