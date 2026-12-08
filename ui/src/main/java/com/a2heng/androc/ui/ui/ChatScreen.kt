@@ -384,19 +384,20 @@ fun ChatScreen(
                         .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .background(CouiTheme.colors.surfaceVariant, CircleShape)
-                            .clickableNoRipple {
-                                if (standalone) {
-                                    onClose()
-                                } else {
-                                    model.closeSession()
-                                    model.refreshSessions()
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
+                    top.yukonga.miuix.kmp.basic.IconButton(
+                        onClick = {
+                            if (standalone) {
+                                onClose()
+                            } else {
+                                model.closeSession()
+                                model.refreshSessions()
+                            }
+                        },
+                        modifier = Modifier.size(40.dp),
+                        backgroundColor = CouiTheme.colors.surfaceVariant,
+                        cornerRadius = 20.dp,
+                        minHeight = 40.dp,
+                        minWidth = 40.dp,
                     ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
@@ -1261,13 +1262,13 @@ private fun ChatComposer(
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(CouiTheme.colors.surfaceVariant)
-                        .clickableNoRipple { actionsOpen = !actionsOpen },
-                    contentAlignment = Alignment.Center,
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = { actionsOpen = !actionsOpen },
+                    modifier = Modifier.size(42.dp),
+                    backgroundColor = CouiTheme.colors.surfaceVariant,
+                    cornerRadius = 21.dp,
+                    minHeight = 42.dp,
+                    minWidth = 42.dp,
                 ) {
                     Icon(
                         Icons.Rounded.Add,
@@ -1378,25 +1379,25 @@ private fun ChatComposer(
                 Spacer(Modifier.width(6.dp))
                 val hasContent = value.isNotBlank() || attachments.isNotEmpty()
                 val stopMode = !hasContent && busy
-                Box(
-                    Modifier
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = {
+                        when {
+                            hasContent -> onSend()
+                            stopMode -> onStop()
+                        }
+                    },
+                    modifier = Modifier
                         .size(42.dp)
-                        .alpha(if (hasContent || stopMode) 1f else 0.45f)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                hasContent -> Coui.accent()
-                                stopMode -> MaterialTheme.colorScheme.error
-                                else -> CouiTheme.colors.container
-                            },
-                        )
-                        .clickable(enabled = hasContent || stopMode) {
-                            when {
-                                hasContent -> onSend()
-                                stopMode -> onStop()
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
+                        .alpha(if (hasContent || stopMode) 1f else 0.45f),
+                    enabled = hasContent || stopMode,
+                    backgroundColor = when {
+                        hasContent -> Coui.accent()
+                        stopMode -> MaterialTheme.colorScheme.error
+                        else -> CouiTheme.colors.container
+                    },
+                    cornerRadius = 21.dp,
+                    minHeight = 42.dp,
+                    minWidth = 42.dp,
                 ) {
                     Icon(
                         if (stopMode) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
