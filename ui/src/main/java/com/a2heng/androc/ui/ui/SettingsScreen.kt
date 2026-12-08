@@ -195,7 +195,7 @@ fun SettingsScreen(model: AppModel) {
             SettingGroup(title = "聊天") {
                 SettingLabel("运行中发送消息时")
                 CouiSegmented(
-                    labels = listOf("引导", "排队", "中断后发送"),
+                    labels = listOf("引导", "排队", "中断"),
                     selectedIndex = when (model.sendMode) {
                         "queue" -> 1
                         "interrupt" -> 2

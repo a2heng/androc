@@ -147,7 +147,7 @@ fun ModelPickerSheet(
                                         }
                                     }
                                     if (isCurrent && entry.variants.isNotEmpty()) {
-                                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                                        Column(Modifier.padding(start = 2.dp, end = 2.dp, bottom = 10.dp)) {
                                             CouiText(
                                                 "思考强度 · ${variantLabel(selected?.variant)}",
                                                 style = CouiTheme.type.labelSmall,

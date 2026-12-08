@@ -611,7 +611,8 @@ fun CouiSegmented(
         selectedTabIndex = selectedIndex.coerceIn(labels.indices),
         onTabSelected = onSelected,
         modifier = modifier,
-        height = if (compact) 32.dp else 40.dp,
+        height = if (compact) 34.dp else 42.dp,
+        cornerRadius = if (compact) 10.dp else 12.dp,
         itemSpacing = if (compact) 4.dp else 9.dp,
     )
 }
