@@ -87,6 +87,23 @@ enum class CouiIcon {
 
 @Composable
 fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18, modifier: Modifier = Modifier) {
+    // 官方库已有的图标直接用官方矢量，其余保留自绘。
+    val official = when (icon) {
+        CouiIcon.Back -> com.itos.coui.icons.CouiIcons.Filled.Back
+        CouiIcon.ChevronRight -> com.itos.coui.icons.CouiIcons.Filled.Next
+        CouiIcon.Close -> com.itos.coui.icons.CouiIcons.Filled.Close
+        CouiIcon.More -> com.itos.coui.icons.CouiIcons.Filled.More
+        else -> null
+    }
+    if (official != null) {
+        androidx.compose.material3.Icon(
+            official,
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier.size(size.dp),
+        )
+        return
+    }
     Canvas(modifier.size(size.dp)) {
         val w = this.size.width
         val h = this.size.height
@@ -751,9 +768,19 @@ fun CouiSegmented(
     modifier: Modifier = Modifier,
 ) {
     if (labels.isEmpty()) return
+    val index = selectedIndex.coerceIn(labels.indices)
+    // 官方 SegmentedControl 需要 API 34+；31–33 用同外观的自绘等价实现。
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+        com.itos.coui.segmentbutton.SegmentedControl(
+            modifier = modifier,
+            labels = labels,
+            selectedIndex = index,
+            onSelected = onSelected,
+        )
+        return
+    }
     val colors = CouiTheme.colors
     val shape = RoundedCornerShape(percent = 50)
-    val index = selectedIndex.coerceIn(labels.indices)
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .fillMaxWidth()
