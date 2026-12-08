@@ -29,6 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -159,17 +163,19 @@ internal fun ConversationCard(
     if (detail == "compact") {
         // 错误与重要提示在精简模式下也必须能直接读到内容，不能只剩一行「错误 12」
         if (isError || emphasis) {
-            val tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            val tint = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
             var expanded by rememberSaveable(body) { mutableStateOf(false) }
-            Surface(
-                color = tint.copy(alpha = if (isError) 0.12f else 0.08f),
-                shape = RoundedCornerShape(9.dp),
+            MiuixCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 3.dp)
                     .clickableNoRipple {
                         if (onOpen != null) onOpen() else expanded = !expanded
                     },
+                insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                colors = MiuixCardDefaults.defaultColors(
+                    color = tint.copy(alpha = if (isError) 0.12f else 0.08f),
+                ),
             ) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Icon(
@@ -181,24 +187,24 @@ internal fun ConversationCard(
                     Spacer(Modifier.width(7.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.bodySmall,
+                            MiuixText(
+                                text = title,
+                                style = MiuixTheme.textStyles.footnote1,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isError) tint else MaterialTheme.colorScheme.onSurface,
+                                color = if (isError) tint else MiuixTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                statusText,
-                                style = MaterialTheme.typography.labelSmall,
+                            MiuixText(
+                                text = statusText,
+                                style = MiuixTheme.textStyles.footnote2,
                                 color = statusColor,
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        Text(
-                            body,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        MiuixText(
+                            text = body,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = if (expanded) Int.MAX_VALUE else if (isError) 3 else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -219,20 +225,20 @@ internal fun ConversationCard(
                 icon,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(5.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.labelSmall,
+            MiuixText(
+                text = title,
+                style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(6.dp))
-            Text(
-                compactCount(body.length),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            MiuixText(
+                text = compactCount(body.length),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
@@ -241,46 +247,48 @@ internal fun ConversationCard(
     }
     var expanded by rememberSaveable(body) { mutableStateOf(false) }
     val showFull = detail == "expanded" || expanded
-    Surface(
-        color = if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
-        else AndrocColor.Medium,
-        shape = RoundedCornerShape(10.dp),
+    MiuixCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .clickableNoRipple {
                 if (onOpen != null) onOpen() else expanded = true
             },
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        colors = MiuixCardDefaults.defaultColors(
+            color = if (isError) MiuixTheme.colorScheme.error.copy(alpha = 0.10f)
+            else MiuixTheme.colorScheme.surfaceContainer,
+        ),
     ) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     icon,
                     contentDescription = null,
                     modifier = Modifier.size(if (emphasis) 18.dp else 14.dp),
-                    tint = if (isError) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isError) MiuixTheme.colorScheme.error
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.width(if (emphasis) 8.dp else 6.dp))
-                Text(
-                    title,
-                    style = if (emphasis) MaterialTheme.typography.titleSmall
-                    else MaterialTheme.typography.labelMedium,
+                MiuixText(
+                    text = title,
+                    style = if (emphasis) MiuixTheme.textStyles.subtitle
+                    else MiuixTheme.textStyles.body2,
                     fontWeight = if (emphasis) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isError) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurface,
+                    color = if (isError) MiuixTheme.colorScheme.error
+                    else MiuixTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.labelSmall,
+                MiuixText(
+                    text = statusText,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = statusColor,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    "${body.length} 字",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                MiuixText(
+                    text = "${body.length} 字",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
@@ -290,11 +298,11 @@ internal fun ConversationCard(
                 }
                 ActionChip("复制") { copyToClipboard(context, body) }
                 if (onClose != null) {
-                    Text(
-                        "关闭",
-                        style = MaterialTheme.typography.labelSmall,
+                    MiuixText(
+                        text = "关闭",
+                        style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
                             .clickableNoRipple(onClose)
                             .padding(start = 8.dp),
@@ -302,9 +310,9 @@ internal fun ConversationCard(
                 }
             }
             LeftAccent(
-                accent = if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                else if (emphasis) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                accent = if (isError) MiuixTheme.colorScheme.error.copy(alpha = 0.7f)
+                else if (emphasis) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.primary.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
                 if (showFull) {
@@ -313,22 +321,24 @@ internal fun ConversationCard(
                         Column(Modifier.padding(top = 2.dp)) {
                             AssistantText(body, null)
                         }
-                    } else Text(
-                        body,
-                        style = if (emphasis) MaterialTheme.typography.bodyMedium
-                        else MaterialTheme.typography.bodySmall,
-                        color = if (isError) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurface,
-                    )
+                    } else {
+                        MiuixText(
+                            text = body,
+                            style = if (emphasis) MiuixTheme.textStyles.body1
+                            else MiuixTheme.textStyles.footnote1,
+                            color = if (isError) MiuixTheme.colorScheme.error
+                            else MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 } else {
-                    Text(
-                        body,
-                        style = if (emphasis) MaterialTheme.typography.bodyMedium
-                        else MaterialTheme.typography.bodySmall,
-                        color = if (isError) MaterialTheme.colorScheme.error
+                    MiuixText(
+                        text = body,
+                        style = if (emphasis) MiuixTheme.textStyles.body1
+                        else MiuixTheme.textStyles.footnote1,
+                        color = if (isError) MiuixTheme.colorScheme.error
                         // 重要卡片用正文色，不用浅灰
-                        else if (emphasis) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        else if (emphasis) MiuixTheme.colorScheme.onSurface
+                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = previewLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),

@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -204,6 +205,9 @@ fun CouiSelect(
                 state = state,
                 modifier = Modifier.fillMaxWidth(),
                 readOnly = true,
+                // 和 CouiField 同一套紧凑度量，协议框和 IP 框一样高。
+                insideMargin = androidx.compose.ui.unit.DpSize(8.dp, 10.dp),
+                textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote1,
                 trailingIcon = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label(), size = 16) },
             )
             Box(
@@ -217,7 +221,15 @@ fun CouiSelect(
                     properties = PopupProperties(focusable = true),
                     offset = IntOffset(0, heightPx.intValue + 6),
                 ) {
-                    top.yukonga.miuix.kmp.basic.Card {
+                    // 给菜单一层更亮的表面 + 投影，避免和页面背景糊在一起。
+                    top.yukonga.miuix.kmp.basic.Card(
+                        modifier = Modifier
+                            .width(240.dp)
+                            .shadow(10.dp, RoundedCornerShape(16.dp)),
+                        colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+                            color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    ) {
                         options.forEach { option ->
                             top.yukonga.miuix.kmp.basic.BasicComponent(
                                 title = optionLabel(option),
