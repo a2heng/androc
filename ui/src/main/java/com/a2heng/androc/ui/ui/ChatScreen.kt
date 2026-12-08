@@ -1264,14 +1264,15 @@ private fun ChatComposer(
                 Box(
                     Modifier
                         .size(42.dp)
-                        .background(AndrocColor.Soft, CircleShape)
+                        .clip(CircleShape)
+                        .background(CouiTheme.colors.surfaceVariant)
                         .clickableNoRipple { actionsOpen = !actionsOpen },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.Add,
                         contentDescription = if (actionsOpen) "收起" else "添加",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = CouiTheme.colors.onSurface,
                         modifier = Modifier.size(20.dp).rotate(rotation),
                     )
                 }
@@ -1315,11 +1316,11 @@ private fun ChatComposer(
                 }
                 // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
                 Surface(
-                    color = AndrocColor.Medium,
+                    color = CouiTheme.colors.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                        CouiTheme.colors.outlineVariant,
                     ),
                     modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                 ) {
@@ -1330,10 +1331,10 @@ private fun ChatComposer(
                         BasicTextField(
                             value = value,
                             onValueChange = onChange,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
+                            textStyle = CouiTheme.type.body.copy(
+                                color = CouiTheme.colors.onSurface,
                             ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            cursorBrush = SolidColor(Coui.accent()),
                             maxLines = 5,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                             modifier = Modifier
@@ -1343,12 +1344,11 @@ private fun ChatComposer(
                             decorationBox = { inner ->
                                 Box {
                                     if (value.isEmpty() && !actionsOpen) {
-                                        Text(
+                                        CouiText(
                                             hint,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                            style = CouiTheme.type.body,
+                                            color = Coui.label().copy(alpha = 0.65f),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     inner()
@@ -1378,31 +1378,34 @@ private fun ChatComposer(
                 Spacer(Modifier.width(6.dp))
                 val hasContent = value.isNotBlank() || attachments.isNotEmpty()
                 val stopMode = !hasContent && busy
-                FloatingActionButton(
-                    onClick = {
-                        when {
-                            hasContent -> onSend()
-                            stopMode -> onStop()
-                        }
-                    },
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .size(42.dp)
-                        .alpha(if (hasContent || stopMode) 1f else 0.45f),
-                    containerColor = when {
-                        hasContent -> Coui.accent()
-                        stopMode -> MaterialTheme.colorScheme.error
-                        else -> CouiTheme.colors.container
-                    },
-                    contentColor = when {
-                        hasContent -> Coui.onAccent()
-                        stopMode -> MaterialTheme.colorScheme.onError
-                        else -> Coui.label()
-                    },
-                    shape = CircleShape,
+                        .alpha(if (hasContent || stopMode) 1f else 0.45f)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                hasContent -> Coui.accent()
+                                stopMode -> MaterialTheme.colorScheme.error
+                                else -> CouiTheme.colors.container
+                            },
+                        )
+                        .clickable(enabled = hasContent || stopMode) {
+                            when {
+                                hasContent -> onSend()
+                                stopMode -> onStop()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         if (stopMode) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
                         contentDescription = if (stopMode) "停止" else "发送",
+                        tint = when {
+                            hasContent -> Coui.onAccent()
+                            stopMode -> MaterialTheme.colorScheme.onError
+                            else -> Coui.label()
+                        },
                         modifier = Modifier.size(20.dp),
                     )
                 }

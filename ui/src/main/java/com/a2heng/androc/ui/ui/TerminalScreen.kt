@@ -73,7 +73,7 @@ fun TerminalScreen(
             Box(Modifier.width(listWidth).fillMaxHeight()) { PtyList(model) }
             androidx.compose.material3.VerticalDivider(
                 Modifier.fillMaxHeight(),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                color = CouiTheme.colors.outlineVariant,
             )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val active = model.ptyActive
@@ -82,10 +82,10 @@ fun TerminalScreen(
                     TerminalView(model, active, forceCompactControls = true)
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
+                        CouiText(
                             "选一个终端在这里操作",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = CouiTheme.type.bodySmall,
+                            color = Coui.label(),
                         )
                     }
                 }
@@ -102,76 +102,34 @@ fun TerminalScreen(
         // Ojo: antes había un lambda dentro de otro lambda y el toque no hacía
         // nada (el warning "Lambda expression is never invoked").
         // 统一走服务端 PTY（本机服务也是 PTY）：不再提供单独的“本机终端”入口。
-        PtyList(model, onOpenLocal = null)
+        PtyList(model)
     }
 }
 
 @Composable
-private fun PtyList(model: AppModel, onOpenLocal: (() -> Unit)? = null) {
+private fun PtyList(model: AppModel) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("终端会话", style = MaterialTheme.typography.titleSmall)
-                Text(
+                CouiText("终端会话", style = CouiTheme.type.label)
+                CouiText(
                     "电脑上开一个 PTY，手机直接敲命令",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = { model.createPty() }) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("新建")
-            }
-        }
-
-        if (onOpenLocal != null) {
-            Surface(
-                color = AndrocColor.Medium,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .clickableNoRipple(onOpenLocal),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Terminal,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("本机终端", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "内置 proot + bash，直接在这台手机上跑",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        "打开",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+            CouiTextButton("新建") { model.createPty() }
         }
 
         model.ptyError?.let {
-            Text(
+            CouiText(
                 it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = CouiTheme.type.bodySmall,
+                color = CouiTheme.colors.error,
                 modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
@@ -181,46 +139,31 @@ private fun PtyList(model: AppModel, onOpenLocal: (() -> Unit)? = null) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(model.ptys, key = { it.id }) { pty ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickableNoRipple { model.attachPty(pty) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Terminal,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (pty.status == "running") MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(pty.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                            Text(
-                                "${pty.command} · pid ${pty.pid} · ${pty.cwd}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            pty.status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (pty.status == "running") MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        IconButton(onClick = { model.removePty(pty.id) }) {
+                    CouiListItem(
+                        pty.title,
+                        subtitle = "${pty.command} · pid ${pty.pid} · ${pty.cwd}",
+                        onClick = { model.attachPty(pty) },
+                        leading = {
                             Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "结束",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Icons.Rounded.Terminal,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (pty.status == "running") Coui.accent() else Coui.label(),
                             )
-                        }
-                    }
+                        },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CouiText(
+                                    pty.status,
+                                    style = CouiTheme.type.labelSmall,
+                                    color = if (pty.status == "running") Coui.accent() else Coui.label(),
+                                )
+                                CouiIconButton(Icons.Rounded.DeleteOutline) {
+                                    model.removePty(pty.id)
+                                }
+                            }
+                        },
+                    )
                 }
                 item { Spacer(Modifier.height(20.dp)) }
             }
@@ -304,7 +247,7 @@ internal fun TerminalPane(
         if (wide) {
             // 横屏：按钮在右侧留白区的顶部
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = CouiTheme.colors.background,
                 shape = RoundedCornerShape(bottomStart = 10.dp),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -318,7 +261,7 @@ internal fun TerminalPane(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            .background(CouiTheme.colors.outlineVariant),
                     )
                     Box(Modifier.padding(top = 6.dp)) { controls(true) }
                 }
@@ -336,7 +279,7 @@ internal fun TerminalPane(
                     Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        .background(CouiTheme.colors.outlineVariant),
                 )
                 Box(Modifier.padding(top = 4.dp), contentAlignment = Alignment.Center) { controls(false) }
             }
@@ -353,13 +296,13 @@ private fun TerminalBox(
     placeholder: String,
     modifier: Modifier,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier) {
+    Surface(color = CouiTheme.colors.surface, modifier = modifier) {
         if (emulator == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
+                CouiText(
                     placeholder,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.bodySmall,
+                    color = Coui.label(),
                 )
             }
         } else {
@@ -371,8 +314,8 @@ private fun TerminalBox(
                     minFontSize = 5.sp,
                     maxFontSize = 28.sp,
                     typeface = typeface,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
-                    foregroundColor = MaterialTheme.colorScheme.onSurface,
+                    backgroundColor = CouiTheme.colors.surface,
+                    foregroundColor = CouiTheme.colors.onSurface,
                     keyboardEnabled = true,
                     showSoftKeyboard = true,
                     focusRequester = focus,
@@ -454,7 +397,8 @@ private fun KeyChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = AndrocColor.Medium,
+        color = CouiTheme.colors.surfaceVariant,
+        contentColor = CouiTheme.colors.onSurface,
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
             .size(w, h)
@@ -482,13 +426,11 @@ private fun ToggleChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = if (on) AndrocColor.MediumStrong else AndrocColor.Medium,
-        contentColor = if (on) AndrocColor.Deep
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (on) Coui.accent().copy(alpha = 0.14f) else CouiTheme.colors.surfaceVariant,
+        contentColor = if (on) Coui.accent() else Coui.label(),
         border = BorderStroke(
             1.dp,
-            if (on) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.30f),
+            if (on) Coui.accent() else CouiTheme.colors.outlineVariant,
         ),
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
@@ -518,8 +460,8 @@ private fun EnterChip(
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Surface(
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        color = Coui.accent(),
+        contentColor = Coui.onAccent(),
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
             .size(w, h)
