@@ -257,50 +257,42 @@ private fun GitHeader(
     onRefresh: () -> Unit,
     onMode: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.AccountTree,
-                contentDescription = null,
-                tint = Coui.accent(),
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CouiText("Git", style = CouiTheme.type.label)
-                    if (branch.isNotBlank() && branch != "—") {
-                        Spacer(Modifier.width(8.dp))
-                        CouiText(
-                            branch,
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.accent(),
-                            maxLines = 1,
-                        )
-                    }
-                    if (provider.isNotBlank()) {
-                        Spacer(Modifier.width(6.dp))
-                        CouiText(provider, style = CouiTheme.type.labelSmall, color = Coui.label())
-                    }
+    Column(Modifier.fillMaxWidth()) {
+        // 二级页面统一用 Miuix 顶栏：返回 + 标题 + 当前分支/目录 + 操作。
+        top.yukonga.miuix.kmp.basic.TopAppBar(
+            title = "Git",
+            subtitle = listOf(
+                branch.takeIf { it.isNotBlank() && it != "—" }.orEmpty(),
+                provider,
+                directory.ifBlank { "—" },
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            defaultWindowInsetsPadding = false,
+            color = CouiTheme.colors.background,
+            navigationIcon = {
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = onBack,
+                    minHeight = 40.dp,
+                    minWidth = 40.dp,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        tint = CouiTheme.colors.onSurface,
+                    )
                 }
-                val sub = directory.ifBlank { "—" }
-                CouiText(
-                    sub,
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
-                    maxLines = 1,
-                )
-            }
-            if (loading) {
-                CouiSpinner(size = 18)
-                Spacer(Modifier.width(4.dp))
-            }
-            CouiIconButton(Icons.Rounded.Refresh, onClick = onRefresh)
-        }
+            },
+            actions = {
+                if (loading) {
+                    CouiSpinner(size = 18)
+                    Spacer(Modifier.width(4.dp))
+                }
+                CouiIconButton(Icons.Rounded.Refresh, onClick = onRefresh)
+            },
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

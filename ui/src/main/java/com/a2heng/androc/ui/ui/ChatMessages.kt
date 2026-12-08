@@ -395,9 +395,7 @@ internal fun MessageItem(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            Surface(
-                color = AndrocColor.MediumStrong,
-                shape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
+            top.yukonga.miuix.kmp.basic.Card(
                 modifier = Modifier
                     .widthIn(max = 330.dp)
                     .combinedClickable(
@@ -407,19 +405,26 @@ internal fun MessageItem(
                             onLongPressUser(msg)
                         },
                     ),
+                cornerRadius = 16.dp,
+                insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = if (detail == "compact") 10.dp else 13.dp,
+                    vertical = if (detail == "compact") 6.dp else 9.dp,
+                ),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+                    color = CouiTheme.colors.accent.copy(alpha = 0.14f),
+                    contentColor = CouiTheme.colors.onSurface,
+                ),
             ) {
-                Column(Modifier.padding(horizontal = if (detail == "compact") 10.dp else 13.dp, vertical = if (detail == "compact") 6.dp else 9.dp)) {
-                    if (msg.images.isNotEmpty()) {
-                        val thumb = if (detail == "compact") 64.dp else 104.dp
-                        DataUriImageStrip(msg.images, thumb, "消息图片")
-                        Spacer(Modifier.height(if (detail == "compact") 3.dp else 4.dp))
-                    }
-                    Text(
-                        msg.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AndrocColor.OnMedium,
-                    )
+                if (msg.images.isNotEmpty()) {
+                    val thumb = if (detail == "compact") 64.dp else 104.dp
+                    DataUriImageStrip(msg.images, thumb, "消息图片")
+                    Spacer(Modifier.height(if (detail == "compact") 3.dp else 4.dp))
                 }
+                CouiText(
+                    msg.text,
+                    style = CouiTheme.type.body,
+                    color = CouiTheme.colors.onSurface,
+                )
             }
         }
         return

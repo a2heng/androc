@@ -629,6 +629,13 @@ fun CouiSegmented(
         itemSpacing = if (compact) 4.dp else 9.dp,
         minWidth = if (compact) 52.dp else 76.dp,
         maxWidth = if (compact) 68.dp else 98.dp,
+        // 轨道和最外层卡片同色：不然相邻按键之间会露出黑色缝隙。
+        colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
+            backgroundColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer,
+            contentColor = Coui.label(),
+            selectedBackgroundColor = Coui.accent().copy(alpha = 0.18f),
+            selectedContentColor = Coui.accent(),
+        ),
     )
 }
 
