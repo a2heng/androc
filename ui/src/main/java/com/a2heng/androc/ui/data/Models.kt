@@ -535,6 +535,13 @@ data class ShellInfo(
     val started: Long = 0L,
 )
 
+/** shell 输出的一页：output 是本页内容，cursor 读到这里，size 是已捕获的总字节数。 */
+data class ShellOutputPage(
+    val output: String,
+    val cursor: Int,
+    val size: Int,
+)
+
 /**
  * 服务端 `/goal` 插件的目标状态（`opencode.goal` RPC）。
  * 只在 status == "active" 时显示气泡；paused/complete 由卡片或消息体现。

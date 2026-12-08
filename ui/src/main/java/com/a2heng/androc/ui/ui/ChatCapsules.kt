@@ -1,0 +1,1162 @@
+package com.a2heng.androc.ui.ui
+
+import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.a2heng.androc.ui.SubagentActivity
+import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.Part
+import com.a2heng.androc.ui.data.SessionInfo
+import com.a2heng.androc.ui.data.rateLabel
+import kotlin.math.roundToInt
+
+internal fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): Int {
+    // 小：手机两列；中/大：手机一列，宽屏（横屏/平板）按宽度自动变两列
+    val target = if (level == "compact") 168.dp else 340.dp
+    // 用四舍五入而不是截断：手机内容宽约 328dp 时 (328+3)/168 = 1.97，
+    // 截断成 1 列就永远摆不出贪吃蛇（实测就是这个问题）。
+    return (((width + 3.dp) / target).roundToInt()).coerceAtLeast(1)
+}
+
+/** 小 = 两行；中 = 四行；大 = 六行。 */
+
+internal fun capsuleLines(level: String): Int = when (level) {
+    "compact" -> 2
+    "full" -> 4
+    else -> 6
+}
+
+/** 估算一张卡片占几行，用来把后续卡片补到最矮的列（贪吃蛇）。 */
+
+internal fun partLines(part: Part, level: String): Int = when (part) {
+    is Part.Reasoning -> capsuleLines(level)
+    is Part.Tool -> {
+        val name = part.name.lowercase()
+        when {
+            name in setOf("shell", "bash", "sh") -> capsuleLines(level)
+            part.name in setOf("edit", "patch", "multiedit") -> capsuleLines(level)
+            else -> capsuleLines(level)
+        }
+    }
+    else -> 1
+}
+
+/** 按「最矮的列」分配卡片：下一张自动补进上一行留下的空位，而不是另起一行。 */
+
+private fun bucketParts(parts: List<Part>, level: String, columns: Int): List<List<Part>> {
+    val buckets = List(columns) { mutableListOf<Part>() }
+    val heights = IntArray(columns)
+    parts.forEach { part ->
+        val index = heights.indices.minByOrNull { heights[it] } ?: 0
+        buckets[index] += part
+        heights[index] += partLines(part, level)
+    }
+    return buckets
+}
+
+internal fun detailLevelLabel(level: String): String = when (level) {
+    "compact" -> "小"
+    "full" -> "中"
+    else -> "大"
+}
+
+internal fun nextDetailLevel(level: String): String = when (level) {
+    "compact" -> "full"
+    "full" -> "expanded"
+    else -> "compact"
+}
+
+internal fun compactCount(n: Int): String = when {
+    n < 100_000 -> n.toString()
+    n < 100_000_000 -> "${(n + 500) / 1000}k"
+    else -> "${(n + 500_000) / 1_000_000}m"
+}
+
+/** 长按胶囊分享的文本：标题 + 状态 + 原始输入/输出/错误（不是卡片里的截断预览）。 */
+
+private fun cardShareText(
+    title: String,
+    status: String? = null,
+    input: String? = null,
+    output: String? = null,
+    diff: String? = null,
+    error: String? = null,
+): String = buildString {
+    append("# ").append(title).append('\n')
+    if (!status.isNullOrBlank()) append("\n状态：").append(status).append('\n')
+    if (!input.isNullOrBlank()) append("\n## 输入\n\n```\n").append(input.trim()).append("\n```\n")
+    if (!diff.isNullOrBlank()) append("\n## 修改\n\n```diff\n").append(diff.trim()).append("\n```\n")
+    if (!output.isNullOrBlank()) append("\n## 输出\n\n```\n").append(output.trim()).append("\n```\n")
+    if (!error.isNullOrBlank()) append("\n## 错误\n\n").append(error.trim()).append('\n')
+}.trimEnd() + "\n"
+
+/**
+ * 胶囊卡片：纯内容 + 悬浮在右上角的图标，不占横/纵空间；命中率用左侧贴边色条。
+ */
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactPartChip(
+    icon: ImageVector,
+    preview: String,
+    tint: Color,
+    rate: Double? = null,
+    highlight: Boolean = false,
+    previewLines: Int = 2,
+    head: String = "",
+    headLines: Int = 0,
+    image: String? = null,
+    diff: Boolean = false,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    /** 长按分享的正文（完整输入/输出，不是卡片里的预览）；图片卡直接分享图片。 */
+    shareText: String? = null,
+    shareName: String = "card",
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val lineStep = 16.dp
+    // 头部行数由档位决定：即使内容还没到，也按约定行数留出位置并画横线，
+    // 这样 shell/edit 卡片出现后不会再因为「命令/文件名到了」抖一下。
+    val split = headLines > 0
+    // 横线不占高度：大中小同档位的卡片高度必须完全一致
+    val dividerHeight = if (split) 1.dp else 0.dp
+    // 高度按「约定的行数」算，不按实际内容：还没有内容时也保持标准高度，不会比别人矮
+    val cardHeight = 6.dp + lineStep * (previewLines + headLines.coerceAtLeast(0))
+    val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
+    val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    // 图片只解码一次：显示和长按分享共用
+    val imageBitmap = remember(image) { image?.let { decodeDataUri(it) } }
+    // 长按分享：图片分享图片，其它分享格式化后的输入/输出（大中小三档都走这一个）
+    val doShare: () -> Unit = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val bmp = imageBitmap
+        if (bmp != null) {
+            shareImage(context, bmp, shareName)
+        } else {
+            shareText(
+                context,
+                shareText ?: listOf(head, preview).filter { it.isNotBlank() }.joinToString("\n\n"),
+                shareName,
+            )
+        }
+    }
+    // 外层锁死高度并裁剪：内容再多也只能在卡片内部，绝不画到下一张卡上
+    Box(modifier.height(cardHeight).clipToBounds()) {
+        Surface(
+            color = AndrocColor.Medium,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(
+                1.dp,
+                if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .clip(RoundedCornerShape(10.dp))
+                // 单击打开卡片，长按分享（图片分享图片，其它分享格式化后的输入/输出）
+                .combinedClickable(onClick = onClick, onLongClick = { doShare() }),
+        ) {
+            Row(Modifier.fillMaxSize()) {
+                // 纯内容：每行按源文本裁切，不自动换行；只有第一行给左侧图标留位
+                // 头部实际只有一行时，把空出来的行让给预览（中 1+4、大 1+6…）
+                val headList = if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
+                val effectivePreview = if (split && head.isBlank()) {
+                    // 头部还没内容：留白按约定行数算，预览只拿自己的行数
+                    previewLines
+                } else {
+                    previewLines + ((if (split) headLines else 0) - headList.size).coerceAtLeast(0)
+                }
+                // 胶囊里去掉所有空行，并按显示行的最小缩进整体左移；详情卡仍是原始内容
+                val previewList = dedentLines(
+                    preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
+                    diff = diff,
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 4.dp, top = 3.dp, bottom = 3.dp)
+                        .clipToBounds(),
+                ) {
+                    if (headList.isEmpty() && split) {
+                        // 还没拿到命令/文件名：先把头部占位留出来，横线位置不动
+                        Spacer(Modifier.height(lineStep * headLines))
+                    }
+                    headList.forEachIndexed { index, line ->
+                        ClipPreviewLine(
+                            text = line,
+                            lineStep = lineStep,
+                            startPad = if (index == 0) 18.dp else 4.dp,
+                            alpha = 0.95f,
+                        )
+                    }
+                    if (split) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(dividerHeight)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                    if (image != null) {
+                        val bitmap = imageBitmap
+                        var zoom by remember(image) { mutableStateOf(false) }
+                        if (bitmap != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(end = 4.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    // 单击看大图，长按同样分享（图片不再吃掉长按手势）
+                                    .combinedClickable(
+                                        onClick = { zoom = true },
+                                        onLongClick = { doShare() },
+                                    ),
+                            ) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "图片",
+                                    // 按高度或宽度等比缩放，完整显示，不裁切也不拉伸
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            if (zoom) ZoomableImageDialog(bitmap, "图片") { zoom = false }
+                        } else {
+                            previewList.forEachIndexed { index, line ->
+                                ClipPreviewLine(
+                                    text = line,
+                                    lineStep = lineStep,
+                                    startPad = if (!split && index == 0) 18.dp else 4.dp,
+                                    alpha = 0.7f,
+                                )
+                            }
+                        }
+                    } else {
+                        previewList.forEachIndexed { index, line ->
+                            ClipPreviewLine(
+                                text = line,
+                                lineStep = lineStep,
+                                startPad = if (!split && index == 0) 18.dp else 4.dp,
+                                alpha = 0.9f,
+                                diff = diff,
+                            )
+                        }
+                    }
+                }
+                // 命中率：右侧一条贴边框的色条，上下顶满
+                if (rateTint != null) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(rateTint))
+                }
+            }
+        }
+        // 图标放在第一行左侧（不单独占一行）
+        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp).size(16.dp)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+        }
+        // 运行中的 shell：右下角一块角标（不是胶囊）。
+        // 就是一个长方形，只有**对角**两个角是同样的圆角：左上 10dp、右下 10dp（跟卡片一致），
+        // 另外两角是直角 —— 上边一条横线，右边贴着卡片边。
+        if (actionLabel != null && onAction != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .clickableNoRipple(onAction),
+            ) {
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    modifier = Modifier.padding(start = 8.dp, end = 6.dp, top = 1.dp, bottom = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 单行预览：不换行，能显示多少显示多少；右侧可留出图标位置。 */
+
+@Composable
+private fun ClipPreviewLine(
+    text: String,
+    lineStep: androidx.compose.ui.unit.Dp,
+    startPad: androidx.compose.ui.unit.Dp,
+    alpha: Float,
+    diff: Boolean = false,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val color = when {
+        diff && text.startsWith("+") -> if (dark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF17864A)
+        diff && text.startsWith("-") -> if (dark) androidx.compose.ui.graphics.Color(0xFFF87171) else androidx.compose.ui.graphics.Color(0xFFC0323D)
+        diff && text.startsWith("@@") -> if (dark) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFF1D7FA6)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+    }
+    Box(Modifier.fillMaxWidth().height(lineStep).padding(start = startPad).clipToBounds()) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            ),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
+    }
+}
+
+/**
+ * 取这些行里最小的缩进，整体左移这么多；缩进不再占卡片左侧。
+ * diff 行（+/-/空格开头）先跳过标记，只按标记后面的内容算缩进，这样 diff 也能去缩进。
+ */
+
+internal fun dedentLines(lines: List<String>, diff: Boolean = false): List<String> {
+    if (lines.isEmpty()) return lines
+    fun marker(s: String) = if (diff && s.isNotEmpty() && (s[0] == '+' || s[0] == '-' || s[0] == ' ')) 1 else 0
+    val minIndent = lines.minOfOrNull { line ->
+        val p = marker(line)
+        line.substring(p).takeWhile { it == ' ' || it == '\t' }.length
+    } ?: 0
+    if (minIndent <= 0) return lines
+    return lines.map { line ->
+        val p = marker(line)
+        val body = line.substring(p)
+        line.substring(0, p) + body.drop(minIndent.coerceAtMost(body.length))
+    }
+}
+
+/** 路径太长时只保留尾部：优先「…/上一级/文件名」，放不下就「…/文件名」。 */
+
+private fun tailPath(path: String, max: Int = 22): String {
+    val p = path.trim()
+    if (p.isEmpty()) return p
+    if (p.length <= max) return p
+    val parts = p.trimEnd('/').split('/').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return p
+    val name = parts.last()
+    var tail = name
+    if (parts.size >= 2) {
+        val withParent = parts[parts.size - 2] + "/" + name
+        if (withParent.length + 2 <= max) tail = withParent
+    }
+    return "…/" + tail
+}
+
+/** 精简模式的一行预览：取第一段非空文本，压掉换行和多余空格。 */
+
+private fun compactPreview(text: String, limit: Int = 120): String =
+    text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(limit).orEmpty()
+
+/** 从 diff 的 hunk 头取新文件的行号范围：`@@ -a,b +12,4 @@` → `L12–15`。 */
+
+private fun diffLineRange(patch: String): String {
+    val m = Regex("""(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@""").find(patch) ?: return ""
+    val start = m.groupValues[1].toIntOrNull() ?: return ""
+    val len = m.groupValues[2].toIntOrNull() ?: 1
+    return if (len <= 1) "L$start" else "L$start–${start + len - 1}"
+}
+
+/** 卡片条目：part + 它所属那一步的命中率（跨消息合并时每条消息不同）。 */
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ReasoningBlock(
+    text: String,
+    detail: String,
+    live: Boolean = false,
+    onOpenReasoning: (String) -> Unit = {},
+    rate: Double? = null,
+) {
+    val context = LocalContext.current
+    if (text.isBlank() && !live) return
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
+        // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
+        CompactPartChip(
+            Icons.Outlined.Psychology,
+            text.trim().take(1200),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            rate = rate,
+            previewLines = capsuleLines(detail),
+            shareText = cardShareText("思考", output = text),
+            shareName = "reasoning",
+        ) { onOpenReasoning(text) }
+    } else {
+    Surface(
+        color = AndrocColor.Medium,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clickableNoRipple { onOpenReasoning(text) },
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.Psychology,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "思考",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${text.length} 字",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                if (detail != "expanded") {
+                    ActionChip("展开") { onOpenReasoning(text) }
+                    Spacer(Modifier.width(4.dp))
+                }
+                ActionChip("复制") { copyToClipboard(context, text) }
+            }
+            // 卡片本身就是唯一容器：不再套一层深色背景 + padding
+            LeftAccent(
+                accent = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                if (detail == "expanded") {
+                    MarkdownText(
+                        text,
+                        Modifier.fillMaxWidth(),
+                        compact = true,
+                    )
+                } else {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+internal fun ShellBlock(
+    text: String,
+    command: Boolean,
+    maxLines: Int,
+    onLines: ((Int) -> Unit)? = null,
+) {
+    val accent = if (command) Sky else MaterialTheme.colorScheme.outline
+    val bg = if (command) Sky.copy(alpha = 0.10f) else AndrocColor.Medium
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .background(bg, RoundedCornerShape(6.dp)),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(accent),
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { onLines?.invoke(it.lineCount) },
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+        )
+    }
+}
+
+/** 点开子代理卡：能定位到子会话就进只读页，否则退回工具详情。 */
+
+internal fun openSubagent(
+    tool: Part.Tool,
+    model: AppModel,
+    session: com.a2heng.androc.ui.data.SessionInfo,
+    context: android.content.Context,
+    fallback: () -> Unit,
+) {
+    val kid = model.subagentSession(tool, session.id)
+    if (kid != null) {
+        SubagentActivity.start(context, kid.id, kid.shortTitle)
+    } else {
+        fallback()
+    }
+}
+
+/**
+ * 子代理任务卡：整宽（和压缩/报错同级），点开进入只读的子会话页。
+ * 子会话不会出现在会话列表里（由 AppModel 过滤 parentID 非空的会话）。
+ */
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SubagentCard(
+    part: Part.Tool,
+    rate: Double?,
+    onOpen: () -> Unit,
+) {
+    val running = part.status == "running"
+    val failed = part.status == "error" || part.status == "failed"
+    val statusColor = when {
+        failed -> MaterialTheme.colorScheme.error
+        running -> Sky
+        else -> Accent
+    }
+    val statusText = when {
+        failed -> "失败"
+        running -> "运行中"
+        part.status.isBlank() || part.status == "unknown" -> ""
+        else -> "完成"
+    }
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val rateTint = rate?.let { rateColor(it, dark) }
+    val title = firstLineText(part.input).ifBlank { "子代理任务" }
+    // 结果是子代理的最终回复：只取前几行当预览
+    val preview = part.output.trim().lineSequence()
+        .filter { it.isNotBlank() }
+        .take(3)
+        .joinToString("\n")
+    Surface(
+        color = AndrocColor.Medium,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            1.dp,
+            if (running) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            // 子代理卡要和「一整行工具卡」一样宽：不吃左右内边距，只在上下留一点缝隙
+            .padding(vertical = 2.dp)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    shareText(
+                        context,
+                        cardShareText(
+                            "子代理",
+                            part.status,
+                            input = part.input,
+                            output = part.output,
+                        ),
+                        "subagent",
+                    )
+                },
+            ),
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        toolIcon(part.name),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (failed) MaterialTheme.colorScheme.error
+                        else if (running) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (statusText.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        Icons.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (preview.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // 命中率：右侧贴边色条（和胶囊一致）
+            if (rateTint != null) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(rateTint))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ToolBlock(
+    part: Part.Tool,
+    detail: String,
+    onOpen: (Part.Tool) -> Unit,
+    rate: Double? = null,
+    baseDir: String = "",
+    onBackground: () -> Unit = {},
+    onOpenFile: ((String) -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val hasDiff = part.diff.isNotBlank()
+    val cleanPatch = if (hasDiff) cleanDiff(part.diff) else ""
+    val hasOutput = part.output.isNotBlank()
+    val hasImages = part.images.isNotEmpty()
+    val hasError = part.error.isNotBlank()
+    val statusColor = when (part.status) {
+        "completed", "success" -> Accent
+        "error", "failed" -> MaterialTheme.colorScheme.error
+        "running" -> Sky
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    // 图标颜色：普通工具/思考统一用中性灰，运行中的 shell 主题色，错误红
+    val iconTint = when {
+        part.status == "error" || part.status == "failed" -> MaterialTheme.colorScheme.error
+        part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running" ->
+            MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val runningShell = part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running"
+    var backgrounded by remember(part.toolID) { mutableStateOf(false) }
+    // 适中模式 Shell 正文共用 4 行：命令最多 2 行，输出拿走剩下的（1 行命令 → 3 行输出）
+    var shellCmdLines by remember(part.toolID) { mutableStateOf(2) }
+
+    val isShellTool = part.name.lowercase() in setOf("shell", "bash", "sh")
+    val isEditTool = part.name in setOf("edit", "patch", "multiedit")
+    val isWriteTool = part.name == "write"
+    val isReadTool = part.name.lowercase() == "read"
+    val inputPath = if (isReadTool || isEditTool || isWriteTool) firstLineText(part.input) else ""
+    val relPath = shortToolPath(inputPath, baseDir)
+    val readRange = if (isReadTool) {
+        Regex("""lines? (\d+)[-–](\d+)""").find(part.output)?.let { "L${it.groupValues[1]}–${it.groupValues[2]}" }
+    } else {
+        null
+    }
+    val writeLineCount = if (isWriteTool) part.payload.lineSequence().count() else 0
+    val addLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("+") } else 0
+    val delLines = if (isEditTool) cleanPatch.lineSequence().count { it.startsWith("-") } else 0
+    val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
+
+    if (detail == "compact" || detail == "full" || detail == "expanded") {
+        // 第一行：名称 + 关键参数；小 1 行预览，中/大 3 行预览（合计四行）
+        val preview = (when {
+            isShellTool -> part.output.trim()
+            isEditTool -> cleanPatch.lineSequence()
+                .filter { it.startsWith("+") || it.startsWith("-") }
+                .joinToString("\n")
+            isWriteTool -> part.payload.trim()
+            isReadTool -> readBody.trim()
+            else -> part.output.trim()
+        }).take(1200)
+        // 读到图片：卡片里直接显示缩略图，点图看大图；中/大在顶部加图片路径
+        if (part.images.isNotEmpty()) {
+            val total = capsuleLines(detail)
+            val withHead = detail != "compact"
+            CompactPartChip(
+                Icons.Outlined.Image,
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = (total - if (withHead) 1 else 0).coerceAtLeast(1),
+                head = if (withHead) tailPath(inputPath.ifBlank { firstLineText(part.input) }) else "",
+                headLines = if (withHead) 1 else 0,
+                image = part.images.first(),
+                shareText = cardShareText(toolDisplayName(part.name), part.status, input = part.input, output = part.output),
+                shareName = "image",
+            ) { onOpen(part) }
+        } else if (isShellTool) {
+        // 跑着的 shell：明显的主题色高亮；已完成/其它工具恢复常态色
+            // 小 1+1，中 2+3，大 2+5（命令行 + 输出行）
+            val (headLines, outLines) = when (detail) {
+                "compact" -> 1 to 1
+                "full" -> 2 to 3
+                else -> 2 to 5
+            }
+            // 第一行就是命令行本身；**内容没到就什么都不显示**，不要拿工具名兜底
+            // （之前会先闪一下 "shell" 再被真实命令顶掉）
+            val shellHead = part.input.trim().take(600)
+            CompactPartChip(
+                toolIcon(part.name),
+                part.output.trim().take(1200),
+                iconTint,
+                rate = rate,
+                highlight = part.status == "running",
+                previewLines = outLines,
+                head = shellHead,
+                headLines = headLines,
+                actionLabel = if (part.status == "running") "后台运行" else null,
+                onAction = if (part.status == "running") onBackground else null,
+                shareText = cardShareText(part.name, part.status, input = part.input, output = part.output),
+                shareName = "shell",
+            ) { onOpen(part) }
+        } else if (isEditTool) {
+            // edit：卡片只留文件名，行号留给点进去的详情卡；剩下的行全给 diff
+            val total = capsuleLines(detail)
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = (total - 1).coerceAtLeast(1),
+                head = tailPath(inputPath),
+                headLines = 1,
+                diff = true,
+                shareText = cardShareText(
+                    part.name,
+                    part.status,
+                    input = inputPath,
+                    diff = cleanPatch.ifBlank { part.diff },
+                ),
+                shareName = "edit",
+            ) { onOpen(part) }
+        } else if (isWriteTool) {
+            // write：上面一行是尾部文件名（…/上一级/文件），下面接内容
+            val total = capsuleLines(detail)
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = (total - 1).coerceAtLeast(1),
+                head = tailPath(inputPath),
+                headLines = 1,
+                shareText = cardShareText(
+                    "write",
+                    part.status,
+                    input = inputPath,
+                    output = part.payload.ifBlank { part.output },
+                ),
+                shareName = "write",
+            ) { onOpen(part) }
+        } else {
+            CompactPartChip(
+                toolIcon(part.name),
+                preview,
+                iconTint,
+                rate = rate,
+                previewLines = capsuleLines(detail),
+                shareText = cardShareText(part.name, part.status, input = part.input, output = part.output),
+                shareName = part.name.ifBlank { "tool" },
+            ) { onOpen(part) }
+        }
+        return
+    }
+
+    val isExpanded = detail == "expanded"
+    val displayName = toolDisplayName(part.name)
+    val subtitle = when {
+        isReadTool -> listOfNotNull(relPath.ifBlank { null }, readRange).joinToString(" · ")
+        isWriteTool -> listOfNotNull(relPath.ifBlank { null }, "${writeLineCount} 行").joinToString(" · ")
+        isEditTool -> listOfNotNull(
+            relPath.ifBlank { null },
+            if (addLines + delLines > 0) "+$addLines −$delLines" else null,
+        ).joinToString(" · ")
+        else -> ""
+    }
+    Surface(
+        color = AndrocColor.Medium,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clickableNoRipple { onOpen(part) },
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            val summary = part.input.lineSequence().firstOrNull()?.take(140).orEmpty()
+            val extra = when {
+                hasImages -> "图片"
+                hasDiff -> "diff"
+                part.payload.isNotBlank() -> "内容"
+                hasOutput -> "输出"
+                hasError -> "错误"
+                else -> ""
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(15.dp), tint = statusColor)
+                Spacer(Modifier.width(6.dp))
+                Text(part.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (runningShell && !backgrounded) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "后台",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickableNoRipple {
+                                backgrounded = true
+                                onBackground()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+                if (rate != null) {
+                    Spacer(Modifier.width(6.dp))
+                    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                    Text(
+                        rateLabel(rate),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = rateColor(rate, dark),
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.width(48.dp),
+                    )
+                } else if (extra.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        extra,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor.copy(alpha = 0.9f),
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                ActionChip("复制") { copyToClipboard(context, toolCopyText(part)) }
+            }
+            if (subtitle.isNotBlank()) {
+                val canOpenFile = (isReadTool || isEditTool || isWriteTool) &&
+                    inputPath.isNotBlank() && onOpenFile != null
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = if (canOpenFile) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .then(
+                            if (canOpenFile) Modifier.clickableNoRipple { onOpenFile!!(inputPath) }
+                            else Modifier,
+                        ),
+                )
+            }
+
+            if (isShellTool) {
+                if (part.input.isNotBlank()) {
+                    ShellBlock(
+                        part.input.take(4000),
+                        command = true,
+                        maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                        onLines = { if (!isExpanded) shellCmdLines = it.coerceIn(1, 2) },
+                    )
+                }
+                if (hasOutput) {
+                    LeftAccent(
+                        accent = Sky,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        if (isExpanded) {
+                            Text(
+                                part.output.takeLast(30000),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                part.output.takeLast(12000),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (part.input.isBlank()) 4 else (4 - shellCmdLines).coerceIn(1, 3),
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            } else {
+                if (!isReadTool && !isEditTool && !isWriteTool && part.input.isNotBlank()) {
+                    Text(
+                        part.input.lineSequence().firstOrNull()?.take(220) ?: "",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                if (isReadTool && readBody.isNotBlank()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .background(
+                                AndrocColor.Medium,
+                                RoundedCornerShape(6.dp),
+                            )
+                            .padding(6.dp),
+                    ) {
+                        if (isExpanded) {
+                            Text(
+                                readBody.take(30000),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                readBody.take(20000),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                if (hasImages) {
+                    DataUriImageStrip(
+                        part.images,
+                        104.dp,
+                        "工具图片",
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
+                if (hasDiff) {
+                    if (isExpanded) {
+                        DiffView(cleanPatch)
+                    } else {
+                        // 和其它工具一致：适中模式统一预览 4 行；点击整张卡片看完整 diff。
+                        DiffView(cleanPatch, maxLines = 4)
+                    }
+                }
+                if (isWriteTool && part.payload.isNotBlank()) {
+                    if (isExpanded) {
+                        Text(
+                            part.payload.take(30000),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 5.dp)
+                                .background(
+                                    AndrocColor.Medium,
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(6.dp),
+                        )
+                    } else {
+                        Text(
+                            part.payload.take(12000),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 5.dp)
+                                .background(
+                                    AndrocColor.Medium,
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(8.dp),
+                        )
+                    }
+                }
+                if (hasOutput && !isWriteTool && !isReadTool && (!isEditTool || !hasDiff)) {
+                    if (isExpanded) {
+                        Text(
+                            part.output.takeLast(30000),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                        )
+                    } else {
+                        Text(
+                            part.output.takeLast(12000),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                        )
+                    }
+                }
+            }
+            if (hasError) {
+                Text(
+                    part.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+internal fun isSubagentTool(name: String): Boolean =
+    name.lowercase() in setOf("task", "subagent", "agent")
+
+internal fun toolDisplayName(name: String): String = when (name.lowercase()) {
+    "read" -> "读取"
+    "write" -> "写入"
+    "edit", "patch", "multiedit" -> "编辑"
+    "shell", "bash", "sh" -> "命令"
+    "grep", "search" -> "搜索"
+    "glob" -> "查找文件"
+    "webfetch", "fetch" -> "抓取网页"
+    "websearch" -> "网页搜索"
+    "task", "subagent" -> "子任务"
+    else -> name
+}
+
+/** 去掉 patch 自带的文件头（Index/====/---/+++），路径已经在卡片副标题里显示一次了。 */
+
+internal fun cleanDiff(diff: String): String =
+    diff.lineSequence()
+        .filterNot { line ->
+            line.startsWith("Index: ") ||
+                line.startsWith("diff --git ") ||
+                line.startsWith("--- ") ||
+                line.startsWith("+++ ") ||
+                (line.isNotEmpty() && line.all { it == '=' })
+        }
+        .joinToString("\n")
+        .trim()
+
+internal fun firstLineText(text: String): String =
+    text.lineSequence().firstOrNull()?.trim().orEmpty()
+
+internal fun shortToolPath(path: String, baseDir: String): String {
+    val p = path.trim()
+    if (p.isEmpty()) return ""
+    val base = baseDir.trimEnd('/')
+    if (base.isNotEmpty() && p.startsWith("$base/")) return p.removePrefix("$base/")
+    val parts = p.trim('/').split('/').filter { it.isNotEmpty() }
+    return when {
+        parts.size <= 2 -> p
+        else -> "…/" + parts.takeLast(2).joinToString("/")
+    }
+}

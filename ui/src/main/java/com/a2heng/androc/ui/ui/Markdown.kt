@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -663,7 +665,9 @@ private fun MarkdownImageCard(
             .padding(vertical = if (compact) 3.dp else 5.dp)
             .background(AndrocColor.Medium, shape)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), shape)
-            .clip(shape),
+            .clip(shape)
+            // 图片是异步解码的：加载完成时高度会从占位长到图片高度，平滑过去而不是跳一下
+            .animateContentSize(tween(durationMillis = 160)),
     ) {
         val shown = bitmap
         Box(

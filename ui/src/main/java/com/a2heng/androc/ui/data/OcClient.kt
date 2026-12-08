@@ -73,11 +73,17 @@ class OcClient(
         return b
     }
 
-    private suspend fun execute(req: Request): Response {
+    /**
+     * 普通请求带整体超时：SSE 用无限 readTimeout 可以，但普通 GET/POST 如果碰上
+     * 半开的局域网连接，没有超时就会永远挂着（界面一直「同步中」）。
+     */
+    private suspend fun execute(req: Request, timeoutMs: Long = 30_000L): Response {
         var attempt = 0
         while (true) {
             try {
-                val resp = http.newCall(req).execute()
+                val call = http.newCall(req)
+                call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+                val resp = call.execute()
                 if (isRetryable(resp.code) && attempt < MAX_RETRIES) {
                     val retryAfter = resp.header("Retry-After")
                         ?.toLongOrNull()?.times(1000)?.coerceIn(200L, 10_000L)
@@ -91,7 +97,9 @@ class OcClient(
                 if (attempt > 0) onRetryEnd?.invoke()
                 return resp
             } catch (e: IOException) {
-                if (attempt >= MAX_RETRIES) {
+                // 超时说明连接多半已经死了：只再试一次，别让界面等上几分钟
+                val maxAttempts = if (e is java.net.SocketTimeoutException) 1 else MAX_RETRIES
+                if (attempt >= maxAttempts) {
                     onRetryEnd?.invoke()
                     throw e
                 }
@@ -114,12 +122,16 @@ class OcClient(
         return resp.use { readJson(it) }
     }
 
-    suspend fun post(path: String, body: JsonElement? = null): JsonElement? {
+    suspend fun post(
+        path: String,
+        body: JsonElement? = null,
+        timeoutMs: Long = 30_000L,
+    ): JsonElement? {
         val payload = (body ?: JsonObject(emptyMap())).toString()
         val req = request(path)
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = execute(req)
+        val resp = execute(req, timeoutMs)
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val text = r.body?.string().orEmpty()
@@ -294,7 +306,8 @@ class OcClient(
     data class CompactResult(val status: String, val error: String?)
 
     suspend fun compact(sessionID: String): CompactResult {
-        val body = post("/api/session/$sessionID/compact")
+        // 压缩要跑一轮模型，可能好几分钟：给足超时
+        val body = post("/api/session/$sessionID/compact", timeoutMs = 10 * 60 * 1000L)
         val data = (body as? JsonObject)?.obj("data")
         val status = data?.str("status") ?: "completed"
         val error = data?.obj("error")?.str("message")
@@ -357,16 +370,33 @@ class OcClient(
         }
 
     suspend fun shellOutput(id: String, directory: String? = null): String {
-        val e = get("/api/shell/$id/output" + locationQuery(directory))
-        if (e !is JsonObject) return if (e is JsonPrimitive) e.content else e.toString()
-        // 真实结构：{ location, data: { output, cursor, size, truncated } }
-        // 兼容 data 直接是字符串 / 数组的旧版本，否则会把整个 JSON 当成输出显示。
-        return when (val data = e["data"]) {
-            is JsonPrimitive -> data.content
-            is JsonObject -> data.str("output") ?: ""
-            is JsonArray -> data.mapNotNull { (it as? JsonObject)?.str("output") }.joinToString("")
-            else -> e.str("output") ?: ""
+        val page = shellOutputPage(id, directory, cursor = 0, limit = 65536) ?: return ""
+        return page.output
+    }
+
+    /**
+     * 分页读 shell 输出（服务端是按 cursor 的文件分页，默认从 0 开始、每页 64KB）。
+     * 只读第一页会永远看不到新输出，所以调用方自己维护 cursor 并取尾部。
+     */
+    suspend fun shellOutputPage(
+        id: String,
+        directory: String? = null,
+        cursor: Int = 0,
+        limit: Int = 65536,
+    ): ShellOutputPage? {
+        val q = locationQuery(directory).let {
+            val base = if (it.isBlank()) "?" else "$it&"
+            base + "cursor=$cursor&limit=$limit"
         }
+        val e = get("/api/shell/$id/output$q")
+        if (e !is JsonObject) return null
+        // 真实结构：{ location, data: { output, cursor, size, truncated } }
+        val data = e.obj("data") ?: return null
+        return ShellOutputPage(
+            output = data.str("output") ?: "",
+            cursor = data.long("cursor")?.toInt() ?: cursor,
+            size = data.long("size")?.toInt() ?: 0,
+        )
     }
 
     suspend fun stopShell(id: String, directory: String? = null) {
@@ -481,14 +511,14 @@ class OcClient(
         )
     }
 
-    suspend fun agents(): List<JsonObject> =
-        unwrapArray(get("/api/agent")).mapNotNull { it as? JsonObject }
+    suspend fun agents(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/agent" + locationQuery(directory))).mapNotNull { it as? JsonObject }
 
-    suspend fun models(): List<JsonObject> =
-        unwrapArray(get("/api/model")).mapNotNull { it as? JsonObject }
+    suspend fun models(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/model" + locationQuery(directory))).mapNotNull { it as? JsonObject }
 
-    suspend fun defaultModel(): ModelRef? {
-        val body = get("/api/model/default") as? JsonObject ?: return null
+    suspend fun defaultModel(directory: String? = null): ModelRef? {
+        val body = get("/api/model/default" + locationQuery(directory)) as? JsonObject ?: return null
         val data = body["data"] as? JsonObject ?: return null
         val id = data.str("id") ?: return null
         return ModelRef(id, data.str("providerID") ?: "")
@@ -610,7 +640,9 @@ class OcClient(
         path.split('/').joinToString("/") { urlEncode(it) }
 
     private suspend fun getBytes(path: String): ByteArray {
-        val resp = http.newCall(request(path).get().build()).execute()
+        val call = http.newCall(request(path).get().build())
+        call.timeout().timeout(5 * 60 * 1000L, TimeUnit.MILLISECONDS)
+        val resp = call.execute()
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             r.body?.bytes() ?: ByteArray(0)
@@ -621,7 +653,9 @@ class OcClient(
         val req = request(path)
             .post(bytes.toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = http.newCall(req).execute()
+        val call = http.newCall(req)
+        call.timeout().timeout(5 * 60 * 1000L, TimeUnit.MILLISECONDS)
+        val resp = call.execute()
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val text = r.body?.string().orEmpty()
@@ -757,13 +791,13 @@ class OcClient(
         val req = request("/api/event").header("Accept", "text/event-stream").get().build()
         val call = http.newCall(req)
         val lastLineAt = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
-        // 服务端每 15s 发一行 `: heartbeat`。超过 60s 没有任何字节说明连接已经
+        // 服务端每 15s 发一行 `: heartbeat`。超过 45s（3 个心跳）没有任何字节说明连接已经
         // 半开（常见于移动网络 NAT 超时/休眠），主动 cancel 让上层重连。
         val watchdog = Thread {
             try {
                 while (!Thread.currentThread().isInterrupted) {
                     Thread.sleep(10_000)
-                    if (System.currentTimeMillis() - lastLineAt.get() > 60_000) {
+                    if (System.currentTimeMillis() - lastLineAt.get() > 45_000) {
                         try { call.cancel() } catch (_: Exception) {}
                         break
                     }

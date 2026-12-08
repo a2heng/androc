@@ -425,13 +425,13 @@ fun ErrorBanner(model: AppModel) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
-                onClick = {
-                    // 连接错误：点叉 = 退出到登录页（不是只把提示藏起来，否则下一次刷新又弹出来）
-                    if (model.connectionError != null) model.disconnect() else model.clearError()
-                },
-            ) {
-                Text(if (model.connectionError != null) "断开" else "关闭")
+            // 连接错误且确实没连上：给「重连」和「断开」；
+            // 已经连上（陈旧错误）或普通操作错误：只给「关闭」，不能一点就把连接断开。
+            if (!model.connected && model.connectionError != null) {
+                TextButton(onClick = { model.retryNow() }) { Text("重连") }
+                TextButton(onClick = { model.disconnect() }) { Text("断开") }
+            } else {
+                TextButton(onClick = { model.clearError() }) { Text("关闭") }
             }
         }
     }

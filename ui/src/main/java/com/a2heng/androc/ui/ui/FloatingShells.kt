@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -352,7 +353,6 @@ fun FloatingShells(
     val shells = model.shells.filter { it.sessionID == sessionID }
     if (shells.isEmpty() || !expanded) return
 
-    var outputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var confirmStopId by remember { mutableStateOf<String?>(null) }
 
     val screenH = LocalConfiguration.current.screenHeightDp.dp
@@ -366,12 +366,32 @@ fun FloatingShells(
             kotlinx.coroutines.delay(1000)
         }
     }
+    // 每条 shell 的尾部输出：cursor 跟着服务端走，buffer 只留最近的 TAIL_CHARS 个字符
+    val tails = remember { mutableStateMapOf<String, ShellTail>() }
+
     // 打开就一直拉所有 shell 的最新输出（全部展开，不需要手动选）
     LaunchedEffect(expanded, shells.map { it.id }) {
         if (!expanded) return@LaunchedEffect
         while (true) {
-            val fresh = shells.associate { it.id to model.loadShellOutput(it.id) }
-            outputs = fresh
+            shells.forEach { shell ->
+                val prev = tails[shell.id]
+                // 第一次先探一下总大小，直接从尾部开始读，不用从头一页页翻
+                val anchor = if (prev == null) {
+                    val probe = model.loadShellOutput(shell.id, cursor = 0, limit = 1)
+                    ((probe?.size ?: 0) - TAIL_BYTES).coerceAtLeast(0)
+                } else {
+                    prev.cursor
+                }
+                val page = model.loadShellOutput(shell.id, cursor = anchor, limit = TAIL_BYTES)
+                if (page != null) {
+                    val text = (if (prev != null && page.cursor > prev.cursor) prev.text else "") + page.output
+                    tails[shell.id] = ShellTail(
+                        cursor = page.cursor,
+                        size = page.size,
+                        text = text.takeLast(TAIL_CHARS),
+                    )
+                }
+            }
             kotlinx.coroutines.delay(1500)
         }
     }
@@ -455,12 +475,12 @@ fun FloatingShells(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    shells.forEachIndexed { index, shell ->
+                    shells.forEach { shell ->
                         ShellBlock(
                             shell = shell,
-                            accent = shellAccent(index),
                             elapsed = elapsedLabel(shell.started, nowMs),
-                            output = outputs[shell.id].orEmpty(),
+                            output = tails[shell.id]?.text.orEmpty(),
+                            truncated = (tails[shell.id]?.size ?: 0) > (tails[shell.id]?.text?.length ?: 0),
                             onStop = { confirmStopId = shell.id },
                         )
                     }
@@ -473,13 +493,14 @@ fun FloatingShells(
 @Composable
 private fun ShellBlock(
     shell: ShellInfo,
-    accent: Color,
     elapsed: String,
     output: String,
+    truncated: Boolean,
     onStop: () -> Unit,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        // 亮色竖条：用来区分不同的 shell（多条同时全展开时靠它认）
+        // 统一用主题色的竖条：之前按序号轮换颜色（还混了错误红），看起来像状态不一的告警
         Box(
             Modifier
                 .width(3.dp)
@@ -505,7 +526,7 @@ private fun ShellBlock(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     lineHeight = 13.sp,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     color = accent,
                     modifier = Modifier.weight(1f),
@@ -525,27 +546,46 @@ private fun ShellBlock(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 2.dp),
             ) {
-                Text(
-                    output.ifBlank { "（还没有输出）" }.takeLast(8000),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
+                Column {
+                    if (truncated) {
+                        // 前面还有更早的输出：给个提示，别让人以为命令只输出了这些
+                        Text(
+                            "… 更早的输出已省略",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp),
+                        )
+                    }
+                    // 输出在自己的框里滚动：窗口只有 0.72 屏，长输出不会再被整体挤没
+                    Text(
+                        output.ifBlank { "（还没有输出）" },
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
 }
 
-/** 每条 shell 的亮色竖条：按顺序循环，主题色里挑对比度高的几个。 */
-@Composable
-private fun shellAccent(index: Int): Color {
-    val cs = MaterialTheme.colorScheme
-    val palette = listOf(cs.primary, cs.tertiary, cs.secondary, cs.error)
-    return palette[index % palette.size]
-}
+/** 尾部输出缓存：cursor 是读到的位置，size 是服务端已捕获的总大小。 */
+private data class ShellTail(val cursor: Int, val size: Int, val text: String)
+
+/** 每次从服务端读的尾部字节数（服务端按字节分页）。 */
+private const val TAIL_BYTES = 256 * 1024
+
+/** 界面里最多保留/渲染的尾部字符数：再多也只是历史，手机上也看不过来。 */
+private const val TAIL_CHARS = 24_000
 
 /** 已运行时长：<1 分钟显示 12s，<1 小时显示 3m05s，再长显示 1h02m。 */
 private fun elapsedLabel(started: Long, now: Long): String {

@@ -401,6 +401,17 @@ fun SessionsScreen(
                     val listState = rememberLazyListState(
                         initialFirstVisibleItemIndex = if (totalRows > 0) totalRows - 1 else 0,
                     )
+                    // 列表按 updated 重排时，LazyColumn 会跟着「锚定的那一行」走：刚聊完的会话
+                    // 移到最下面，整页就被往下带一点。只有在之前已经贴底时才重新贴底，
+                    // 用户翻到中间看东西时不受影响。
+                    val orderedIds = remember(ordered) { ordered.map { it.id } }
+                    LaunchedEffect(orderedIds) {
+                        val info = listState.layoutInfo
+                        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
+                        if (info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 1) {
+                            listState.scrollToItem((totalRows - 1).coerceAtLeast(0))
+                        }
+                    }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         if (grouped) {
                             orderedGroups.forEach { (dir, groupItems) ->

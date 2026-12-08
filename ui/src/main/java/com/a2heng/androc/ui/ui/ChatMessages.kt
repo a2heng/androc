@@ -1,0 +1,744 @@
+package com.a2heng.androc.ui.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.Msg
+import com.a2heng.androc.ui.data.Part
+import com.a2heng.androc.ui.data.formatCost
+import com.a2heng.androc.ui.data.friendlyError
+import com.a2heng.androc.ui.data.formatTokens
+import com.a2heng.androc.ui.data.rateLabel
+import kotlinx.coroutines.delay
+
+internal data class PartEntry(val part: Part, val rate: Double?)
+
+/** 一个网格段：text 非空表示正文段，否则是一串要放进贪吃蛇网格的卡片。 */
+
+internal data class EntryGroup(
+    val text: String?,
+    val entries: List<PartEntry>,
+    /** 整宽卡片（子代理任务）：不和其它胶囊挤在一行。 */
+    val fullWidth: Boolean = false,
+)
+
+internal fun entryGroups(entries: List<PartEntry>): List<EntryGroup> {
+    val out = mutableListOf<EntryGroup>()
+    var run = mutableListOf<PartEntry>()
+    fun flush() {
+        if (run.isNotEmpty()) {
+            out += EntryGroup(null, run)
+            run = mutableListOf()
+        }
+    }
+    for (entry in entries) {
+        val part = entry.part
+        if (part is Part.Text) {
+            flush()
+            out += EntryGroup(part.text, emptyList())
+        } else if (part is Part.Tool && isSubagentTool(part.name)) {
+            // 子代理任务卡整宽，并且把卡片行流断开（跟压缩/报错同级）
+            flush()
+            out += EntryGroup(null, listOf(entry), fullWidth = true)
+        } else {
+            run += entry
+        }
+    }
+    flush()
+    return out
+}
+
+/** 按「最矮的列」分配卡片：下一张自动补进上一行留下的空位。 */
+
+private fun bucketEntries(entries: List<PartEntry>, level: String, columns: Int): List<List<PartEntry>> {
+    val buckets = List(columns) { mutableListOf<PartEntry>() }
+    val heights = IntArray(columns)
+    entries.forEach { entry ->
+        // 严格贪吃蛇：所有卡片（含思考）都补到当前最矮的列，横屏利用率最高
+        val index = heights.indices.minByOrNull { heights[it] } ?: 0
+        buckets[index] += entry
+        heights[index] += partLines(entry.part, level)
+    }
+    return buckets
+}
+
+/** 连续的多条普通 assistant 消息合并成一个网格渲染，卡片不再按消息分界。 */
+
+internal data class MsgRun(val messages: List<Msg>)
+
+internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
+    fun hasText(msg: Msg) = msg.parts.any { it is Part.Text } || (msg.parts.isEmpty() && msg.text.isNotBlank())
+
+    val out = mutableListOf<MsgRun>()
+    var run = mutableListOf<Msg>()
+    fun flush() {
+        if (run.isNotEmpty()) {
+            out += MsgRun(run)
+            run = mutableListOf()
+        }
+    }
+    for (msg in messages) {
+        // 连续的 assistant 消息都合并；正文在 PartsMasonry 里单独占一行断开，
+        // 正文后面的卡片继续和下一批卡片共用同一个行流，不会被拆成两段
+        val plain = msg.isAssistant && msg.error == null
+        if (plain) {
+            run += msg
+        } else {
+            flush()
+            out += MsgRun(listOf(msg))
+        }
+    }
+    flush()
+    return out
+}
+
+@Composable
+internal fun ConversationCard(
+    title: String,
+    body: String,
+    detail: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isError: Boolean = false,
+    markdown: Boolean = false,
+    status: String? = null,
+    previewLines: Int = 4,
+    /** 重要卡片（如上下文压缩）：图标和字号放大一号，但仍然不是胶囊。 */
+    emphasis: Boolean = false,
+    onClose: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+) {
+    if (body.isBlank()) return
+    val context = LocalContext.current
+    val statusText = status ?: if (isError) "失败" else "完成"
+    val statusColor = when {
+        isError -> MaterialTheme.colorScheme.error
+        statusText.contains("重试") -> Sky
+        else -> Accent
+    }
+    if (detail == "compact") {
+        // 错误与重要提示在精简模式下也必须能直接读到内容，不能只剩一行「错误 12」
+        if (isError || emphasis) {
+            val tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            var expanded by rememberSaveable(body) { mutableStateOf(false) }
+            Surface(
+                color = tint.copy(alpha = if (isError) 0.12f else 0.08f),
+                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .clickableNoRipple {
+                        if (onOpen != null) onOpen() else expanded = !expanded
+                    },
+            ) {
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp).padding(top = 1.dp),
+                        tint = tint,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isError) tint else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = if (expanded) Int.MAX_VALUE else if (isError) 3 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            return
+        }
+        // 普通状态行：一行，点击打开卡片；复制/展开都在详情卡里，行尾不再放按钮
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickableNoRipple { onOpen?.invoke() }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                compactCount(body.length),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        return
+    }
+    var expanded by rememberSaveable(body) { mutableStateOf(false) }
+    val showFull = detail == "expanded" || expanded
+    Surface(
+        color = if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
+        else AndrocColor.Medium,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clickableNoRipple {
+                if (onOpen != null) onOpen() else expanded = true
+            },
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (emphasis) 18.dp else 14.dp),
+                    tint = if (isError) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(if (emphasis) 8.dp else 6.dp))
+                Text(
+                    title,
+                    style = if (emphasis) MaterialTheme.typography.titleSmall
+                    else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (emphasis) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isError) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${body.length} 字",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!showFull && onOpen != null) {
+                    ActionChip("展开") { onOpen.invoke() }
+                    Spacer(Modifier.width(4.dp))
+                }
+                ActionChip("复制") { copyToClipboard(context, body) }
+                if (onClose != null) {
+                    Text(
+                        "关闭",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickableNoRipple(onClose)
+                            .padding(start = 8.dp),
+                    )
+                }
+            }
+            LeftAccent(
+                accent = if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                else if (emphasis) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                if (showFull) {
+                    if (markdown) {
+                        // 正文按 Markdown 渲染，用正常字号（不压到 10.5sp）
+                        Column(Modifier.padding(top = 2.dp)) {
+                            AssistantText(body, null)
+                        }
+                    } else Text(
+                        body,
+                        style = if (emphasis) MaterialTheme.typography.bodyMedium
+                        else MaterialTheme.typography.bodySmall,
+                        color = if (isError) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
+                } else {
+                    Text(
+                        body,
+                        style = if (emphasis) MaterialTheme.typography.bodyMedium
+                        else MaterialTheme.typography.bodySmall,
+                        color = if (isError) MaterialTheme.colorScheme.error
+                        // 重要卡片用正文色，不用浅灰
+                        else if (emphasis) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = previewLines,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MessageItem(
+    msg: Msg,
+    detail: String,
+    baseDir: String = "",
+    onBackground: () -> Unit = {},
+    onOpenReasoning: (String) -> Unit = {},
+    onLongPressUser: (Msg) -> Unit = {},
+    onOpenTool: (Part.Tool) -> Unit = {},
+    onOpenPath: ((String) -> Unit)? = null,
+    onOpenCard: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onOpenSubagent: ((Part.Tool) -> Unit)? = null,
+) {
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    if (msg.isError) {
+        ConversationCard(
+            title = "错误",
+            body = friendlyError(msg.error ?: msg.text.ifBlank { "请求失败" }),
+            detail = detail,
+            icon = Icons.Rounded.ErrorOutline,
+            isError = true,
+            onOpen = { onOpenCard("错误", msg.error ?: msg.text, true) },
+        )
+        return
+    }
+    if (msg.isCompaction) {
+        if (msg.error != null) {
+            ConversationCard(
+                title = "上下文压缩失败",
+                body = msg.error,
+                detail = detail,
+                icon = Icons.Rounded.Compress,
+                isError = true,
+                emphasis = true,
+                onOpen = { onOpenCard("上下文压缩失败", msg.error ?: "", true) },
+            )
+        } else {
+            ConversationCard(
+                title = "上下文压缩",
+                body = msg.text,
+                detail = detail,
+                icon = Icons.Rounded.Compress,
+                markdown = true,
+                emphasis = true,
+                previewLines = 5,
+                onOpen = { onOpenCard("上下文压缩", msg.text, true) },
+            )
+        }
+        return
+    }
+    if (msg.isUser) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Surface(
+                color = AndrocColor.MediumStrong,
+                shape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
+                modifier = Modifier
+                    .widthIn(max = 330.dp)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressUser(msg)
+                        },
+                    ),
+            ) {
+                Column(Modifier.padding(horizontal = if (detail == "compact") 10.dp else 13.dp, vertical = if (detail == "compact") 6.dp else 9.dp)) {
+                    if (msg.images.isNotEmpty()) {
+                        val thumb = if (detail == "compact") 64.dp else 104.dp
+                        DataUriImageStrip(msg.images, thumb, "消息图片")
+                        Spacer(Modifier.height(if (detail == "compact") 3.dp else 4.dp))
+                    }
+                    Text(
+                        msg.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AndrocColor.OnMedium,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        // 重试/网络状态不画卡片：它是瞬时的，卡片会在列表底部反复出现消失、把内容顶来顶去。
+        // 状态改由输入框上方的实时状态行显示（见 StreamStatusRow）。
+        val errText = msg.error
+        // 出错的 assistant 消息通常还带着 reasoning/工具部分，不能要求「内容为空」才显示错误卡，
+        // 否则错误就整条消失（只有那一小段思考卡）。
+        if (errText != null) {
+            ConversationCard(
+                title = "错误",
+                body = friendlyError(errText),
+                detail = detail,
+                icon = Icons.Rounded.ErrorOutline,
+                isError = true,
+                onOpen = { onOpenCard("错误", errText, true) },
+            )
+        }
+        val entries = buildList {
+            msg.parts.forEach {
+                // 空 reasoning（text 为空串）不渲染：否则界面上会多出一个空白「思考」胶囊，
+                // 而且它总跟在正在运行的 Shell 后面，看起来像卡住。（2026-12-06 用户报告）
+                if (it is Part.Reasoning && it.text.isBlank()) return@forEach
+                add(PartEntry(it, msg.tokens?.hitRate))
+            }
+            if (msg.parts.isEmpty() && msg.text.isNotBlank()) add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
+        }
+        PartsMasonry(
+            entries = entries,
+            detail = detail,
+            onOpenReasoning = onOpenReasoning,
+            onOpenTool = onOpenTool,
+            baseDir = baseDir,
+            onBackground = onBackground,
+            onOpenPath = onOpenPath,
+            onOpenSubagent = onOpenSubagent,
+        )
+    }
+}
+
+/** 共享的贪吃蛇网格：把一串卡片（可跨多条 assistant 消息）按最矮列排布，正文单独成段。 */
+
+@Composable
+private fun PartsMasonry(
+    entries: List<PartEntry>,
+    detail: String,
+    onOpenReasoning: (String) -> Unit,
+    onOpenTool: (Part.Tool) -> Unit,
+    baseDir: String = "",
+    onBackground: () -> Unit = {},
+    onOpenPath: ((String) -> Unit)? = null,
+    onOpenSubagent: ((Part.Tool) -> Unit)? = null,
+) {
+    // 多个分组（正文/网格段）必须有 Column 容器，否则会全部叠在同一个位置
+    Column(Modifier.fillMaxWidth()) {
+    entryGroups(entries).forEach { group ->
+        val text = group.text
+        if (group.fullWidth) {
+            group.entries.forEach { entry ->
+                val part = entry.part
+                if (part is Part.Tool) {
+                    SubagentCard(
+                        part = part,
+                        rate = entry.rate,
+                        onOpen = if (onOpenSubagent != null) {
+                            { onOpenSubagent(part) }
+                        } else {
+                            { onOpenTool(part) }
+                        },
+                    )
+                }
+            }
+        } else if (text != null) {
+            // 正文永远单独占一行：前后留出间距，卡片的行流在这里强制断开
+            AssistantTextBlock(text, onOpenPath)
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 3.dp
+                val columns = capsuleColumns(detail, maxWidth)
+                // 严格贪吃蛇：按卡片顺序一行填满 columns 个，再开始下一行
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 1.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    group.entries.chunked(columns).forEach { rowEntries ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            rowEntries.forEach { entry ->
+                                Box(Modifier.weight(1f)) {
+                                    when (val part = entry.part) {
+                                        is Part.Reasoning -> ReasoningBlock(
+                                            part.text,
+                                            detail,
+                                            onOpenReasoning = onOpenReasoning,
+                                            rate = entry.rate,
+                                        )
+                                        is Part.Tool -> ToolBlock(
+                                            part,
+                                            detail,
+                                            onOpenTool,
+                                            entry.rate,
+                                            baseDir,
+                                            onBackground,
+                                            onOpenPath,
+                                        )
+                                        else -> {}
+                                    }
+                                }
+                            }
+                            // 最后一行不足列数时补空位，保证每张卡宽度一致
+                            repeat(columns - rowEntries.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+/** 连续 assistant 消息合并后的渲染：所有 parts 共享一个贪吃蛇网格，卡片之间没有消息分界。 */
+
+@Composable
+internal fun AssistantRunItem(
+    messages: List<Msg>,
+    detail: String,
+    baseDir: String,
+    onBackground: () -> Unit,
+    onOpenReasoning: (String) -> Unit,
+    onOpenTool: (Part.Tool) -> Unit,
+    onOpenPath: ((String) -> Unit)? = null,
+    onOpenSubagent: ((Part.Tool) -> Unit)? = null,
+) {
+    // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，
+    // 后面的卡自动补进前面的空位。
+    val entries = buildList {
+        messages.reversed().forEach { msg ->
+            msg.parts.forEach { add(PartEntry(it, msg.tokens?.hitRate)) }
+            // 和 MessageItem 一样：只有顶层 text、没有 parts 的消息也要显示正文
+            if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
+                add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
+            }
+        }
+    }
+    PartsMasonry(
+        entries = entries,
+        detail = detail,
+        onOpenReasoning = onOpenReasoning,
+        onOpenTool = onOpenTool,
+        baseDir = baseDir,
+        onBackground = onBackground,
+        onOpenPath = onOpenPath,
+        onOpenSubagent = onOpenSubagent,
+    )
+}
+
+@Composable
+private fun AssistantText(text: String, onOpenPath: ((String) -> Unit)? = null) {
+    if (text.isBlank()) return
+    MarkdownText(
+        text,
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        onOpenPath = onOpenPath,
+    )
+}
+
+/**
+ * 正文在聊天流里的统一容器：全宽、上下留白固定。
+ * 流式区和消息网格共用，正文从下面搬进消息时高度不变（否则会跳一下）。
+ */
+
+@Composable
+private fun AssistantTextBlock(text: String, onOpenPath: ((String) -> Unit)? = null) {
+    if (text.isBlank()) return
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        AssistantText(text, onOpenPath)
+    }
+}
+
+/** 工具卡片正文最多预览的行数：超过就显示「… 展开」，所有工具共用这一个阈值。 */
+
+@Composable
+private fun Footer(msg: Msg) {
+    val tokens = msg.tokens ?: return
+    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val color = rateColor(tokens.hitRate, dark)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .background(color, RoundedCornerShape(4.dp)),
+        )
+        Text(
+            "命中 ${rateLabel(tokens.hitRate)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "in ${formatTokens(tokens.input)} · cache ${formatTokens(tokens.cacheRead)} · out ${formatTokens(tokens.outputAll)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (msg.cost > 0) {
+            Text(
+                formatCost(msg.cost),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LiveBubble(
+    model: AppModel,
+    detail: String,
+    text: String = model.liveText,
+    reasoning: String = model.liveReasoning,
+    sending: Boolean = model.sending,
+    onOpenReasoning: (String) -> Unit = {},
+    onOpenPath: ((String) -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        // 不再单独画「流式思考卡」：思考卡只从消息网格里出（displayMessage 会补进去），
+        // 避免它先在末尾新起一行、随后又跳进上一行的抖动。
+        val showLiveReasoning = false
+        if (showLiveReasoning) {
+            // 和消息网格一样留 2dp 上下内边距：卡片从流式区移进消息时总高度不变（否则会跳 14px）
+            Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+            // 和消息网格同一套列数：小/中/大随宽度自动，横屏自动增加列
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 3.dp
+                val columns = capsuleColumns(detail, maxWidth)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Box(Modifier.weight(1f)) {
+                        ReasoningBlock(reasoning, detail, live = true, onOpenReasoning = onOpenReasoning)
+                    }
+                    repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            }
+        }
+        if (text.isNotBlank() && !model.liveTextSettled) {
+            // 和消息网格里同一套留白：正文从流式区搬进消息时高度不跳
+            AssistantTextBlock(text, onOpenPath)
+        } else if (sending) {
+            // 重试/网络抖动只在这里显示，不占消息列表：位置固定，不会把上面的卡片顶来顶去。
+            // 左边是正常状态（思考中 / 第 N 步 / 执行工具），右边是尝试性的网络状态。
+            val retry = model.messages.lastOrNull()?.takeIf { it.isAssistant && it.retryAttempt != null }
+            var now by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(retry?.retryAt) {
+                if (retry != null) {
+                    while (true) {
+                        delay(1000)
+                        now = System.currentTimeMillis()
+                    }
+                }
+            }
+            val network = if (retry != null) {
+                buildString {
+                    append("重试 ").append(retry.retryAttempt)
+                    retry.retryAt?.let { at ->
+                        append(" · ").append(((at - now) / 1000).coerceAtLeast(0)).append("s")
+                    }
+                }
+            } else {
+                model.networkState
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(8.dp))
+                // 常态状态靠左
+                Text(
+                    model.statusLine.ifBlank { "正在生成…" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // 尝试性的网络状态靠右，不抢正文的位置
+                if (!network.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        network,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 子代理会话的只读页：完整沿用聊天里的卡片样式，默认「小」档，没有输入框、模型/模式选择。
+ * 内容每 2s 拉一次，子代理还在跑的时候能看到它长出来。
+ */

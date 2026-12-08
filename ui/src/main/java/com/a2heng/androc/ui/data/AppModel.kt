@@ -395,10 +395,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun loadShellOutput(id: String): String {
-        val c = client ?: return ""
+    suspend fun loadShellOutput(id: String, cursor: Int = 0, limit: Int = 65536): ShellOutputPage? {
+        val c = client ?: return null
         return withContext(Dispatchers.IO) {
-            runCatching { c.shellOutput(id, current?.directory) }.getOrDefault("")
+            runCatching { c.shellOutputPage(id, current?.directory, cursor, limit) }.getOrNull()
         }
     }
 
@@ -912,11 +912,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var eventJob: Job? = null
     private var reloadJob: Job? = null
-    private var reloadPending = false
+    /** 下一次消息刷新最早应该发生的时刻（0 = 没有排队的刷新）。 */
+    private var reloadAt = 0L
     /** 最近一次收到 SSE 字节（含心跳）的时间；用于判断连接是否半开。 */
     private var lastEventAt = 0L
     /** App 是否在前台；后台且没有运行中的回合时暂停 SSE 省电。 */
     private var appVisible = false
+
+    /** App 是否在前台（界面用来决定要不要做周期对账）。 */
+    val inForeground: Boolean get() = appVisible
     private var sessionsJob: Job? = null
     private var connectJob: Job? = null
     private var pairingJob: Job? = null
@@ -927,6 +931,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var statusNotice by mutableStateOf<String?>(null)
         private set
     private var statusNoticeJob: Job? = null
+
+    /**
+     * 临时的网络状态（重试、重连、离线）：不画卡片、不占消息列表，
+     * 只显示在运行状态行的右侧，一个回合结束后自然消失。
+     */
+    var networkState by mutableStateOf<String?>(null)
+        private set
+
+    fun updateNetworkState(text: String?) {
+        networkState = text
+    }
 
     fun showNotice(message: String, autoClearMs: Long = 5000) {
         statusNotice = message
@@ -974,9 +989,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         code != null -> "服务器错误 $code"
                         else -> "网络错误"
                     }
-                    showNotice("$what，重试 $attempt/3（$reason）", autoClearMs = 0)
+                    // 尝试性的重试不进消息列表，只在状态行右侧显示
+                    updateNetworkState("$what · 重试 $attempt/3")
+                    Log.w("AppModel", "request retry $attempt/3: $reason")
                 }
-                val retryEnd: () -> Unit = { clearNotice() }
+                val retryEnd: () -> Unit = { updateNetworkState(null) }
                 var target = normalized
                 var c = OcClient(target, pwd, retryNotice, retryEnd)
                 val info = try {
@@ -1025,6 +1042,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 connected = true
                 connecting = false
                 hadConnected = true
+                updateNetworkState(null)
                 if (remember) {
                     prefs.edit().putString("url", target).putString("password", pwd).apply()
                     // 只有真正连上才进「已保存」，避免把打错的地址留在列表里
@@ -1045,7 +1063,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 connectionError = friendlyError(e.message ?: e.javaClass.simpleName)
                 // 登录页第一次连不上就停在这里，不要一直「连接中」；
                 // 只有用过一段时间后掉线才自动退避重连。
-                if (hadConnected) scheduleReconnect() else stopRetry()
+                if (hadConnected) {
+                    // 远程/局域网掉线：状态行右侧显示正在重连，不弹卡片
+                    updateNetworkState("连接断开 · 正在重连…")
+                    scheduleReconnect()
+                } else {
+                    stopRetry()
+                }
             }
         }
     }
@@ -1087,7 +1111,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         eventJob = null
         reloadJob?.cancel()
         reloadJob = null
-        reloadPending = false
+        reloadAt = 0L
         lastEventAt = 0L
         sessionsJob?.cancel()
         detachPty()
@@ -1646,6 +1670,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 和服务端对账：当前会话如果已经不在运行中，就清掉「运行中」状态并补拉一次。
+     * SSE 漏事件（半开、重连、NAT 超时）时靠它自愈，不用退出会话再进。
+     */
+    fun reconcileActiveState() {
+        if (!connected) return
+        val c = client ?: return
+        val cur = current ?: return
+        viewModelScope.launch {
+            val active = withContext(Dispatchers.IO) {
+                runCatching { c.activeSessionIds() }.getOrNull()
+            } ?: return@launch
+            applyActiveIds(active)
+            if (cur.id == current?.id && cur.id !in active && sending) {
+                sending = false
+                liveReasoningActive = false
+                statusLine = ""
+                scheduleReload(immediate = true)
+            }
+            // 即使不是 sending，也补一次：可能刚好错过了最后一条消息
+            if (cur.id == current?.id && cur.id !in active) scheduleReload()
+        }
+    }
+
+    /**
      * 从后台 / 锁屏回到前台：SSE 可能已经断了一段时间，界面上的「正在思考 / 第 N 步」
      * 是旧事件攒出来的，会和服务端实际状态对不上。这里强制同步一次运行状态和最新消息。
      */
@@ -1674,6 +1722,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             loadInbox()
             refreshShells(current?.directory)
             loadGoal()
+            loadMeta(current?.directory)
         }
     }
 
@@ -1739,8 +1788,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     sessions.firstOrNull { it.id == old.id } ?: old
                 }
                 restoreOpenSessions()
+                // 请求成功说明连接是好的：清掉之前瞬时失败留下的陈旧连接错误
+                if (connectionError != null) connectionError = null
             } catch (e: Exception) {
-                connectionError = friendlyError(e.message)
+                // 只在真的连不上时记连接错误；还连着的时候只是单次请求失败，不要提示「断开」
+                if (!connected) connectionError = friendlyError(e.message)
+                else lastError = friendlyError(e.message)
             } finally {
                 sessionsLoading = false
             }
@@ -1832,18 +1885,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         closeSession()
     }
 
+    /** 消息拉取代际：并发请求时只接受最新一次的结果，旧响应不能覆盖新内容。 */
+    private var messagesLoadGen = 0
+    /** 哪一代请求负责关掉「加载中」的转圈（silent 请求不管这个状态）。 */
+    private var messagesLoadingGen = 0
+
     fun loadMessages(silent: Boolean = false) {
         val c = client ?: return
         val s = current ?: return
+        val gen = ++messagesLoadGen
         viewModelScope.launch {
-            if (!silent) messagesLoading = true
+            if (!silent) {
+                messagesLoading = true
+                messagesLoadingGen = gen
+            }
             try {
                 // 只拉最新一页（官方前端也是 20~40 条一页），再按 id 合并，
                 // 不会因为一次工具事件就重拉整个会话。
                 val page = withContext(Dispatchers.IO) {
                     c.messagesPage(s.id, limit = 40, order = "desc")
                 }
-                if (current?.id != s.id) return@launch
+                // 会话切走了，或者已经有更新的一次请求：这次的结果作废
+                if (current?.id != s.id || gen != messagesLoadGen) return@launch
                 val fresh = collapseMessages(page.messages).asReversed()
                 // 原地替换同 id 的消息，新消息追加到末尾；错误卡片保持在原来的位置。
                 val byId = fresh.associateBy { it.id }
@@ -1890,7 +1953,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (!silent) lastError = friendlyError(e.message)
             } finally {
-                messagesLoading = false
+                // 只有真正负责转圈的那次请求才能关掉它（避免旧请求把新请求的转圈关掉、
+                // 也避免非 silent 请求被更新的 silent 请求顶掉后转圈永远不消失）
+                if (gen == messagesLoadingGen) messagesLoading = false
             }
         }
     }
@@ -2399,6 +2464,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     c.events { lastEventAt = System.currentTimeMillis() }
                         .collect { event ->
                             lastEventAt = System.currentTimeMillis()
+                            // 还能收到事件 = 连接是活的，之前失败的提示已经过时
+                            if (connectionError != null) connectionError = null
                             handleEvent(event)
                         }
                 } catch (_: Exception) {
@@ -2420,7 +2487,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         ensureKeepAlive()
         refreshOnResume()
         if (connected && (eventJob?.isActive != true ||
-                System.currentTimeMillis() - lastEventAt > 60_000)) {
+                System.currentTimeMillis() - lastEventAt > 45_000)) {
             startEvents()
         }
     }
@@ -2496,7 +2563,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun handleEvent(event: JsonObject) {
         val rawType = event.str("type") ?: return
         if (rawType == "__error") {
-            showNotice("事件流断开，正在重连…", autoClearMs = 0)
+            updateNetworkState("正在重连…")
             return
         }
         // 新版服务端会给 durable 事件带聚合版本后缀，如 session.text.ended.1；
@@ -2510,11 +2577,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
         if (type == "server.connected") {
             clearNotice()
+            updateNetworkState(null)
             refreshSessions()
             loadPermissions()
             loadGoal()
             // 重连后补一次消息：断流期间可能漏掉了 delta/工具事件。
             if (current != null) loadMessages(silent = true)
+            // 断流期间可能漏掉了「本轮结束」：按服务端的真实运行状态对账，
+            // 否则界面会一直停在「运行中 / 同步中」。
+            reconcileActiveState()
             return
         }
 
@@ -2552,6 +2623,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (type.startsWith("form.")) {
             sessionID?.let { loadForms(it) }
             if (current != null) loadForms(current!!.id)
+            return
+        }
+
+        if (type == "model.updated" || type == "provider.updated" || type == "config.updated" ||
+            type == "agent.updated" || type == "command.updated"
+        ) {
+            // 模型/供应商/配置变了：和 Web 版一样立刻刷新模型、Agent、命令列表
+            scheduleMetaReload()
             return
         }
 
@@ -2642,12 +2721,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 liveReasoningActive = false
                 applyActiveIds(activeIds - sid)
                 statusLine = ""
+                // 本轮结束：临时的重试/网络状态一起收起
+                updateNetworkState(null)
                 if (type == "session.execution.succeeded" ||
                     (type == "session.idle" && data.str("outcome") != "failed")) {
                     clearTurnErrors()
                 }
                 scheduleReload(immediate = true)
                 refreshSessions()
+                // 服务端有时先发 idle、后落盘：稍后再补拉一次，最后一条消息不会丢
+                val idleSid = sid
+                viewModelScope.launch {
+                    delay(800)
+                    if (current?.id == idleSid) scheduleReload(immediate = true)
+                }
             }
             "session.error" -> {
                 sending = false
@@ -2680,26 +2767,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 元数据（模型/Agent/命令）刷新节流：一连串 config 事件只拉一次。 */
+    private var metaReloadJob: Job? = null
+
+    private fun scheduleMetaReload() {
+        if (metaReloadJob?.isActive == true) return
+        metaReloadJob = viewModelScope.launch {
+            delay(300)
+            loadMeta(current?.directory)
+        }
+    }
+
     private fun scheduleReload(immediate: Boolean = false) {
-        if (immediate) {
-            reloadJob?.cancel()
-            reloadPending = false
-            reloadJob = viewModelScope.launch {
-                delay(80)
+        // 流式事件可能每几十毫秒一条：不能“取消上一个再等 450ms”，否则永远等不到。
+        // 用「最早截止时间」合并：普通 350ms、立即 80ms，新事件只把截止时间往前挪，绝不往后推。
+        val now = System.currentTimeMillis()
+        val due = now + if (immediate) 80 else 350
+        reloadAt = if (reloadAt == 0L) due else minOf(reloadAt, due)
+        if (reloadJob?.isActive == true) {
+            // 已在等待里：只有在截止时间被提前时才打断重来（剩余时间从 reloadAt 重新算）
+            if (immediate) reloadJob?.cancel() else return
+        }
+        reloadJob = viewModelScope.launch {
+            while (reloadAt != 0L) {
+                val wait = reloadAt - System.currentTimeMillis()
+                if (wait > 0) delay(wait)
+                reloadAt = 0L
                 loadMessages(silent = true)
             }
-            return
-        }
-        // 流式事件可能每几十毫秒一条：不能“取消上一个再等 450ms”，否则永远等不到。
-        // 这里改成固定节流：最多每 350ms 拉一次，期间新事件只标脏，保证最迟 350ms 内更新。
-        reloadPending = true
-        if (reloadJob?.isActive == true) return
-        reloadJob = viewModelScope.launch {
-            do {
-                reloadPending = false
-                delay(350)
-                loadMessages(silent = true)
-            } while (reloadPending)
         }
     }
 
@@ -2762,15 +2857,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun loadMeta(directory: String? = null) {
         val c = client ?: return
+        // 和 Web 版同一口径：模型/Agent/命令都按当前工作目录解析（项目级配置会多出模型）
+        val dir = directory ?: current?.directory
         viewModelScope.launch {
             try {
-                val a = withContext(Dispatchers.IO) { c.agents() }
+                val a = withContext(Dispatchers.IO) { c.agents(dir) }
                 agents = a.filter { it.str("mode") != "subagent" && !it.bool("hidden") }
             } catch (e: Exception) {
                 Log.w("AppModel", "loadMeta agents failed", e)
             }
             try {
-                val m = withContext(Dispatchers.IO) { c.models() }
+                val m = withContext(Dispatchers.IO) { c.models(dir) }
                 contextLimits = m.mapNotNull { item ->
                     val id = item.str("id") ?: return@mapNotNull null
                     val limit = item.obj("limit")?.long("context") ?: 0L
@@ -2794,21 +2891,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 models = m.filter {
                     val enabled = (it["enabled"] as? JsonPrimitive)?.booleanOrNull
                     val status = it.str("status")
-                    (enabled != false) && (status == null || status == "active")
+                    // 和 Web 版一致：beta/alpha 也显示（只是标记），只排除被禁用或已下架的
+                    (enabled != false) && status != "deprecated"
                 }
             } catch (e: Exception) {
                 Log.w("AppModel", "loadMeta models failed", e)
                 if (models.isEmpty()) Toast.makeText(getApplication(), "读取模型失败：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
             }
             try {
-                serverDefaultModel = withContext(Dispatchers.IO) { c.defaultModel() }
+                serverDefaultModel = withContext(Dispatchers.IO) { c.defaultModel(dir) }
             } catch (e: Exception) {
                 Log.w("AppModel", "loadMeta defaultModel failed", e)
             }
             try {
                 val cmds = withContext(Dispatchers.IO) {
-                    val local = if (directory.isNullOrBlank()) emptyList() else {
-                        runCatching { c.commands(directory) }.getOrDefault(emptyList())
+                    val local = if (dir.isNullOrBlank()) emptyList() else {
+                        runCatching { c.commands(dir) }.getOrDefault(emptyList())
                     }
                     val global = runCatching { c.commands() }.getOrDefault(emptyList())
                     (local + global).distinctBy { it.name }
