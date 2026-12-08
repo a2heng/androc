@@ -110,21 +110,21 @@ fun GitScreen(
             )
 
             model.gitError?.let { err ->
-                Box(
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 8.dp)
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CouiTheme.colors.error.copy(alpha = 0.12f))
                         .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        TextButton(onClick = { model.loadGit(model.gitMode) }) { Text("刷新") }
-                    }
+                    CouiText(
+                        err,
+                        style = CouiTheme.type.bodySmall,
+                        color = CouiTheme.colors.error,
+                    )
+                    CouiTextButton("刷新") { model.loadGit(model.gitMode) }
                 }
             }
 
@@ -153,8 +153,8 @@ fun GitScreen(
                             Modifier.padding(bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextButton(onClick = { model.initGit() }) { Text("初始化 Git 仓库") }
-                            TextButton(onClick = { model.reloadGit() }) { Text("重新检测") }
+                            CouiTextButton("初始化 Git 仓库") { model.initGit() }
+                            CouiTextButton("重新检测") { model.reloadGit() }
                         }
                         model.gitDiagnostic?.let { diagnostic ->
                             Text(
@@ -262,44 +262,40 @@ private fun GitHeader(
             Icon(
                 Icons.Rounded.AccountTree,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = Coui.accent(),
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Git", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    CouiText("Git", style = CouiTheme.type.label)
                     if (branch.isNotBlank() && branch != "—") {
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        CouiText(
                             branch,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.accent(),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (provider.isNotBlank()) {
                         Spacer(Modifier.width(6.dp))
-                        Text(provider, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CouiText(provider, style = CouiTheme.type.labelSmall, color = Coui.label())
                     }
                 }
                 val sub = directory.ifBlank { "—" }
-                Text(
+                CouiText(
                     sub,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                CouiSpinner(size = 18)
                 Spacer(Modifier.width(4.dp))
             }
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-            }
+            CouiIconButton(Icons.Rounded.Refresh, onClick = onRefresh)
         }
         Row(
             modifier = Modifier
@@ -309,27 +305,15 @@ private fun GitHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (localGit) {
-                FilterChip(
-                    selected = section == "changes",
-                    onClick = { onSection("changes") },
-                    label = { Text("变更", maxLines = 1) },
-                )
-                FilterChip(
-                    selected = section == "history",
-                    onClick = { onSection("history") },
-                    label = { Text("历史", maxLines = 1) },
-                )
+                CouiTextButton("变更", filled = section == "changes") { onSection("changes") }
+                CouiTextButton("历史", filled = section == "history") { onSection("history") }
             } else {
-                FilterChip(
-                    selected = mode == "working",
-                    onClick = { if (!loading) onMode("working") },
-                    label = { Text("工作区", maxLines = 1) },
-                )
-                FilterChip(
-                    selected = mode == "committed",
-                    onClick = { if (!loading) onMode("committed") },
-                    label = { Text("上一次提交", maxLines = 1) },
-                )
+                CouiTextButton("工作区", filled = mode == "working") {
+                    if (!loading) onMode("working")
+                }
+                CouiTextButton("上一次提交", filled = mode == "committed") {
+                    if (!loading) onMode("committed")
+                }
             }
             Spacer(Modifier.weight(1f))
             GitSummary(files)
@@ -362,26 +346,23 @@ private fun GitSummary(files: List<GitRowItem>) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        CouiText(
             "${files.size}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = CouiTheme.type.labelSmall,
+            color = Coui.label(),
             maxLines = 1,
-            softWrap = false,
         )
-        if (add > 0) Text(
+        if (add > 0) CouiText(
             "+$add",
-            style = MaterialTheme.typography.labelSmall,
+            style = CouiTheme.type.labelSmall,
             color = colors.plus,
             maxLines = 1,
-            softWrap = false,
         )
-        if (del > 0) Text(
+        if (del > 0) CouiText(
             "-$del",
-            style = MaterialTheme.typography.labelSmall,
+            style = CouiTheme.type.labelSmall,
             color = colors.minus,
             maxLines = 1,
-            softWrap = false,
         )
     }
 }
@@ -500,46 +481,44 @@ private fun GitFileRow(item: GitRowItem, selected: Boolean, onClick: () -> Unit)
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (selected) AndrocColor.MediumStrong else Color.Transparent)
+            .background(
+                if (selected) Coui.accent().copy(alpha = 0.12f) else Color.Transparent,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        CouiText(
             statusLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
+            style = CouiTheme.type.labelSmall,
             color = statusColor,
             modifier = Modifier.width(18.dp),
         )
         val segments = item.path.split('/').filter { it.isNotEmpty() }
         val pathLabel = if (segments.size <= 3) item.path
         else "…/" + segments.takeLast(2).joinToString("/")
-        Text(
+        CouiText(
             pathLabel,
-            style = MaterialTheme.typography.bodySmall,
+            style = CouiTheme.type.bodySmall,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (item.additions > 0) {
             Spacer(Modifier.width(6.dp))
-            Text(
+            CouiText(
                 "+${item.additions}",
-                style = MaterialTheme.typography.labelSmall,
+                style = CouiTheme.type.labelSmall,
                 color = colors.plus,
                 maxLines = 1,
-                softWrap = false,
             )
         }
         if (item.deletions > 0) {
             Spacer(Modifier.width(6.dp))
-            Text(
+            CouiText(
                 "-${item.deletions}",
-                style = MaterialTheme.typography.labelSmall,
+                style = CouiTheme.type.labelSmall,
                 color = colors.minus,
                 maxLines = 1,
-                softWrap = false,
             )
         }
     }

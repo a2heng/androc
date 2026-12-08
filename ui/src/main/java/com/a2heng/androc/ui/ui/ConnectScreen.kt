@@ -163,9 +163,10 @@ fun ConnectScreen(model: AppModel) {
                 Column {
                     CouiText("Androc", style = type.headline)
                     CouiText(
-                        "OpenCode，在这个手机和你的电脑之间。",
+                        "OpenCode，连接手机与电脑。",
                         style = type.bodySmall,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
             }
@@ -574,7 +575,14 @@ private fun PasswordInput(
         visualTransformation = if (visible) VisualTransformation.None
         else PasswordVisualTransformation(),
         trailing = {
-            CouiTextButton(if (visible) "隐藏" else "显示") { onToggle() }
+            CouiText(
+                if (visible) "隐藏" else "显示",
+                style = CouiTheme.type.label,
+                color = Coui.accent(),
+                modifier = Modifier
+                    .clickableNoRipple { onToggle() }
+                    .padding(horizontal = 4.dp),
+            )
         },
     )
 }
@@ -661,7 +669,7 @@ private fun SavedSection(
                     Spacer(Modifier.width(6.dp))
                     CouiText("连接", style = type.labelSmall, color = colors.accent)
                     Spacer(Modifier.width(10.dp))
-                    CouiIconButton(Icons.Rounded.DeleteOutline, tint = colors.error) { onDelete(item.url) }
+                    CouiIconButton(Icons.Rounded.DeleteOutline, tint = colors.error, filled = false) { onDelete(item.url) }
                 }
             }
         }

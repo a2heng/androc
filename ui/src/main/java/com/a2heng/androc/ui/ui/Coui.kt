@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.itos.coui.menu.couiMenuAnchor
 
 /**
  * COUI 基础组件：全部自绘（Box/Canvas/Popup/BasicText），不使用 Material 组件的
@@ -320,76 +321,39 @@ fun CouiSelect(
     optionLabel: (String) -> String = { it },
 ) {
     var open by remember { mutableStateOf(false) }
-    val heightPx = with(LocalDensity.current) { Coui.fieldHeight.roundToPx() }
-    Column(modifier) {
-        if (label != null) {
-            CouiText(
-                label,
-                style = CouiTheme.type.labelSmall,
-                color = Coui.label(),
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-        val shape = RoundedCornerShape(Coui.radiusField)
-        Box {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(Coui.fieldHeight)
-                    .background(Coui.surface(), shape)
-                    .border(1.dp, Coui.line(), shape)
-                    .clickable { open = true }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CouiText(
-                    optionLabel(value),
-                    style = CouiTheme.type.body,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
+    // 官方菜单锚点：点击位置决定菜单弹出的位置。
+    val anchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
+    Box(modifier.couiMenuAnchor(anchor)) {
+        // 和普通输入框同一个外观：官方 COUI TextField（只读）+ 行尾箭头。
+        com.itos.coui.textfield.TextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = optionLabel(value),
+            onValueChange = {},
+            readOnly = true,
+            title = label,
+            trailing = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label()) },
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .clickable { anchor.open { open = true } },
+        )
+        com.itos.coui.menu.Menu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            anchor = anchor,
+            items = options.map { option ->
+                com.itos.coui.menu.CouiMenuItem(
+                    value = option,
+                    text = optionLabel(option),
+                    selected = option == value,
                 )
-                CouiGlyph(CouiIcon.ArrowDown)
-            }
-            if (open) {
-                Popup(
-                    onDismissRequest = { open = false },
-                    properties = PopupProperties(focusable = true),
-                    offset = IntOffset(0, heightPx + 6),
-                ) {
-                    CouiCard(Modifier.width(200.dp), onClick = null) {
-                        options.forEachIndexed { index, item ->
-                            if (index > 0) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp)
-                                        .height(1.dp)
-                                        .background(CouiTheme.colors.outlineVariant),
-                                )
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .clickable {
-                                        onSelect(item)
-                                        open = false
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CouiText(
-                                    optionLabel(item),
-                                    style = CouiTheme.type.body,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (item == value) CouiGlyph(CouiIcon.Check, tint = Coui.accent())
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            },
+            onItemClick = { item ->
+                open = false
+                onSelect(item.value)
+            },
+        )
     }
 }
 
@@ -701,9 +665,10 @@ fun CouiIconButton(
     icon: CouiIcon,
     modifier: Modifier = Modifier,
     tint: Color = Coui.label(),
+    filled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    CouiIconButton(Modifier, tint, onClick) { CouiGlyph(icon, tint = tint, size = 18) }
+    CouiIconButton(modifier, tint, filled, onClick) { CouiGlyph(icon, tint = tint, size = 18) }
 }
 
 /** 同一个按钮外壳，换成 Material 图标（官方图标资源更完整，比如垃圾桶）。 */
@@ -712,9 +677,10 @@ fun CouiIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     tint: Color = Coui.label(),
+    filled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    CouiIconButton(modifier, tint, onClick) {
+    CouiIconButton(modifier, tint, filled, onClick) {
         androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
@@ -723,6 +689,7 @@ fun CouiIconButton(
 private fun CouiIconButton(
     modifier: Modifier,
     tint: Color,
+    filled: Boolean,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -731,8 +698,15 @@ private fun CouiIconButton(
         modifier
             .size(36.dp)
             .clip(shape)
-            .background(CouiTheme.colors.surfaceVariant)
-            .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+            .then(
+                if (filled) {
+                    Modifier
+                        .background(CouiTheme.colors.surfaceVariant)
+                        .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
