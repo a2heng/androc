@@ -3,6 +3,7 @@ package com.a2heng.androc.ui.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,11 +87,9 @@ fun AppDialog(
                 }
             }
         }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier
+        val shape = RoundedCornerShape(Coui.radiusDialog)
+        Column(
+            Modifier
                 .padding(
                     start = outerHorizontalPadding,
                     end = outerHorizontalPadding,
@@ -104,33 +104,35 @@ fun AppDialog(
                     scaleX = scale
                     scaleY = scale
                     alpha = 1f - 0.35f * backProgress
-                },
+                }
+                .clip(shape)
+                .background(CouiTheme.colors.surface)
+                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
+                .padding(innerPad),
         ) {
-            Column(Modifier.padding(innerPad)) {
-                title()
-                Column(
+            title()
+            Column(
+                Modifier
+                    .padding(top = 14.dp)
+                    .then(
+                        if (contentHeight != null) {
+                            Modifier.height(minOf(contentHeight, contentMax))
+                        } else {
+                            Modifier.heightIn(max = contentMax)
+                        },
+                    )
+                    .verticalScroll(rememberScrollState()),
+            ) { text() }
+            if (confirmButton != null || dismissButton != null) {
+                Row(
                     Modifier
-                        .padding(top = 16.dp)
-                        .then(
-                            if (contentHeight != null) {
-                                Modifier.height(minOf(contentHeight, contentMax))
-                            } else {
-                                Modifier.heightIn(max = contentMax)
-                            },
-                        )
-                        .verticalScroll(rememberScrollState()),
-                ) { text() }
-                if (confirmButton != null || dismissButton != null) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        dismissButton?.invoke()
-                        confirmButton?.invoke()
-                    }
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton?.invoke()
                 }
             }
         }
