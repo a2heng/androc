@@ -212,6 +212,7 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
     val line = goQuotaColor(current, dark)
     val forecastColor = if (forecast > 100.0) goQuotaColor(100.0, dark)
     else MaterialTheme.colorScheme.onSurfaceVariant
+    val frameColor = MaterialTheme.colorScheme.outlineVariant
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -246,6 +247,12 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
                 val bottom = size.height - 4.dp.toPx()
                 val w = (right - left).coerceAtLeast(1f)
                 val h = (bottom - top).coerceAtLeast(1f)
+                // 坐标框：四周一圈极淡的线，不画刻度（底下的日期就是横轴刻度）。
+                val frame = frameColor
+                drawLine(frame, Offset(left, top), Offset(right, top), 1.dp.toPx())
+                drawLine(frame, Offset(left, top), Offset(left, bottom), 1.dp.toPx())
+                drawLine(frame, Offset(right, top), Offset(right, bottom), 1.dp.toPx())
+                drawLine(frame, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
                 fun x(days: Float) = left + w * (days / totalDays).coerceIn(0f, 1f)
                 fun y(percent: Double) = bottom - h * (percent / maxY).toFloat().coerceIn(0f, 1f)
 

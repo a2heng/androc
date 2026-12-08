@@ -387,7 +387,7 @@ fun ChatScreen(
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(AndrocColor.Soft, CircleShape)
+                            .background(CouiTheme.colors.surfaceVariant, CircleShape)
                             .clickableNoRipple {
                                 if (standalone) {
                                     onClose()
@@ -401,7 +401,7 @@ fun ChatScreen(
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "返回",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = CouiTheme.colors.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1389,14 +1389,14 @@ private fun ChatComposer(
                         .size(42.dp)
                         .alpha(if (hasContent || stopMode) 1f else 0.45f),
                     containerColor = when {
-                        hasContent -> AndrocColor.Soft
+                        hasContent -> Coui.accent()
                         stopMode -> MaterialTheme.colorScheme.error
-                        else -> AndrocColor.Medium
+                        else -> CouiTheme.colors.container
                     },
                     contentColor = when {
-                        hasContent -> MaterialTheme.colorScheme.onPrimary
+                        hasContent -> Coui.onAccent()
                         stopMode -> MaterialTheme.colorScheme.onError
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> Coui.label()
                     },
                     shape = CircleShape,
                 ) {
@@ -1441,8 +1441,8 @@ internal fun DialogBackButton(onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.size(32.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = AndrocColor.MediumStrong,
-            contentColor = AndrocColor.OnMedium,
+            containerColor = CouiTheme.colors.surfaceVariant,
+            contentColor = CouiTheme.colors.onSurface,
         ),
     ) {
         Icon(
@@ -1457,27 +1457,25 @@ internal fun DialogBackButton(onClick: () -> Unit) {
 private fun InfoChip(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: androidx.compose.ui.graphics.Color = CouiTheme.colors.onSurface,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .height(34.dp)
-            .background(AndrocColor.Medium, shape)
+            .background(CouiTheme.colors.surfaceVariant, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
+        CouiText(label, style = CouiTheme.type.labelSmall, color = Coui.label())
+        CouiText(
             value,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = CouiTheme.type.labelSmall,
             color = valueColor,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1879,11 +1877,10 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         model.queue.forEach { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
-                color = AndrocColor.Pill,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                color = CouiTheme.colors.surfaceVariant,
+                contentColor = CouiTheme.colors.onSurface,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, CouiTheme.colors.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1900,16 +1897,15 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                         Icon(
                             androidx.compose.ui.res.painterResource(com.a2heng.androc.ui.R.drawable.ic_return_horizontal),
                             contentDescription = "撤回编辑",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = Coui.accent(),
                             modifier = Modifier.size(13.dp),
                         )
                     }
-                    Text(
+                    CouiText(
                         item.text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = CouiTheme.type.labelSmall,
+                        color = CouiTheme.colors.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(
@@ -1934,8 +1930,8 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier.size(40.dp),
-        containerColor = AndrocColor.Medium,
-        contentColor = MaterialTheme.colorScheme.primary,
+        containerColor = CouiTheme.colors.surfaceVariant,
+        contentColor = Coui.accent(),
         shape = CircleShape,
     ) {
         Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "回到底部", modifier = Modifier.size(22.dp))

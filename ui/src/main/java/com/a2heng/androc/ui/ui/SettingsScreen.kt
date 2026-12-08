@@ -94,8 +94,9 @@ fun SettingsScreen(model: AppModel) {
             // ------------------------------------------------------------ 连接
             SettingGroup(title = "连接") {
                 CouiListItem(
-                    "服务器",
-                    subtitle = connectionKindOf(model.serverUrl).label + " · " + model.serverUrl,
+                    // 标题就是当前连接类型（会随连接变化），地址单独一行，不再挤在一起。
+                    connectionKindOf(model.serverUrl).label + "服务器",
+                    subtitle = model.serverUrl,
                     onClick = { showServers = true },
                     trailing = {
                         Row(
@@ -379,10 +380,6 @@ fun SettingsScreen(model: AppModel) {
                     model.updateThemeCustomColor(color.toArgb().toLong() and 0xFFFFFFFFL)
                     pendingTheme = null
                 },
-                onDynamic = {
-                    model.updateThemeMode("dynamic")
-                    pendingTheme = null
-                },
                 onDismiss = { pendingTheme = null },
             )
         }
@@ -512,10 +509,15 @@ private fun AppearanceTile(
 private fun ThemeColorDialog(
     initial: Color,
     onApply: (Color) -> Unit,
-    onDynamic: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
+    val context = LocalContext.current
+    // 系统强调色：点「跟随系统取色」直接把调色盘拨过去，所见即所得。
+    val systemAccent = remember(context) {
+        runCatching { Color(context.getColor(android.R.color.system_accent1_500)) }
+            .getOrDefault(Color(0xFF7AA2F7))
+    }
     AppDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -528,7 +530,7 @@ private fun ThemeColorDialog(
             )
         },
         neutralButton = {
-            CouiActionButton("跟随系统取色", onClick = onDynamic)
+            CouiActionButton("跟随系统取色", onClick = { draft = systemAccent })
         },
         dismissButton = {
             CouiActionButton("取消", onClick = onDismiss)
