@@ -287,6 +287,16 @@ fun SessionsScreen(
                             onDismiss = { showMore = false },
                             items = moreItems,
                             selected = if (grouped) "folder" else "time",
+                            icons = mapOf(
+                                "time" to Icons.Rounded.Schedule,
+                                "folder" to Icons.Rounded.FolderOpen,
+                                "search" to Icons.Rounded.Search,
+                                "server" to Icons.Rounded.Dns,
+                                "new" to Icons.Rounded.Add,
+                                "files" to Icons.Rounded.FolderOpen,
+                                "terminal" to Icons.Rounded.Terminal,
+                                "settings" to Icons.Rounded.Settings,
+                            ),
                             onSelect = { value ->
                                 when (value) {
                                     "time" -> model.updateSessionsGroupByFolder(false)

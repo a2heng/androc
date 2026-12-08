@@ -246,6 +246,7 @@ fun CouiPopupMenu(
     modifier: Modifier = Modifier,
     header: String? = null,
     selected: String? = null,
+    icons: Map<String, androidx.compose.ui.graphics.vector.ImageVector> = emptyMap(),
     trigger: @Composable () -> Unit,
 ) {
     var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -269,6 +270,16 @@ fun CouiPopupMenu(
                     items.forEach { (value, label) ->
                         top.yukonga.miuix.kmp.basic.BasicComponent(
                             title = label,
+                            startAction = icons[value]?.let { vector ->
+                                {
+                                    top.yukonga.miuix.kmp.basic.Icon(
+                                        imageVector = vector,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = Coui.label(),
+                                    )
+                                }
+                            },
                             onClick = {
                                 onDismiss()
                                 onSelect(value)

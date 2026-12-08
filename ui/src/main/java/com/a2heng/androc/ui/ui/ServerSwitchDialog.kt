@@ -1,8 +1,13 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.ConnectionKind
 
 /**
  * 服务器切换下拉：Miuix 风格的弹出菜单。
@@ -24,6 +29,13 @@ fun ServerMenu(
         header = "服务器",
         selected = model.serverUrl,
         items = saved.map { it.url to hostLabel(it.url) } + (LOGIN to "打开登录页"),
+        icons = saved.associate { item ->
+            item.url to when (item.kind) {
+                ConnectionKind.Remote -> Icons.Rounded.Cloud
+                ConnectionKind.Lan -> Icons.Rounded.Wifi
+                ConnectionKind.Local -> Icons.Rounded.PhoneAndroid
+            }
+        },
         onSelect = { value ->
             if (value == LOGIN) {
                 model.disconnect()
