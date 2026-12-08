@@ -114,24 +114,18 @@ fun NewSessionDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { upTarget?.let { path = it } },
-                    enabled = upTarget != null,
-                ) {
-                    Icon(
-                        Icons.Rounded.ArrowUpward,
-                        contentDescription = "上一级",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text("新建会话", style = MaterialTheme.typography.titleMedium)
+                CouiIconButton(
+                    Icons.Rounded.ArrowUpward,
+                    tint = if (upTarget != null) CouiTheme.colors.onSurface else Coui.label().copy(alpha = 0.4f),
+                ) { upTarget?.let { path = it } }
+                Spacer(Modifier.width(8.dp))
+                CouiText("新建会话", style = CouiTheme.type.title)
                 Spacer(Modifier.weight(1f))
-                Text(
+                CouiText(
                     sessionPathLabel(path, home),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         },
@@ -154,7 +148,7 @@ fun NewSessionDialog(
                         ) { path = dir }
                     }
                 }
-                HorizontalDivider()
+                com.itos.coui.layout.Divider()
                 // 固定高度：列表区域始终 360dp，新建文件夹的输入行在底栏原位替换，卡片不变高。
                 Column(Modifier.fillMaxWidth().height(360.dp)) {
                     Box(Modifier.weight(1f)) {
@@ -162,11 +156,11 @@ fun NewSessionDialog(
                             loading -> Box(
                                 Modifier.fillMaxWidth().fillMaxHeight(),
                                 contentAlignment = Alignment.Center,
-                            ) { CircularProgressIndicator(strokeWidth = 2.dp) }
-                            error != null -> Text(
+                            ) { CouiSpinner(size = 22) }
+                            error != null -> CouiText(
                                 error ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                                style = CouiTheme.type.bodySmall,
+                                color = CouiTheme.colors.error,
                                 modifier = Modifier.padding(12.dp),
                             )
                             dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
@@ -185,14 +179,13 @@ fun NewSessionDialog(
                                             Icons.Rounded.Folder,
                                             contentDescription = null,
                                             modifier = Modifier.size(19.dp),
-                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            tint = Coui.accent(),
                                         )
                                         Spacer(Modifier.width(10.dp))
-                                        Text(
+                                        CouiText(
                                             entry.name,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = CouiTheme.type.bodySmall,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -200,7 +193,7 @@ fun NewSessionDialog(
                             }
                         }
                     }
-                HorizontalDivider()
+                com.itos.coui.layout.Divider()
                 // 「新建文件夹」直接占用这一行的位置：创建时输入框盖掉按钮和提示，
                 // 取消后原样恢复，卡片高度全程不变。
                 if (creatingFolder) {
@@ -214,9 +207,10 @@ fun NewSessionDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(4.dp))
-                        TextButton(
+                        CouiActionButton(
+                            "创建",
+                            primary = true,
                             enabled = folderName.isNotBlank(),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
                             onClick = {
                                 val name = folderName.trim()
                                 val parent = path.ifBlank { baseRoot }
@@ -227,14 +221,14 @@ fun NewSessionDialog(
                                     reload++
                                 }
                             },
-                        ) { Text("创建") }
-                        TextButton(
-                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        )
+                        CouiActionButton(
+                            "取消",
                             onClick = {
                                 creatingFolder = false
                                 folderName = ""
                             },
-                        ) { Text("取消") }
+                        )
                     }
                 } else {
                     Row(
@@ -242,22 +236,14 @@ fun NewSessionDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TextButton(onClick = {
+                        CouiTextButton("新建文件夹") {
                             creatingFolder = true
                             folderName = ""
-                        }) {
-                            Icon(
-                                Icons.Rounded.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("新建文件夹")
                         }
-                        Text(
+                        CouiText(
                             "会话将在此目录运行",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.label(),
                         )
                     }
                 }
@@ -265,13 +251,15 @@ fun NewSessionDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            CouiActionButton(
+                "在这里创建",
+                primary = true,
                 enabled = path.isNotBlank(),
                 onClick = { onCreate(model.expandSessionDir(path)) },
-            ) { Text("在这里创建") }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            CouiActionButton("取消", onClick = onDismiss)
         },
     )
 }
@@ -279,17 +267,14 @@ fun NewSessionDialog(
 @Composable
 private fun sessionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) {
-            AndrocColor.MediumStrong
-        } else {
-            AndrocColor.Medium
-        },
+        color = if (selected) Coui.accent().copy(alpha = 0.14f) else CouiTheme.colors.surfaceVariant,
+        contentColor = if (selected) Coui.accent() else Coui.label(),
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
-        Text(
+        CouiText(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = CouiTheme.type.labelSmall,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
