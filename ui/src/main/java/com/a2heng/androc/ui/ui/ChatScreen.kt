@@ -387,7 +387,7 @@ fun ChatScreen(
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(CouiTheme.colors.accent.copy(alpha = 0.10f), CircleShape)
+                            .background(CouiTheme.colors.surfaceVariant, CircleShape)
                             .clickableNoRipple {
                                 if (standalone) {
                                     onClose()
@@ -401,7 +401,7 @@ fun ChatScreen(
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "返回",
-                            tint = Coui.accent(),
+                            tint = CouiTheme.colors.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1265,14 +1265,14 @@ private fun ChatComposer(
                     Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(CouiTheme.colors.accent.copy(alpha = 0.10f))
+                        .background(CouiTheme.colors.surfaceVariant)
                         .clickableNoRipple { actionsOpen = !actionsOpen },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.Add,
                         contentDescription = if (actionsOpen) "收起" else "添加",
-                        tint = Coui.accent(),
+                        tint = CouiTheme.colors.onSurface,
                         modifier = Modifier.size(20.dp).rotate(rotation),
                     )
                 }
@@ -1517,10 +1517,15 @@ private fun ChatStatusBar(
         StatusIcon(Icons.Outlined.AccountTree, "Git", onGit)
         StatusIcon(Icons.Rounded.FolderOpen, "文件", onFiles)
         StatusIcon(Icons.Rounded.Terminal, "终端", onTerminal)
-        // 两个值都预留固定宽度：花费和 Go 的位数变化不会挤动整排。
-        StatusChip2("花费", costLabel ?: formatCost(0.0), valueWidth = 48.dp)
-        if (resolvedModel(model)?.providerID == "opencode-go") {
-            StatusChip2("Go", goLabel ?: "0.0%", goColor, onClick = onUsage, valueWidth = 34.dp)
+        // 花费和 Go 是同一个位置：有花费就显示花费，否则 Go 模型显示额度。
+        // 宽度固定：位数变化不挤动整排；0 花费显示 $0，不显示横杠。
+        val goModel = resolvedModel(model)?.providerID == "opencode-go"
+        if (costLabel != null) {
+            StatusChip2("花费", costLabel, valueWidth = 42.dp)
+        } else if (goModel) {
+            StatusChip2("Go", goLabel ?: "0.0%", goColor, onClick = onUsage, valueWidth = 26.dp)
+        } else {
+            StatusChip2("花费", formatCost(0.0), valueWidth = 42.dp)
         }
     }
 
@@ -1670,11 +1675,16 @@ private fun StatusIcon(
     Box(
         Modifier
             .size(32.dp)
-            .background(AndrocColor.Medium, RoundedCornerShape(10.dp))
+            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+        Icon(
+            icon,
+            contentDescription = label,
+            modifier = Modifier.size(18.dp),
+            tint = Coui.label(),
+        )
     }
 }
 

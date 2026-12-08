@@ -736,7 +736,7 @@ fun CouiSegmented(
     val index = selectedIndex.coerceIn(labels.indices)
     if (android.os.Build.VERSION.SDK_INT >= 34) {
         com.itos.coui.segmentbutton.SegmentedControl(
-            modifier = modifier,
+            modifier = modifier.fillMaxWidth(),
             labels = labels,
             selectedIndex = index,
             onSelected = onSelected,
