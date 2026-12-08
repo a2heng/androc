@@ -152,9 +152,6 @@ private val LightAccents = mapOf(
     "teal" to Color(0xFF0F6F6B),
 )
 
-fun themePresetKeys(): List<String> =
-    listOf("mono", "dynamic", "blue", "purple", "cyan", "green", "orange", "pink", "red", "teal")
-
 fun themePresetLabel(key: String): String = when (key) {
     "mono" -> "黑白灰（默认）"
     "dynamic" -> "跟随系统取色（Android 12+）"

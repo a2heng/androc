@@ -356,12 +356,12 @@ object OverlayBubble {
             return if (dark) 0xFF1C1C1E.toInt() to Color.WHITE
             else 0xFFF7F7F8.toInt() to 0xFF111111.toInt()
         }
-        val accent = if (mode == "dynamic" && Build.VERSION.SDK_INT >= 31) {
-            runCatching {
+        val accent = when {
+            mode == "dynamic" && Build.VERSION.SDK_INT >= 31 -> runCatching {
                 context.getColor(android.R.color.system_accent1_500)
             }.getOrDefault(if (dark) 0xFF1A8CFF.toInt() else 0xFF0080FF.toInt())
-        } else {
-            themeAccentColor(mode, dark).toArgb()
+            mode == "custom" -> prefs.getLong("theme_custom_color", 0xFF8FA3B8).toInt()
+            else -> themeAccentColor(mode, dark).toArgb()
         }
         return accent to if (luminance(accent) > 0.65f) 0xFF111111.toInt() else Color.WHITE
     }
