@@ -20,7 +20,7 @@ class LocalServerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent != null && ACTION_STOP == intent.action) {
             LocalRuntime.stop()
-            stopForeground(true)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -49,7 +49,7 @@ class LocalServerService : Service() {
                                 .setAutoCancel(true)
                                 .build(),
                         )
-                    stopForeground(true)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
             }

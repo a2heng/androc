@@ -27,7 +27,11 @@ import kotlin.math.abs
 /**
  * 系统悬浮窗（SYSTEM_ALERT_WINDOW）：退出应用后显示一个圆形悬浮球，
  * 点击回 App；可拖动；用颜色和短标签表示状态。
+ *
+ * 持有一个常驻的悬浮 View 是有意的（它要跨 Activity 存活），`hide()` 会把所有
+ * View/Context 引用清空，所以只在悬浮球显示期间存在，不构成真正的泄漏。
  */
+@SuppressLint("StaticFieldLeak")
 object OverlayBubble {
 
     enum class State(val label: String, val color: Int) {
@@ -51,8 +55,7 @@ object OverlayBubble {
     private val handler = Handler(Looper.getMainLooper())
     private var restoreJob: Runnable? = null
 
-    fun canShow(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(context)
+    fun canShow(context: Context): Boolean = Settings.canDrawOverlays(context)
 
     private var installed = false
 
@@ -203,11 +206,7 @@ object OverlayBubble {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,

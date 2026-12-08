@@ -299,7 +299,7 @@ object DeviceApi {
     /** 当前网络的地址、DNS、路由、网关和代理。 */
     private fun putLinkProperties(o: JSONObject, lp: LinkProperties) {
         lp.interfaceName?.let { o.put("interface", it) }
-        if (lp.mtu > 0) o.put("mtu", lp.mtu)
+        if (Build.VERSION.SDK_INT >= 29 && lp.mtu > 0) o.put("mtu", lp.mtu)
         val addresses = JSONArray()
         var ipv4: String? = null
         var ipv6: String? = null
@@ -327,7 +327,7 @@ object DeviceApi {
         var gateway: String? = null
         for (route in lp.routes) {
             val r = JSONObject()
-            r.put("destination", route.destination?.toString() ?: "")
+            r.put("destination", route.destination.toString())
             r.put("gateway", route.gateway?.hostAddress ?: "")
             r.put("interface", route.`interface`)
             r.put("default", route.isDefaultRoute)
@@ -522,12 +522,12 @@ object DeviceApi {
                 }
             }
             if (wanted.isEmpty()) return JSONObject().put("error", "no sensor").toString()
-            val lock = Object()
-            val done = booleanArrayOf(false)
+            // 等第一帧数据：latch 比 Object.wait 干净，回调线程也不需要抢锁。
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val seen = java.util.concurrent.atomic.AtomicBoolean(false)
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
-                    if (done[0]) return
-                    done[0] = true
+                    if (!seen.compareAndSet(false, true)) return
                     try {
                         val o = JSONObject()
                         o.put("name", event.sensor.name)
@@ -538,7 +538,7 @@ object DeviceApi {
                         arr.put(o)
                     } catch (_: Exception) {
                     }
-                    synchronized(lock) { lock.notifyAll() }
+                    ready.countDown()
                     try {
                         sm.unregisterListener(this)
                     } catch (_: Exception) {
@@ -552,11 +552,10 @@ object DeviceApi {
             for (i in 1 until wanted.size) {
                 sm.registerListener(listener, wanted[i], SensorManager.SENSOR_DELAY_NORMAL)
             }
-            val end = System.currentTimeMillis() + 3000
-            synchronized(lock) {
-                while (!done[0] && System.currentTimeMillis() < end) {
-                    (lock as Object).wait(300)
-                }
+            try {
+                ready.await(3, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
             }
             try {
                 sm.unregisterListener(listener)

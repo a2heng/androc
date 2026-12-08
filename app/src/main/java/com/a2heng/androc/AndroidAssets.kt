@@ -2,6 +2,7 @@ package com.a2heng.androc
 
 import android.content.Context
 import android.util.Log
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
 import org.tukaani.xz.XZInputStream
@@ -227,9 +228,8 @@ internal object AndroidAssets {
     private fun extract(tar: TarArchiveInputStream, dest: File) {
         val destCanonical = dest.canonicalPath
         val root = destCanonical + File.separator
-        var entry = tar.nextEntry
-        while (entry != null) {
-            val e = entry!!
+        while (true) {
+            val e: TarArchiveEntry = tar.nextEntry ?: break
             val out = File(dest, e.name)
             val canonical = out.canonicalPath
             if (canonical != destCanonical && !canonical.startsWith(root)) {
@@ -266,10 +266,8 @@ internal object AndroidAssets {
                     }
                 }
             }
-            entry = tar.nextEntry
         }
     }
-
     @Throws(IOException::class)
     private fun copyTree(src: File, dest: File) {
         if (src.isDirectory) {

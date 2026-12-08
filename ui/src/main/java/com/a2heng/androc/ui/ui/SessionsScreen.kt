@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,10 +163,14 @@ fun SessionsScreen(
                             Spacer(Modifier.width(8.dp))
                             val focus = remember { FocusRequester() }
                             LaunchedEffect(Unit) { focus.requestFocus() }
+                            // 新版 BasicTextField 用 TextFieldState；query 仍是过滤用的状态，跟着它同步
+                            val searchState = rememberTextFieldState(query)
+                            LaunchedEffect(searchState) {
+                                snapshotFlow { searchState.text.toString() }.collect { query = it }
+                            }
                             androidx.compose.foundation.text.BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
+                                state = searchState,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 textStyle = MaterialTheme.typography.bodySmall.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),
@@ -170,9 +178,9 @@ fun SessionsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(focus),
-                                decorationBox = { inner ->
+                                decorator = TextFieldDecorator { inner ->
                                     Box {
-                                        if (query.isEmpty()) {
+                                        if (searchState.text.isEmpty()) {
                                             Text(
                                                 "搜索会话",
                                                 style = MaterialTheme.typography.bodySmall,

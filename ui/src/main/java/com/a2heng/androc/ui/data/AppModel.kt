@@ -3430,8 +3430,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         ai.publicSourceDir = f.absolutePath
                     }
                     sb.append("包名: ").append(info.packageName).append('\n')
+                    // getLongVersionCode 是 API 28+；26/27 用旧的 versionCode
+                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        info.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
                     sb.append("版本: ").append(info.versionName)
-                        .append(" (").append(info.longVersionCode).append(")\n")
+                        .append(" (").append(code).append(")\n")
                     info.applicationInfo?.let { ai ->
                         sb.append("SDK: ").append(ai.minSdkVersion).append(" → ")
                             .append(ai.targetSdkVersion).append('\n')

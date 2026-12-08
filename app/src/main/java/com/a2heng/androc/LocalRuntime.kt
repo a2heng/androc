@@ -961,13 +961,13 @@ object LocalRuntime {
 
         var servers = ArrayList<String>()
         try {
-            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val network: Network? = cm?.activeNetwork
-            val lp: LinkProperties? = if (network == null) null else cm?.getLinkProperties(network)
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network: Network? = cm.activeNetwork
+            val lp: LinkProperties? = if (network == null) null else cm.getLinkProperties(network)
             if (lp != null) {
                 for (address in lp.dnsServers) {
                     if (address is Inet4Address) {
-                        val ip = address.hostAddress
+                        val ip = address.hostAddress ?: continue
                         if (!servers.contains(ip)) servers.add(ip)
                     }
                 }

@@ -85,7 +85,9 @@ class AppUpdateService : Service() {
                 }
             } finally {
                 running = false
-                stopForeground(!cancelled)
+                stopForeground(
+                    if (cancelled) Service.STOP_FOREGROUND_DETACH else Service.STOP_FOREGROUND_REMOVE,
+                )
                 stopSelf()
             }
         }, "app-update").start()
@@ -104,7 +106,7 @@ class AppUpdateService : Service() {
         }
         currentPart?.takeIf { it.isFile }?.delete()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager?)?.cancel(NID)
-        stopForeground(true)
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 

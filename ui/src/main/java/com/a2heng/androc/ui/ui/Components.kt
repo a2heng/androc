@@ -79,16 +79,6 @@ object CardMotion {
         tween(durationMillis = 110, easing = FastOutSlowInEasing)
     val FadeOut: FiniteAnimationSpec<Float> =
         tween(durationMillis = 90, easing = FastOutSlowInEasing)
-    val enter: EnterTransition =
-        fadeIn(FadeIn) + scaleIn(
-            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
-            initialScale = SCALE_FROM,
-        )
-    val exit: ExitTransition =
-        fadeOut(FadeOut) + scaleOut(
-            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-            targetScale = SCALE_FROM,
-        )
 }
 
 /**
@@ -235,11 +225,12 @@ fun LabelValue(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
-private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-private val dateFmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-
 fun formatTime(ms: Long): String {
     if (ms <= 0) return "—"
+    // 不能把 Locale.getDefault() 存进静态 formatter：用户中途切语言时格式就错了
+    val locale = Locale.getDefault()
+    val timeFmt = SimpleDateFormat("HH:mm", locale)
+    val dateFmt = SimpleDateFormat("MM-dd HH:mm", locale)
     val now = Calendar.getInstance()
     val then = Calendar.getInstance().apply { timeInMillis = ms }
     val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
@@ -261,7 +252,7 @@ fun formatRelative(ms: Long): String {
         diff < 3_600_000 -> "${diff / 60_000} 分钟前"
         diff < 86_400_000 -> "${diff / 3_600_000} 小时前"
         diff < 7 * 86_400_000L -> "${diff / 86_400_000} 天前"
-        else -> dateFmt.format(Date(ms))
+        else -> SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
     }
 }
 

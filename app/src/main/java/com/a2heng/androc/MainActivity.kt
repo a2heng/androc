@@ -182,7 +182,7 @@ class MainActivity : AppCompatActivity() {
     private var shareSessionPicker: BottomSheetDialog? = null
     private var shareOpening = false
     private var shareFlowActive = false
-    private val shareServerLock = Object()
+    private val shareServerLock = Any()
 
     @Volatile
     private var shareServerStarting = false
@@ -2714,7 +2714,7 @@ class MainActivity : AppCompatActivity() {
                         snack(T("Estás al día (", "Up to date (") + installed + ")")
                 } else if (pending) {
                     snack(if (local)
-                        bundledUpdateText(installed ?: "", latest ?: "")
+                        bundledUpdateText(installed, latest)
                     else T("Actualización disponible: ", "Update available: ") +
                         installed + " → " + latest)
                 }
@@ -4504,11 +4504,9 @@ class MainActivity : AppCompatActivity() {
             }
             WindowCompat.setDecorFitsSystemWindows(window, false)
             val c = WindowCompat.getInsetsController(window, window.decorView)
-            if (c != null) {
-                c.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                c.hide(WindowInsetsCompat.Type.systemBars())
-            }
+            c.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
         } catch (ignored: Exception) {
         }
     }
@@ -4517,7 +4515,7 @@ class MainActivity : AppCompatActivity() {
         try {
             WindowCompat.setDecorFitsSystemWindows(window, true)
             val c = WindowCompat.getInsetsController(window, window.decorView)
-            c?.show(WindowInsetsCompat.Type.systemBars())
+            c.show(WindowInsetsCompat.Type.systemBars())
         } catch (ignored: Exception) {
         }
     }
@@ -4620,8 +4618,8 @@ class MainActivity : AppCompatActivity() {
                     val mbm = java.util.regex.Pattern.compile("(\\d+)\\s*M\\s*/\\s*(\\d+)\\s*M").matcher(text)
                     if (mbm.find()) {
                         try {
-                            val down = mbm.group(1).toLong()
-                            val tot = mbm.group(2).toLong()
+                            val down = mbm.group(1)?.toLong() ?: 0L
+                            val tot = mbm.group(2)?.toLong() ?: 0L
                             if (tot > 0) {
                                 val pct = Math.min(100, Math.max(0, down * 100 / tot)).toInt()
                                 if (pct / 10 != lastMbQ) {
@@ -4654,7 +4652,7 @@ class MainActivity : AppCompatActivity() {
                             var ec = -1
                             try {
                                 val em = java.util.regex.Pattern.compile("EXIT:(\\d+)").matcher(text)
-                                if (em.find()) ec = em.group(1).toInt()
+                                if (em.find()) ec = em.group(1)?.toInt() ?: -1
                             } catch (ignored: Exception) {
                             }
                             if (ec == 0) {
