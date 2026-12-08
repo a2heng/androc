@@ -516,7 +516,7 @@ private fun ThemeColorDialog(
             Text("强调色", style = CouiTheme.type.title, color = CouiTheme.colors.onSurface)
         },
         text = {
-            CouiColorPalette(
+            top.yukonga.miuix.kmp.basic.ColorPalette(
                 color = draft,
                 onColorChanged = { draft = it },
             )

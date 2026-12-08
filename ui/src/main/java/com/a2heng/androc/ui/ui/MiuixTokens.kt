@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -138,3 +139,6 @@ object CouiTheme {
     val type: CouiType
         @Composable get() = LocalCouiType.current
 }
+
+/** 颜色展示用的 #RRGGBB。 */
+fun Color.hex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)

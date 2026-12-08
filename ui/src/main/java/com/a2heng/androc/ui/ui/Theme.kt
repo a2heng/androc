@@ -309,7 +309,16 @@ fun OcTheme(
             typography = CouiTypography,
             shapes = CouiShapes,
             content = {
-                MiuixTheme(colors = miuixColors) { content() }
+                MiuixTheme(colors = miuixColors) {
+                    // Miuix 的弹出层宿主：OverlayDialog / OverlayListPopup 等依赖根部 Scaffold。
+                    // 安全区仍由各页面自己处理，所以这里把 inset 清零。
+                    top.yukonga.miuix.kmp.basic.Scaffold(
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                    ) {
+                        content()
+                    }
+                }
             },
         )
     }
