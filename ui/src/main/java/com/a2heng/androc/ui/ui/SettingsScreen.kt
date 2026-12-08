@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,9 +77,16 @@ fun SettingsScreen(model: AppModel) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            // 紧凑页头：只用一行 18sp 标题，不再额外占一条顶栏的高度。
+            CouiText(
+                "设置",
+                style = CouiTheme.type.navTitle,
+                color = CouiTheme.colors.onSurface,
+                modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 4.dp),
+            )
             // ------------------------------------------------------------ 连接
             CouiSectionTitle("连接")
             SettingGroup {
@@ -153,13 +161,22 @@ fun SettingsScreen(model: AppModel) {
                     AppearanceTile("深色", "dark", model.appearance == "dark", Modifier.weight(1f)) { model.updateAppearance("dark") }
                 }
                 SettingsDivider()
-                SettingLabel("主题色")
-                ThemeColorGrid(
-                    keys = themePresetKeys(),
-                    selected = model.themeMode,
-                    onPick = { pendingTheme = it },
+                CouiListItem(
+                    "强调色",
+                    subtitle = themeColorSummary(model.themeMode, CouiTheme.colors.dark),
+                    onClick = { pendingTheme = model.themeMode },
+                    trailing = {
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(themeBrush(model.themeMode, CouiTheme.colors.dark))
+                                .border(1.dp, CouiTheme.colors.outlineVariant, RoundedCornerShape(7.dp)),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Chevron()
+                    },
                 )
-                Spacer(Modifier.height(8.dp))
             }
 
             // ------------------------------------------------------------ 聊天
@@ -614,9 +631,26 @@ private fun ThemeColorCell(
     }
 }
 
+/** 选色行/卡片里用的短名字。 */
+private fun themeColorLabel(key: String): String = when (key) {
+    "mono" -> "黑白灰"
+    "dynamic" -> "跟随系统"
+    else -> themePresetLabel(key)
+}
+
+/** 色卡值：普通色给 hex，系统取色/黑白灰给说明文字。 */
+private fun themeColorValue(key: String, dark: Boolean): String = when (key) {
+    "mono", "dynamic" -> themeColorLabel(key)
+    else -> String.format("#%06X", themeAccentColor(key, dark).toArgb() and 0xFFFFFF)
+}
+
+private fun themeColorSummary(key: String, dark: Boolean): String = when (key) {
+    "mono", "dynamic" -> themeColorValue(key, dark)
+    else -> "${themeColorLabel(key)} · ${themeColorValue(key, dark)}"
+}
+
 /** 色块统一用一点上浅下深的渐变，纯色块在深色主题里会显得死板。 */
-private fun themeBrush(key: String, dark: Boolean): Brush = when (key) {
-    "dynamic" -> Brush.sweepGradient(
+private fun themeBrush(key: String, dark: Boolean): Brush = when (key) {    "dynamic" -> Brush.sweepGradient(
         listOf(
             Color(0xFF7AA2F7),
             Color(0xFFBB9AF7),
@@ -632,62 +666,7 @@ private fun themeBrush(key: String, dark: Boolean): Brush = when (key) {
     }
 }
 
-/** 选色卡片里的预览：一条自己的气泡 + 一行控件，全部用草稿色。 */
-@Composable
-private fun ThemePreview(key: String) {
-    val dark = CouiTheme.colors.dark
-    val accent = themeAccentColor(key, dark)
-    val onAccent = if (accent.luminanceIsDark()) Color.White else Color.Black
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CouiTheme.colors.surfaceVariant)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    Modifier.width(96.dp).height(5.dp).clip(CircleShape)
-                        .background(onAccent.copy(alpha = 0.85f)),
-                )
-                Box(
-                    Modifier.width(62.dp).height(5.dp).clip(CircleShape)
-                        .background(onAccent.copy(alpha = 0.45f)),
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.weight(1f).height(6.dp).clip(CircleShape)
-                    .background(CouiTheme.colors.onSurfaceVariant.copy(alpha = 0.25f)),
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(accent)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Aa", style = CouiTheme.type.labelSmall, color = onAccent)
-            }
-        }
-        Text(themePresetLabel(key), style = CouiTheme.type.labelSmall, color = Coui.label())
-    }
-}
-
-/** 选色卡片：预览 + 同一块网格继续换色，点「应用」才真正写回设置。 */
+/** 选色卡片：当前色值 + 网格选色盘，点「应用」才真正写回设置。 */
 @Composable
 private fun ThemeColorDialog(
     draft: String,
@@ -695,14 +674,34 @@ private fun ThemeColorDialog(
     onApply: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val dark = CouiTheme.colors.dark
+    val shape = RoundedCornerShape(9.dp)
     AppDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("主题色", style = CouiTheme.type.title, color = CouiTheme.colors.onSurface)
+            Text("强调色", style = CouiTheme.type.title, color = CouiTheme.colors.onSurface)
         },
         text = {
             Column {
-                ThemePreview(draft)
+                // 卡片顶部先给出现在选的是什么、色值多少，不用点开才知道。
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(shape)
+                            .background(themeBrush(draft, dark))
+                            .border(1.dp, CouiTheme.colors.outlineVariant, shape),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        CouiText(themeColorLabel(draft))
+                        CouiText(
+                            themeColorValue(draft, dark),
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.label(),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 ThemeColorGrid(
                     keys = themePresetKeys(),
@@ -726,6 +725,6 @@ private fun CouiSectionTitle(text: String) {
         text,
         style = CouiTheme.type.labelSmall,
         color = CouiTheme.colors.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 2.dp),
     )
 }

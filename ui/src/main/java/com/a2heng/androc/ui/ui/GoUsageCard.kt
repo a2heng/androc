@@ -77,9 +77,9 @@ fun GoUsageCard(
             }
 
             if (go == null) {
-                // 固定占位，避免加载完成后设置页高度突然变化。
+                // 固定占位 = 下面实际内容（额度条 + 图表）的高度，加载完成时不跳。
                 Box(
-                    Modifier.fillMaxWidth().height(160.dp),
+                    Modifier.fillMaxWidth().height(214.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -105,14 +105,17 @@ fun GoUsageCard(
             val monthly = go.monthly
             if (monthly != null) {
                 Spacer(Modifier.height(10.dp))
-                if (activity != null && activity.daily.isNotEmpty()) {
-                    GoUsageChart(monthly, activity, dark)
-                } else {
-                    Text(
-                        if (loading) "正在读取每日用量…" else "每日曲线暂不可用（Console 未返回数据）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // 图表位固定高度：数据没回来时只换里面的文字，卡片不弹跳。
+                Box(Modifier.fillMaxWidth().height(152.dp), contentAlignment = Alignment.Center) {
+                    if (activity != null && activity.daily.isNotEmpty()) {
+                        GoUsageChart(monthly, activity, dark)
+                    } else {
+                        Text(
+                            if (loading) "正在读取每日用量…" else "每日曲线暂不可用（Console 未返回数据）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
