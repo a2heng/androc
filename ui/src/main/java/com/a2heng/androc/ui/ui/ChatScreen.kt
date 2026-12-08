@@ -2100,36 +2100,32 @@ private fun FieldEditor(
                 val singleChosen = field.options.isNotEmpty() &&
                     field.type != "multiselect" &&
                     !multis[field.key].isNullOrEmpty()
-                OutlinedTextField(
+                CouiTextField(
                     value = values[field.key] ?: field.defaultText ?: "",
                     onValueChange = {
                         values[field.key] = it
                         // 自己输入时，上面的单选选项自动取消
                         if (field.type != "multiselect") multis[field.key] = emptySet()
                     },
-                    placeholder = {
-                        Text(
-                            field.placeholder.ifBlank {
-                                when {
-                                    singleChosen -> "点这里输入自定义回答（会取消上面的选择）"
-                                    field.options.isNotEmpty() -> "或者直接输入…"
-                                    else -> ""
-                                }
-                            },
-                        )
+                    placeholder = field.placeholder.ifBlank {
+                        when {
+                            singleChosen -> "点这里输入自定义回答（会取消上面的选择）"
+                            field.options.isNotEmpty() -> "或者直接输入…"
+                            else -> ""
+                        }
                     },
+                    singleLine = false,
+                    maxLines = 4,
                     interactionSource = interaction,
                     modifier = Modifier.fillMaxWidth(),
-                    maxLines = 4,
                 )
             }
             "multiselect" -> OptionChips(field, multis, values)
-            else -> OutlinedTextField(
+            else -> CouiTextField(
                 value = values[field.key] ?: field.defaultText ?: "",
                 onValueChange = { values[field.key] = it },
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
         }
     }

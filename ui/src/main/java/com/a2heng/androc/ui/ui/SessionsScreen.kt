@@ -660,15 +660,19 @@ private fun SessionRow(
     if (confirmDelete) {
         AppDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除会话？") },
-            text = { Text(session.shortTitle) },
+            title = { CouiText("删除会话？", style = CouiTheme.type.title) },
+            text = { CouiText(session.shortTitle, style = CouiTheme.type.body, color = Coui.label()) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    model.deleteSession(session.id)
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                CouiActionButton(
+                    "删除",
+                    destructive = true,
+                    onClick = {
+                        confirmDelete = false
+                        model.deleteSession(session.id)
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            dismissButton = { CouiActionButton("取消", onClick = { confirmDelete = false }) },
         )
     }
 
@@ -676,22 +680,26 @@ private fun SessionRow(
         var title by remember { mutableStateOf(session.shortTitle) }
         AppDialog(
             onDismissRequest = { rename = false },
-            title = { Text("重命名会话") },
+            title = { CouiText("重命名会话", style = CouiTheme.type.title) },
             text = {
-                OutlinedTextField(
+                CouiTextField(
                     value = title,
                     onValueChange = { title = it },
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    rename = false
-                    if (title.isNotBlank()) model.renameSession(session.id, title)
-                }) { Text("保存") }
+                CouiActionButton(
+                    "保存",
+                    primary = true,
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        rename = false
+                        if (title.isNotBlank()) model.renameSession(session.id, title)
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } },
+            dismissButton = { CouiActionButton("取消", onClick = { rename = false }) },
         )
     }
 }

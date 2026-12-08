@@ -476,23 +476,28 @@ fun CouiTextField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
+    placeholder: String? = null,
     singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 6,
     password: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
     com.itos.coui.textfield.TextField(
         modifier = modifier,
         value = value,
         onValueChange = onValueChange,
         minLines = 1,
-        maxLines = if (singleLine) 1 else 6,
+        maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
         keyboardOptions = keyboardOptions,
         visualTransformation = if (password) {
             PasswordVisualTransformation()
         } else {
             VisualTransformation.None
         },
+        interactionSource = interactionSource,
         title = label,
+        placeholder = placeholder,
     )
 }
 
@@ -632,25 +637,40 @@ fun CouiSwitchRow(
 
 /* ------------------------------------------------------------ text button */
 
-/** 弹窗底部操作按钮：官方 COUI 胶囊按钮，主操作走 Primary。 */
+/** 弹窗底部操作按钮：官方 COUI 胶囊按钮，主操作走 Primary，destructive 用错误色文字。 */
 @Composable
 fun CouiActionButton(
     text: String,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
+    destructive: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val style = when {
+        primary -> com.itos.coui.button.CouiButtonStyle.Primary
+        else -> com.itos.coui.button.CouiButtonStyle.Secondary
+    }
+    val colors = if (destructive) {
+        val base = com.itos.coui.button.CouiButtonDefaults.secondaryColors()
+        base.copy(
+            content = CouiTheme.colors.error,
+            disabledContent = CouiTheme.colors.error.copy(alpha = 0.4f),
+        )
+    } else {
+        when (style) {
+            com.itos.coui.button.CouiButtonStyle.Primary ->
+                com.itos.coui.button.CouiButtonDefaults.primaryColors()
+            else -> com.itos.coui.button.CouiButtonDefaults.secondaryColors()
+        }
+    }
     com.itos.coui.button.Button(
         modifier = modifier,
         text = text,
         onClick = onClick,
         enabled = enabled,
-        style = if (primary) {
-            com.itos.coui.button.CouiButtonStyle.Primary
-        } else {
-            com.itos.coui.button.CouiButtonStyle.Secondary
-        },
+        style = style,
+        colors = colors,
     )
 }
 

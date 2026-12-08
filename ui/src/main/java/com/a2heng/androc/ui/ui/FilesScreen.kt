@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -247,13 +248,13 @@ private fun FsListPane(model: AppModel) {
             Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("文件", style = MaterialTheme.typography.titleMedium)
+            CouiText("文件", style = CouiTheme.type.title)
             Spacer(Modifier.width(8.dp))
             val up = parentDir(model.fsDir, rootBase)
-            val upColor = if (up != null) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            val upColor = if (up != null) CouiTheme.colors.onSurface
+            else Coui.label().copy(alpha = 0.4f)
             Surface(
-                color = if (up != null) AndrocColor.Pill else Color.Transparent,
+                color = if (up != null) CouiTheme.colors.surfaceVariant else Color.Transparent,
                 contentColor = upColor,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.clickableNoRipple {
@@ -274,7 +275,7 @@ private fun FsListPane(model: AppModel) {
                         tint = upColor,
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("上一级", style = MaterialTheme.typography.labelSmall, color = upColor)
+                    CouiText("上一级", style = CouiTheme.type.labelSmall, color = upColor)
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -334,28 +335,29 @@ private fun FsListPane(model: AppModel) {
         var newName by remember(full) { mutableStateOf(currentName) }
         AppDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("重命名") },
+            title = { CouiText("重命名", style = CouiTheme.type.title) },
             text = {
-                OutlinedTextField(
+                CouiTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    singleLine = true,
-                    label = { Text("名称") },
+                    label = "名称",
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
-                TextButton(
+                CouiActionButton(
+                    "重命名",
+                    primary = true,
                     enabled = newName.isNotBlank() && newName.trim() != currentName,
                     onClick = {
                         val name = newName.trim()
                         renameTarget = null
                         model.renamePath(full, name) { model.loadDir(model.fsDir) }
                     },
-                ) { Text("重命名") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("取消") }
+                CouiActionButton("取消", onClick = { renameTarget = null })
             },
         )
     }
@@ -411,20 +413,19 @@ private fun FsBreadcrumb(
         segments.forEachIndexed { index, (label, path) ->
             // 根目录 "/" 本身就是分隔符，后面不要再补一个，避免显示成 "//home"。
             if (index > 0 && segments[index - 1].first != "/") {
-                Text(
+                CouiText(
                     "/",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label().copy(alpha = 0.5f),
                 )
             } else if (index > 0) {
                 Spacer(Modifier.width(2.dp))
             }
             val last = index == segments.lastIndex
-            Text(
+            CouiText(
                 label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (last) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.primary,
+                style = CouiTheme.type.labelSmall,
+                color = if (last) CouiTheme.colors.onSurface else Coui.accent(),
                 maxLines = 1,
                 modifier = if (last) Modifier
                 else Modifier.clickableNoRipple { onJump(path) },
@@ -472,24 +473,21 @@ private fun pathLabel(base: String, dir: String): String {
 @Composable
 private fun FsChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) AndrocColor.MediumStrong
-        else AndrocColor.Medium,
-        contentColor = if (selected) AndrocColor.Deep
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (selected) Coui.accent().copy(alpha = 0.14f)
+        else CouiTheme.colors.surfaceVariant,
+        contentColor = if (selected) Coui.accent() else Coui.label(),
         shape = RoundedCornerShape(50),
         border = BorderStroke(
             1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+            if (selected) Coui.accent().copy(alpha = 0.55f)
+            else CouiTheme.colors.outlineVariant,
         ),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
-        Text(
+        CouiText(
             label,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            style = CouiTheme.type.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
@@ -562,34 +560,40 @@ private fun FsRow(
             if (entry.isDir) Icons.Rounded.Folder else Icons.Rounded.Description,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = if (entry.isDir) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (entry.isDir) Coui.accent() else Coui.label(),
         )
         Spacer(Modifier.size(12.dp))
-        Text(
+        CouiText(
             entry.path.trimEnd('/').substringAfterLast('/'),
-            style = MaterialTheme.typography.bodyMedium,
+            style = CouiTheme.type.body,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = "更多",
-                    modifier = Modifier.size(18.dp),
-                )
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickableNoRipple { menu = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                CouiGlyph(CouiIcon.More, tint = Coui.label(), size = 18)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("重命名") },
-                    onClick = { menu = false; onRename() },
-                )
-                DropdownMenuItem(
-                    text = { Text("分享") },
-                    onClick = { menu = false; onLongClick() },
-                )
-            }
+            com.itos.coui.menu.Menu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                items = listOf(
+                    com.itos.coui.menu.CouiMenuItem("rename", "重命名"),
+                    com.itos.coui.menu.CouiMenuItem("share", "分享"),
+                ),
+                onItemClick = { item ->
+                    menu = false
+                    when (item.value) {
+                        "rename" -> onRename()
+                        "share" -> onLongClick()
+                    }
+                },
+            )
         }
     }
 }
@@ -601,26 +605,22 @@ private fun FileViewer(model: AppModel, path: String) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { model.closeFile() }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-            }
+            CouiIconButton(CouiIcon.Back) { model.closeFile() }
             Column(Modifier.weight(1f)) {
-                Text(
+                CouiText(
                     path.substringAfterLast('/'),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = CouiTheme.type.body,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                CouiText(
                     path.substringBeforeLast('/', ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CouiTheme.type.labelSmall,
+                    color = Coui.label(),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (model.openFileLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+                CouiSpinner(size = 18)
             }
         }
         Box(
