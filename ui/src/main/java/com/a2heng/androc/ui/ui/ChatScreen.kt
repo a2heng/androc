@@ -387,7 +387,7 @@ fun ChatScreen(
                     Box(
                         Modifier
                             .size(40.dp)
-                            .background(CouiTheme.colors.surfaceVariant, CircleShape)
+                            .background(CouiTheme.colors.accent.copy(alpha = 0.10f), CircleShape)
                             .clickableNoRipple {
                                 if (standalone) {
                                     onClose()
@@ -401,7 +401,7 @@ fun ChatScreen(
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "返回",
-                            tint = CouiTheme.colors.onSurface,
+                            tint = Coui.accent(),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1265,14 +1265,14 @@ private fun ChatComposer(
                     Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(CouiTheme.colors.surfaceVariant)
+                        .background(CouiTheme.colors.accent.copy(alpha = 0.10f))
                         .clickableNoRipple { actionsOpen = !actionsOpen },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.Add,
                         contentDescription = if (actionsOpen) "收起" else "添加",
-                        tint = CouiTheme.colors.onSurface,
+                        tint = Coui.accent(),
                         modifier = Modifier.size(20.dp).rotate(rotation),
                     )
                 }

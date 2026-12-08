@@ -756,6 +756,78 @@ fun CouiSpinner(size: Int = 16, color: Color = Coui.accent()) {
     }
 }
 
+/* -------------------------------------------------------------- segmented */
+
+/**
+ * COUI 胶囊分段选择器：API 34+ 直接用官方 SegmentedControl，
+ * 31–33 用同外观的滑块等价实现（官方组件本身要求 34+）。
+ */
+@Composable
+fun CouiSegmented(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (labels.isEmpty()) return
+    val index = selectedIndex.coerceIn(labels.indices)
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+        com.itos.coui.segmentbutton.SegmentedControl(
+            modifier = modifier,
+            labels = labels,
+            selectedIndex = index,
+            onSelected = onSelected,
+        )
+        return
+    }
+    val colors = CouiTheme.colors
+    val shape = RoundedCornerShape(percent = 50)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(shape)
+            .background(if (colors.dark) Color(0x1FFFFFFF) else Color(0x0F000000))
+            .padding(4.dp),
+    ) {
+        val cell = maxWidth / labels.size
+        val offset by androidx.compose.animation.core.animateDpAsState(
+            targetValue = cell * index,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.78f,
+                stiffness = 420f,
+            ),
+            label = "coui-segment",
+        )
+        Box(
+            Modifier
+                .offset(x = offset)
+                .width(cell)
+                .fillMaxHeight()
+                .clip(shape)
+                .background(if (colors.dark) Color(0x33FFFFFF) else Color(0xB2FFFFFF)),
+        )
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { i, label ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelected(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CouiText(
+                        label,
+                        style = CouiTheme.type.labelSmall,
+                        color = if (i == index) colors.onSurface else colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /* ------------------------------------------------------------------- tag */
 
 @Composable

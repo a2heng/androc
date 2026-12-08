@@ -171,43 +171,27 @@ fun ConnectScreen(model: AppModel) {
             }
             Spacer(Modifier.height(24.dp))
 
-            // 模式切换用一排 COUI 胶囊：选中的走 Primary 填色。
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                modes.forEachIndexed { index, item ->
-                    com.itos.coui.button.Button(
-                        modifier = Modifier.weight(1f),
-                        text = item.label,
-                        onClick = {
-                            if (busy) model.cancelConnect()
-                            mode = item
-                            formError = null
-                            if (model.connectionError != null) model.cancelConnect()
-                        },
-                        style = if (index == modes.indexOf(selected)) {
-                            com.itos.coui.button.CouiButtonStyle.Primary
-                        } else {
-                            com.itos.coui.button.CouiButtonStyle.Secondary
-                        },
-                    )
-                }
-            }
+            // 模式切换：胶囊组合，内部滑块跟随选择移动。
+            CouiSegmented(
+                labels = modes.map { it.label },
+                selectedIndex = modes.indexOf(selected),
+                onSelected = { index ->
+                    if (busy) model.cancelConnect()
+                    mode = modes[index]
+                    formError = null
+                    if (model.connectionError != null) model.cancelConnect()
+                },
+            )
             Spacer(Modifier.height(18.dp))
 
             when (selected) {
                 LoginMode.Local -> LocalPanel(model)
                 LoginMode.Lan -> {
-                    CouiField(
-                        value = lanHost,
-                        onValueChange = {
-                            formError = null
-                            if (model.connecting || model.connectionError != null) model.cancelConnect()
-                            lanHost = it
-                            model.savedConnectionFor(composeServerUrl(lanScheme, it, lanPort))
-                                ?.let { saved -> lanPassword = saved.password }
-                        },
-                        label = "主机 / IP",
-                        placeholder = "192.168.1.100",
-                        keyboardType = KeyboardType.Uri,
+                    CouiFieldButton(
+                        text = "扫码连接",
+                        onClick = { showScanner = true },
+                        icon = CouiIcon.Scan,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -223,6 +207,21 @@ fun ConnectScreen(model: AppModel) {
                         )
                         Spacer(Modifier.width(8.dp))
                         CouiField(
+                            value = lanHost,
+                            onValueChange = {
+                                formError = null
+                                if (model.connecting || model.connectionError != null) model.cancelConnect()
+                                lanHost = it
+                                model.savedConnectionFor(composeServerUrl(lanScheme, it, lanPort))
+                                    ?.let { saved -> lanPassword = saved.password }
+                            },
+                            label = "主机 / IP",
+                            placeholder = "192.168.1.100",
+                            keyboardType = KeyboardType.Uri,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        CouiField(
                             value = lanPort,
                             onValueChange = {
                                 if (model.connecting || model.connectionError != null) model.cancelConnect()
@@ -231,23 +230,8 @@ fun ConnectScreen(model: AppModel) {
                             label = "端口",
                             placeholder = "4096",
                             keyboardType = KeyboardType.Number,
-                            modifier = Modifier.width(104.dp),
+                            modifier = Modifier.width(84.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            CouiText(
-                                "扫码连接",
-                                style = type.labelSmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            CouiFieldButton(
-                                text = "扫码",
-                                onClick = { showScanner = true },
-                                icon = CouiIcon.Scan,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     PasswordInput(
@@ -390,14 +374,6 @@ fun ConnectScreen(model: AppModel) {
                     }
                     if (manualRemote) {
                         Spacer(Modifier.height(12.dp))
-                        CouiField(
-                            value = remoteHost,
-                            onValueChange = { remoteHost = it },
-                            label = "主机 / 域名",
-                            placeholder = "abc.opencode.tunnel",
-                            keyboardType = KeyboardType.Uri,
-                        )
-                        Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                             CouiSelect(
                                 value = remoteScheme,
@@ -408,12 +384,21 @@ fun ConnectScreen(model: AppModel) {
                             )
                             Spacer(Modifier.width(8.dp))
                             CouiField(
+                                value = remoteHost,
+                                onValueChange = { remoteHost = it },
+                                label = "主机 / 域名",
+                                placeholder = "abc.opencode.tunnel",
+                                keyboardType = KeyboardType.Uri,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            CouiField(
                                 value = remotePort,
                                 onValueChange = { remotePort = it.filter { ch -> ch.isDigit() }.take(5) },
                                 label = "端口",
                                 placeholder = "4096",
                                 keyboardType = KeyboardType.Number,
-                                modifier = Modifier.width(104.dp),
+                                modifier = Modifier.width(84.dp),
                             )
                         }
                         Spacer(Modifier.height(10.dp))
@@ -494,34 +479,20 @@ fun ConnectScreen(model: AppModel) {
     pendingDelete?.let { target ->
         AppDialog(
             onDismissRequest = { pendingDelete = null },
-            title = {
-                androidx.compose.material3.Text(
-                    "删除这个连接？",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                )
-            },
-            text = {
-                androidx.compose.material3.Text(
-                    prettyServer(target),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
+            title = { CouiText("删除这个连接？", style = CouiTheme.type.title) },
+            text = { CouiText(prettyServer(target), style = CouiTheme.type.body, color = Coui.label()) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    model.forgetConnection(target)
-                    pendingDelete = null
-                }) {
-                    androidx.compose.material3.Text(
-                        "删除",
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
-                    )
-                }
+                CouiActionButton(
+                    "删除",
+                    destructive = true,
+                    onClick = {
+                        model.forgetConnection(target)
+                        pendingDelete = null
+                    },
+                )
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingDelete = null }) {
-                    androidx.compose.material3.Text("取消")
-                }
+                CouiActionButton("取消", onClick = { pendingDelete = null })
             },
         )
     }

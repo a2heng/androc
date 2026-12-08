@@ -114,9 +114,11 @@ fun SessionsScreen(
     val running = remember(list, model.activeIds, model.activeSince, nowMs) {
         list.filter { model.isHot(it.id, nowMs) }
             // 固定按「第一次变活跃的时间」排：服务端按 updated 排序，两个活跃会话会互相换位。
-            .sortedWith { a, b ->
-                (model.activeSince[b.id] ?: 0L).compareTo(model.activeSince[a.id] ?: 0L)
-            }
+            // 同一轮轮询里一起变活跃时时间戳相同，再用创建时间兜底，保证永远不再换位。
+            .sortedWith(
+                compareByDescending<SessionInfo> { model.activeSince[it.id] ?: 0L }
+                    .thenByDescending { it.created },
+            )
     }
     val rest = remember(list, model.activeIds, nowMs) { list.filterNot { model.isHot(it.id, nowMs) } }
     // 没有运行中的会话时，顶部用「最近」补位，避免一大片空白
@@ -389,7 +391,9 @@ private fun TopBarCircle(
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (accent) Coui.accent() else CouiTheme.colors.surfaceVariant)
+            .background(
+                if (accent) Coui.accent() else CouiTheme.colors.accent.copy(alpha = 0.10f),
+            )
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -397,7 +401,7 @@ private fun TopBarCircle(
             icon,
             contentDescription = description,
             modifier = Modifier.size(20.dp),
-            tint = if (accent) Coui.onAccent() else CouiTheme.colors.onSurface,
+            tint = if (accent) Coui.onAccent() else Coui.accent(),
         )
     }
 }
