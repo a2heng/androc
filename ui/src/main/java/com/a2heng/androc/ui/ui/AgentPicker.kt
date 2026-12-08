@@ -1,7 +1,10 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -9,6 +12,13 @@ import com.a2heng.androc.ui.data.agentDescription
 import com.a2heng.androc.ui.data.agentLabel
 import com.a2heng.androc.ui.data.str
 import kotlinx.serialization.json.JsonObject
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ---------------------------------------------------------------------------
 // Agent / 模式选择：弹出的底部卡片（不是全屏页），聊天顶栏和设置页共用。
@@ -47,33 +57,37 @@ fun AgentPickerSheet(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { CouiText("选择模式", style = CouiTheme.type.title) },
+        title = {
+            Text(
+                text = "选择模式",
+                style = MiuixTheme.textStyles.title3,
+            )
+        },
         text = {
             if (agents.isEmpty()) {
-                CouiText(
-                    "没有可用的模式",
-                    style = CouiTheme.type.body,
-                    color = Coui.label(),
+                Text(
+                    text = "没有可用的模式",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             } else {
-                CouiGroup {
+                Card(insideMargin = PaddingValues(0.dp)) {
                     agents.forEachIndexed { index, item ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                Modifier.padding(horizontal = 14.dp),
-                                color = CouiTheme.colors.outlineVariant.copy(
-                                    alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
-                                ),
-                            )
-                        }
+                        if (index > 0) HorizontalDivider()
                         val selected = item.id == selectedId
-                        CouiListItem(
-                            item.title,
-                            subtitle = item.description.ifBlank { null },
+                        BasicComponent(
+                            title = item.title,
+                            summary = item.description.ifBlank { null },
                             onClick = { onPick(item.id) },
-                            trailing = if (selected) {
-                                { CouiGlyph(CouiIcon.Check, tint = Coui.accent(), size = 16) }
+                            endActions = if (selected) {
+                                {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
                             } else {
                                 null
                             },
@@ -83,7 +97,15 @@ fun AgentPickerSheet(
             }
         },
         confirmButton = {
-            CouiActionButton("关闭", onClick = onDismiss)
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(),
+            ) {
+                Text(
+                    text = "关闭",
+                    style = MiuixTheme.textStyles.button,
+                )
+            }
         },
         contentHeight = 220.dp,
     )

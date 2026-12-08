@@ -660,12 +660,9 @@ fun CouiSegmented(
         itemSpacing = if (compact) 4.dp else 9.dp,
         minWidth = if (compact) 52.dp else 76.dp,
         maxWidth = if (compact) 68.dp else 98.dp,
-        // 轨道透明：缝隙直接露出所在页面的底色（设置卡片或登录页背景）。
+        // 轨道透明：缝隙直接露出所在页面的底色；其余用 Miuix 官方默认。
         colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
             backgroundColor = Color.Transparent,
-            contentColor = Coui.label(),
-            selectedBackgroundColor = Coui.accent().copy(alpha = 0.18f),
-            selectedContentColor = Coui.accent(),
         ),
     )
 }

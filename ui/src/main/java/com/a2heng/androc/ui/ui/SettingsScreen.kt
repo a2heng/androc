@@ -152,7 +152,7 @@ fun SettingsScreen(model: AppModel) {
                 )
             }
             if (goModel) {
-                GoUsageCard(model, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                GoUsageCard(model, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
 
             // ------------------------------------------------------------ 外观
@@ -398,7 +398,7 @@ private fun SettingGroup(
     title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         if (title != null) {
             top.yukonga.miuix.kmp.basic.SmallTitle(title)
         }

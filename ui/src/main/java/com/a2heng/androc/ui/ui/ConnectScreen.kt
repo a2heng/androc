@@ -143,7 +143,7 @@ fun ConnectScreen(model: AppModel) {
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 30.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -204,7 +204,7 @@ fun ConnectScreen(model: AppModel) {
                                 lanScheme = it
                             },
                             label = "协议",
-                            modifier = Modifier.width(96.dp),
+                            modifier = Modifier.width(84.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         CouiField(
@@ -231,7 +231,7 @@ fun ConnectScreen(model: AppModel) {
                             label = "端口",
                             placeholder = "4096",
                             keyboardType = KeyboardType.Number,
-                            modifier = Modifier.width(76.dp),
+                            modifier = Modifier.width(70.dp),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -381,7 +381,7 @@ fun ConnectScreen(model: AppModel) {
                                 options = listOf("https", "http"),
                                 onSelect = { remoteScheme = it },
                                 label = "协议",
-                                modifier = Modifier.width(96.dp),
+                                modifier = Modifier.width(84.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             CouiField(
@@ -399,7 +399,7 @@ fun ConnectScreen(model: AppModel) {
                                 label = "端口",
                                 placeholder = "4096",
                                 keyboardType = KeyboardType.Number,
-                                modifier = Modifier.width(76.dp),
+                                modifier = Modifier.width(70.dp),
                             )
                         }
                         Spacer(Modifier.height(10.dp))
