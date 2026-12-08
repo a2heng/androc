@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.itos.coui.theme.CouiColorScheme
+import com.itos.coui.theme.CouiTheme as CouiKitTheme
 
 // ---------------------------------------------------------------------------
 // 默认是黑白灰（不抢内容），主题色可在设置里换成 Material You 或预设色。
@@ -270,21 +272,37 @@ fun OcTheme(
             }
         }
     }
-    CouiTheme(
-        dark = dark,
-        accent = colors.primary,
-        onAccent = colors.onPrimary,
-        background = colors.background,
-        surface = colors.surface,
-        container = colors.surfaceVariant,
-        card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+    // 官方 COUI-Kit 的主题上下文：官方组件（Group/Item/Switch/Dialog…）都从这里取色。
+    CouiKitTheme(
+        darkTheme = dark,
+        colorScheme = CouiColorScheme(
+            accent = colors.primary,
+            onAccent = colors.onPrimary,
+            surface = colors.background,
+            container = colors.surfaceVariant,
+            onSurface = colors.onSurface,
+            onSurfaceVariant = colors.onSurfaceVariant,
+            outlineVariant = colors.outlineVariant,
+            background = colors.background,
+            card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+        ),
     ) {
-        MaterialTheme(
-            colorScheme = colors,
-            typography = CouiTypography,
-            shapes = CouiShapes,
-            content = content,
-        )
+        CouiTheme(
+            dark = dark,
+            accent = colors.primary,
+            onAccent = colors.onPrimary,
+            background = colors.background,
+            surface = colors.surface,
+            container = colors.surfaceVariant,
+            card = if (dark) Color.White.copy(alpha = 0.10f) else colors.surface,
+        ) {
+            MaterialTheme(
+                colorScheme = colors,
+                typography = CouiTypography,
+                shapes = CouiShapes,
+                content = content,
+            )
+        }
     }
 }
 

@@ -459,7 +459,7 @@ fun CouiSection(
 
 /* ------------------------------------------------------------------- input */
 
-/** COUI 输入框：surfaceVariant 底 + 极淡描边，占满整行。 */
+/** COUI 输入框：官方 TextField，占满整行。 */
 @Composable
 fun CouiTextField(
     value: String,
@@ -470,40 +470,20 @@ fun CouiTextField(
     password: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
-    Column(modifier.fillMaxWidth()) {
-        if (label != null) {
-            CouiText(
-                label,
-                style = CouiTheme.type.labelSmall,
-                color = Coui.label(),
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
-        val shape = RoundedCornerShape(Coui.radiusField)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(CouiTheme.colors.surfaceVariant)
-                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            androidx.compose.foundation.text.BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = singleLine,
-                textStyle = CouiTheme.type.body.copy(color = CouiTheme.colors.onSurface),
-                cursorBrush = SolidColor(Coui.accent()),
-                visualTransformation = if (password) {
-                    PasswordVisualTransformation()
-                } else {
-                    VisualTransformation.None
-                },
-                keyboardOptions = keyboardOptions,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+    com.itos.coui.textfield.TextField(
+        modifier = modifier,
+        value = value,
+        onValueChange = onValueChange,
+        minLines = 1,
+        maxLines = if (singleLine) 1 else 6,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        title = label,
+    )
 }
 
 /* -------------------------------------------------------------------- item */
@@ -550,39 +530,12 @@ fun CouiSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val trackW = 46.dp
-    val trackH = 28.dp
-    val thumb = 22.dp
-    val padding = 3.dp
-    // 行点击和开关点击都走同一个状态，滑块用动画移动，不是瞬间跳过去。
-    val offset by androidx.compose.animation.core.animateDpAsState(
-        if (checked) trackW - thumb - padding * 2 else 0.dp,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
-        label = "coui-switch-thumb",
+    // 官方 COUI 开关：自带滑动/拖动动画与触觉反馈。
+    com.itos.coui.switch.Switch(
+        modifier = modifier,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
     )
-    val trackColor by androidx.compose.animation.animateColorAsState(
-        if (checked) Coui.accent() else CouiTheme.colors.outline,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
-        label = "coui-switch-track",
-    )
-    Box(
-        modifier
-            .size(trackW, trackH)
-            .clip(CircleShape)
-            .background(trackColor)
-            .clickable { onCheckedChange(!checked) },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .padding(start = padding)
-                .offset(x = offset)
-                .size(thumb)
-                .shadow(1.5.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Color.White),
-        )
-    }
 }
 
 @Composable
@@ -605,7 +558,7 @@ fun CouiSwitchRow(
 
 /* ------------------------------------------------------------ text button */
 
-/** 弹窗底部操作按钮：胶囊形，主操作用强调色填充（对齐 COUI Dialog 的 action 规范）。 */
+/** 弹窗底部操作按钮：官方 COUI 胶囊按钮，主操作走 Primary。 */
 @Composable
 fun CouiActionButton(
     text: String,
@@ -614,30 +567,17 @@ fun CouiActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(percent = 50)
-    Box(
-        modifier
-            .clip(shape)
-            .then(
-                when {
-                    !enabled -> Modifier
-                    primary -> Modifier.background(Coui.accent())
-                    else -> Modifier
-                },
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-    ) {
-        CouiText(
-            text,
-            style = CouiTheme.type.label,
-            color = when {
-                !enabled -> Coui.label()
-                primary -> Coui.onAccent()
-                else -> Coui.accent()
-            },
-        )
-    }
+    com.itos.coui.button.Button(
+        modifier = modifier,
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        style = if (primary) {
+            com.itos.coui.button.CouiButtonStyle.Primary
+        } else {
+            com.itos.coui.button.CouiButtonStyle.Secondary
+        },
+    )
 }
 
 @Composable
