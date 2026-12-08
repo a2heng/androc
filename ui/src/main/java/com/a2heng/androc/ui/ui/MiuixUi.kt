@@ -617,14 +617,18 @@ fun CouiSegmented(
     compact: Boolean = false,
 ) {
     if (labels.isEmpty()) return
+    val height = if (compact) 34.dp else 42.dp
     top.yukonga.miuix.kmp.basic.TabRow(
         tabs = labels,
         selectedTabIndex = selectedIndex.coerceIn(labels.indices),
         onTabSelected = onSelected,
         modifier = modifier,
-        height = if (compact) 34.dp else 42.dp,
-        cornerRadius = if (compact) 10.dp else 12.dp,
+        height = height,
+        // 全圆角胶囊：默认 12dp 在矮条上会出现奇怪的缺口感。
+        cornerRadius = height / 2,
         itemSpacing = if (compact) 4.dp else 9.dp,
+        minWidth = if (compact) 52.dp else 76.dp,
+        maxWidth = if (compact) 68.dp else 98.dp,
     )
 }
 

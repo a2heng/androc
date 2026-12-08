@@ -125,17 +125,26 @@ fun AppDialog(
                     .verticalScroll(rememberScrollState()),
             ) { text() }
             if (confirmButton != null || dismissButton != null || neutralButton != null) {
-                Row(
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    neutralButton?.invoke()
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    dismissButton?.invoke()
-                    confirmButton?.invoke()
+                    // 次要操作单独一行：三个按钮挤一行时「应用」会被压成竖排。
+                    if (neutralButton != null) {
+                        Row(Modifier.fillMaxWidth()) { neutralButton() }
+                    }
+                    if (confirmButton != null || dismissButton != null) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton?.invoke()
+                        }
+                    }
                 }
             }
         }

@@ -2,6 +2,7 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
@@ -29,12 +30,18 @@ fun ServerMenu(
         header = "服务器",
         selected = model.serverUrl,
         items = saved.map { it.url to hostLabel(it.url) } + (LOGIN to "打开登录页"),
-        icons = saved.associate { item ->
-            item.url to when (item.kind) {
-                ConnectionKind.Remote -> Icons.Rounded.Cloud
-                ConnectionKind.Lan -> Icons.Rounded.Wifi
-                ConnectionKind.Local -> Icons.Rounded.PhoneAndroid
+        icons = buildMap {
+            saved.forEach { item ->
+                put(
+                    item.url,
+                    when (item.kind) {
+                        ConnectionKind.Remote -> Icons.Rounded.Cloud
+                        ConnectionKind.Lan -> Icons.Rounded.Wifi
+                        ConnectionKind.Local -> Icons.Rounded.PhoneAndroid
+                    },
+                )
             }
+            put(LOGIN, Icons.Rounded.Login)
         },
         onSelect = { value ->
             if (value == LOGIN) {
