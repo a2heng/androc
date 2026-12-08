@@ -1,13 +1,16 @@
 package com.a2heng.androc.ui.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,20 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,16 +37,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,346 +70,265 @@ fun SettingsScreen(model: AppModel) {
     // 选择页必须放在滚动 Column 外面：verticalScroll 给子项无限高度，
     // fillMaxSize 的选择页会被压成 0 高度，表现就是「点默认模型没反应」。
     Box(Modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        CouiSectionTitle("连接")
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AndrocColor.Medium),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LabelValue("服务器", model.serverUrl)
-                    LabelValue("来源", connectionKindOf(model.serverUrl).label)
-                    LabelValue("服务端版本", if (model.serverVersion.isBlank()) "未知" else "v${model.serverVersion}")
-                    LabelValue("认证", if (model.password.isBlank()) "无密码" else "Basic · opencode")
-                }
-                Spacer(Modifier.width(8.dp))
-                PillAction("管理", Icons.Rounded.Dns) { showServers = true }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        CouiSectionTitle("模型与模式")
-        // 与聊天顶栏同一套卡片、同一份数据；来源就在卡片第一行「模型」后面。
-        ModelControlCard(
-            model = model,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                model.loadMeta()
-                showModelPicker = true
-            },
-        )
-        AgentControlCard(
-            model = model,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                model.loadMeta()
-                showAgentPicker = true
-            },
-        )
-        if (goModel) {
-            Spacer(Modifier.height(4.dp))
-            GoUsageCard(model)
-        }
-
-
-        Spacer(Modifier.height(8.dp))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AndrocColor.Medium),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickableNoRipple { showProviderConnect = true }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "连接 Provider / API",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        "API Key、OAuth、环境变量；连接后模型才会出现",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    Icons.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+            // ------------------------------------------------------------ 连接
+            CouiSectionTitle("连接")
+            SettingGroup {
+                CouiListItem(
+                    "服务器",
+                    subtitle = model.serverUrl,
+                    onClick = { showServers = true },
+                    trailing = { Chevron() },
+                )
+                SettingsDivider()
+                CouiListItem("来源", subtitle = connectionKindOf(model.serverUrl).label)
+                SettingsDivider()
+                CouiListItem(
+                    "服务端版本",
+                    subtitle = if (model.serverVersion.isBlank()) "未知" else "v${model.serverVersion}",
+                )
+                SettingsDivider()
+                CouiListItem(
+                    "认证",
+                    subtitle = if (model.password.isBlank()) "无密码" else "Basic · opencode",
                 )
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-        CouiSectionTitle("外观")
-        Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            AppearanceSwatch("跟随系统", "system", model.appearance == "system") { model.updateAppearance("system") }
-            AppearanceSwatch("浅色", "light", model.appearance == "light") { model.updateAppearance("light") }
-            AppearanceSwatch("深色", "dark", model.appearance == "dark") { model.updateAppearance("dark") }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CouiSectionTitle("主题色")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            themePresetKeys().forEach { key ->
-                ThemeSwatch(key, selected = model.themeMode == key) { model.updateThemeMode(key) }
-            }
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("运行中发送消息时")
-        TripleOptionRow(
-            titles = listOf("steer", "queue", "中断后发送"),
-            subtitles = listOf("下一步前插入", "本轮结束后", "先中断再发"),
-            selected = when (model.sendMode) {
-                "queue" -> 1
-                "interrupt" -> 2
-                else -> 0
-            },
-            onSelect = {
-                model.updateSendMode(
-                    when (it) {
-                        1 -> "queue"
-                        2 -> "interrupt"
-                        else -> "steer"
+            // -------------------------------------------------- 模型与模式
+            CouiSectionTitle("模型与模式")
+            SettingGroup {
+                CouiListItem(
+                    "模型",
+                    subtitle = resolvedModelLabel(model) + " · " + resolvedModelSource(model),
+                    onClick = {
+                        model.loadMeta()
+                        showModelPicker = true
                     },
+                    trailing = { Chevron() },
                 )
-            },
-        )
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("聊天显示")
-        TripleOptionRow(
-            titles = listOf("小", "中", "大"),
-            subtitles = listOf("三列 · 两行", "两列 · 四行", "单列 · 四行"),
-            selected = when (model.detailLevel) {
-                "compact" -> 0
-                "full" -> 1
-                else -> 2
-            },
-            onSelect = {
-                model.updateDetailLevel(
-                    when (it) {
-                        0 -> "compact"
-                        1 -> "full"
-                        else -> "expanded"
+                SettingsDivider()
+                CouiListItem(
+                    "模式",
+                    subtitle = agentTitle(resolvedAgentId(model)),
+                    onClick = {
+                        model.loadMeta()
+                        showAgentPicker = true
                     },
-                )
-            },
-        )
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("气泡位置")
-        TripleOptionRow(
-            titles = listOf("底部", "顶部"),
-            subtitles = listOf("右下角对齐", "右上角对齐"),
-            selected = if (model.bubblePosition == "top") 1 else 0,
-            onSelect = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
-        )
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("平板模式")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { model.updateTabletMode(!model.tabletMode) }
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("平板模式（分栏）", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "关闭时横屏也和手机一样；开启后左侧多一列，可用左下箭头收起",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = { Chevron() },
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = model.tabletMode,
-                onCheckedChange = { model.updateTabletMode(it) },
-            )
-        }
+            if (goModel) {
+                Spacer(Modifier.height(6.dp))
+                GoUsageCard(model)
+            }
 
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("悬浮窗")
-        val overlayContext = LocalContext.current
-        var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(overlayContext)) }
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-            overlayAllowed = Settings.canDrawOverlays(overlayContext)
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple {
-                    if (!overlayAllowed) {
-                        overlayContext.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${overlayContext.packageName}"),
-                            ),
-                        )
-                    } else {
-                        model.updateOverlayBubble(!model.overlayBubble)
+            // -------------------------------------------------- Provider
+            Spacer(Modifier.height(6.dp))
+            SettingGroup {
+                CouiListItem(
+                    "连接 Provider / API",
+                    subtitle = "API Key、OAuth、环境变量；连接后模型才会出现",
+                    onClick = { showProviderConnect = true },
+                    trailing = { Chevron() },
+                )
+            }
+
+            // ------------------------------------------------------------ 外观
+            CouiSectionTitle("外观")
+            SettingGroup {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppearanceTile("跟随系统", "system", model.appearance == "system", Modifier.weight(1f)) { model.updateAppearance("system") }
+                    AppearanceTile("浅色", "light", model.appearance == "light", Modifier.weight(1f)) { model.updateAppearance("light") }
+                    AppearanceTile("深色", "dark", model.appearance == "dark", Modifier.weight(1f)) { model.updateAppearance("dark") }
+                }
+                SettingsDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    themePresetKeys().forEach { key ->
+                        ThemeSwatch(key, selected = model.themeMode == key) { model.updateThemeMode(key) }
                     }
                 }
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("会话悬浮窗", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    when {
+            }
+
+            // ------------------------------------------------------------ 聊天
+            CouiSectionTitle("聊天")
+            SettingGroup {
+                SettingLabel("运行中发送消息时")
+                ChoiceTiles(
+                    titles = listOf("steer", "queue", "中断后发送"),
+                    subtitles = listOf("下一步前插入", "本轮结束后", "先中断再发"),
+                    selected = when (model.sendMode) {
+                        "queue" -> 1
+                        "interrupt" -> 2
+                        else -> 0
+                    },
+                    onSelect = {
+                        model.updateSendMode(
+                            when (it) {
+                                1 -> "queue"
+                                2 -> "interrupt"
+                                else -> "steer"
+                            },
+                        )
+                    },
+                )
+                SettingsDivider()
+                SettingLabel("聊天显示")
+                ChoiceTiles(
+                    titles = listOf("小", "中", "大"),
+                    subtitles = listOf("两行", "四行", "六行"),
+                    selected = when (model.detailLevel) {
+                        "compact" -> 0
+                        "full" -> 1
+                        else -> 2
+                    },
+                    onSelect = {
+                        model.updateDetailLevel(
+                            when (it) {
+                                0 -> "compact"
+                                1 -> "full"
+                                else -> "expanded"
+                            },
+                        )
+                    },
+                )
+                SettingsDivider()
+                SettingLabel("气泡位置")
+                ChoiceTiles(
+                    titles = listOf("底部", "顶部"),
+                    subtitles = listOf("右下角对齐", "右上角对齐"),
+                    selected = if (model.bubblePosition == "top") 1 else 0,
+                    onSelect = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
+                )
+            }
+
+            // ------------------------------------------------------------ 界面
+            CouiSectionTitle("界面")
+            SettingGroup {
+                CouiSwitchRow(
+                    "平板模式（分栏）",
+                    checked = model.tabletMode,
+                    onCheckedChange = { model.updateTabletMode(it) },
+                    subtitle = "关闭时横屏也和手机一样；开启后左侧多一列，可用左下箭头收起",
+                )
+                SettingsDivider()
+                val overlayContext = LocalContext.current
+                var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(overlayContext)) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    overlayAllowed = Settings.canDrawOverlays(overlayContext)
+                }
+                CouiSwitchRow(
+                    "会话悬浮窗",
+                    checked = model.overlayBubble && overlayAllowed,
+                    onCheckedChange = { checked ->
+                        if (checked && !overlayAllowed) {
+                            model.updateOverlayBubble(true)
+                            overlayContext.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${overlayContext.packageName}"),
+                                ),
+                            )
+                        } else {
+                            model.updateOverlayBubble(checked)
+                        }
+                    },
+                    subtitle = when {
                         !overlayAllowed -> "需要“显示在其他应用上层”权限，点此授权"
                         model.overlayBubble -> "已开启：退出应用后在桌面显示，点击回到会话"
                         else -> "关闭"
                     },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (model.overlayBubble && overlayAllowed) {
+                    SettingsDivider()
+                    SettingLabel("透明度")
+                    val opacityKeys = listOf("very", "semi", "solid")
+                    ChoiceTiles(
+                        titles = listOf("极透明", "半透明", "不透明"),
+                        selected = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
+                        onSelect = { model.updateOverlayOpacity(opacityKeys[it]) },
+                    )
+                    SettingLabel("颜色")
+                    val styleKeys = listOf("black", "white", "follow")
+                    ChoiceTiles(
+                        titles = listOf("黑色", "白色", "跟随主题"),
+                        selected = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
+                        onSelect = { model.updateOverlayStyle(styleKeys[it]) },
+                    )
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = model.overlayBubble && overlayAllowed,
-                onCheckedChange = { checked ->
-                    if (checked && !overlayAllowed) {
-                        model.updateOverlayBubble(true)
-                        overlayContext.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${overlayContext.packageName}"),
-                            ),
-                        )
-                    } else {
-                        model.updateOverlayBubble(checked)
-                    }
-                },
-            )
-        }
 
-        if (model.overlayBubble && overlayAllowed) {
-            Text(
-                "透明度",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            val opacityKeys = listOf("very", "semi", "solid")
-            CouiSegmented(
-                labels = listOf("极透明", "半透明", "不透明"),
-                selectedIndex = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
-                onSelected = { model.updateOverlayOpacity(opacityKeys[it]) },
-            )
-            Text(
-                "颜色",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            val styleKeys = listOf("black", "white", "follow")
-            CouiSegmented(
-                labels = listOf("黑色", "白色", "跟随主题"),
-                selectedIndex = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
-                onSelected = { model.updateOverlayStyle(styleKeys[it]) },
-            )
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("更新")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickableNoRipple { model.checkUpdate() }
-                .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("检查更新", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    model.updateMessage ?: "当前 v${model.appVersion}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // ------------------------------------------------------------ 更新
+            CouiSectionTitle("更新")
+            SettingGroup {
+                CouiListItem(
+                    "检查更新",
+                    subtitle = model.updateMessage ?: "当前 v${model.appVersion}",
+                    onClick = { model.checkUpdate() },
+                    trailing = {
+                        if (model.checkingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = CouiTheme.colors.onSurfaceVariant,
+                            )
+                        }
+                    },
                 )
-            }
-            if (model.checkingUpdate) {
-                androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
-            }
-        }
-
-        val info = model.updateInfo
-        if (info != null && com.a2heng.androc.ui.data.UpdateClient.isNewer(model.appVersion, info.tag)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickableNoRipple { model.downloadUpdate() }
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("下载并安装 ${info.tag}", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (model.downloadingUpdate) "下载中 ${model.updateProgress}%"
+                val info = model.updateInfo
+                if (info != null && com.a2heng.androc.ui.data.UpdateClient.isNewer(model.appVersion, info.tag)) {
+                    SettingsDivider()
+                    CouiListItem(
+                        "下载并安装 ${info.tag}",
+                        subtitle = if (model.downloadingUpdate) "下载中 ${model.updateProgress}%"
                         else "APK 来自 GitHub Release（${info.tag}）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (model.downloadingUpdate) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        progress = { model.updateProgress / 100f },
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
+                        onClick = { model.downloadUpdate() },
+                        trailing = {
+                            if (model.downloadingUpdate) {
+                                CircularProgressIndicator(
+                                    progress = { model.updateProgress / 100f },
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Chevron()
+                            }
+                        },
                     )
                 }
             }
+
+            // ------------------------------------------------------------ 关于
+            CouiSectionTitle("关于")
+            SettingGroup {
+                Text(
+                    "Androc v${model.appVersion}（内置 Androc UI，MIT）\n" +
+                        "数据全部来自局域网 opencode 服务，App 只在内存里做聚合。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CouiTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
         }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        CouiSectionTitle("关于")
-        Text(
-            "Androc v${model.appVersion}（内置 Androc UI，MIT）\n" +
-                "数据全部来自局域网 opencode 服务，App 只在内存里做聚合。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(24.dp))
-    }
 
         if (showModelPicker) {
             ModelPickerSheet(
@@ -449,120 +360,112 @@ fun SettingsScreen(model: AppModel) {
     }
 }
 
+/** 一组设置：圆角卡片 + 行之间细分隔线（和系统设置页同一个结构）。
+ *  用背景色区分分块，不加边框：边框会把整页切得太碎，分隔线也只需要很淡。 */
 @Composable
-private fun SettingsRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    CouiCard(onClick = onClick) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                CouiText(title, style = CouiTheme.type.body)
-                CouiText(
-                    subtitle,
-                    style = CouiTheme.type.bodySmall,
-                    color = CouiTheme.colors.onSurfaceVariant,
-                )
-            }
-            CouiGlyph(CouiIcon.ChevronRight, tint = CouiTheme.colors.onSurfaceVariant, size = 18)
-        }
-    }
+private fun SettingGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Coui.radiusCard))
+            .background(CouiTheme.colors.surface)
+            .padding(vertical = 4.dp),
+        content = content,
+    )
 }
 
-
+/** 组内的行分隔线，左右留出和行内容对齐的缩进。 */
 @Composable
-private fun PillAction(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    danger: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Surface(
-        color = if (danger) MaterialTheme.colorScheme.errorContainer
-        else AndrocColor.Medium,
-        contentColor = if (danger) MaterialTheme.colorScheme.onErrorContainer
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-        modifier = Modifier.clickableNoRipple(onClick),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(text, style = MaterialTheme.typography.labelSmall)
-        }
-    }
+private fun SettingsDivider() {
+    HorizontalDivider(
+        Modifier.padding(horizontal = 16.dp),
+        color = CouiTheme.colors.outlineVariant.copy(
+            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+        ),
+    )
+}
+
+/** 组内的小标题（例如「透明度」），缩进和行内容一致。 */
+@Composable
+private fun SettingLabel(text: String) {
+    CouiText(
+        text,
+        style = CouiTheme.type.labelSmall,
+        color = CouiTheme.colors.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+    )
 }
 
 @Composable
-private fun TripleOptionRow(
+private fun Chevron() {
+    CouiGlyph(CouiIcon.ChevronRight, tint = CouiTheme.colors.onSurfaceVariant, size = 16)
+}
+
+/**
+ * 三（二）选一的方块磁贴（和系统设置里的「均衡 / 省电 / 高性能」一样）：
+ * 选中的用强调色描边 + 强调色文字，未选中的是比分组卡片略亮的一块表面。
+ * 不用胶囊：方块在窄屏上也能放下 3 个。
+ */
+@Composable
+private fun ChoiceTiles(
     titles: List<String>,
-    subtitles: List<String>,
+    subtitles: List<String> = emptyList(),
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val dark = CouiTheme.colors.dark
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         titles.forEachIndexed { index, title ->
             val active = index == selected
-            val bg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primary
-                else AndrocColor.Medium,
-                label = "option-bg",
+            val border by animateColorAsState(
+                if (active) CouiTheme.colors.accent
+                else if (dark) CouiTheme.colors.outlineVariant.copy(alpha = 0.5f)
+                else CouiTheme.colors.outline,
+                label = "tile-border",
             )
             val fg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                label = "option-fg",
+                if (active) CouiTheme.colors.accent else CouiTheme.colors.onSurface,
+                label = "tile-fg",
             )
-            Surface(
-                color = bg,
-                contentColor = fg,
-                shape = RoundedCornerShape(12.dp),
-                tonalElevation = if (active) 2.dp else 0.dp,
-                modifier = Modifier
+            val bg by animateColorAsState(
+                when {
+                    active -> CouiTheme.colors.accent.copy(alpha = 0.12f)
+                    dark -> CouiTheme.colors.container.copy(alpha = 0.55f)
+                    else -> CouiTheme.colors.surfaceVariant
+                },
+                label = "tile-bg",
+            )
+            Column(
+                Modifier
                     .weight(1f)
-                    .clickableNoRipple { onSelect(index) },
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bg)
+                    .border(1.dp, border, RoundedCornerShape(12.dp))
+                    .clickableNoRipple { onSelect(index) }
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (active) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                val subtitle = subtitles.getOrElse(index) { "" }
+                if (subtitle.isNotEmpty()) {
                     Text(
-                        subtitles.getOrElse(index) { "" },
+                        subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        fontSize = 10.sp,
+                        color = if (active) fg else CouiTheme.colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -571,64 +474,57 @@ private fun TripleOptionRow(
 }
 
 @Composable
-private fun OptionRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickableNoRipple(onClick)
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AppearanceSwatch(
+private fun AppearanceTile(
     label: String,
     mode: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val dark = CouiTheme.colors.dark
+    val border by animateColorAsState(
+        if (selected) CouiTheme.colors.accent
+        else if (dark) CouiTheme.colors.outlineVariant.copy(alpha = 0.5f)
+        else CouiTheme.colors.outline,
+        label = "appearance-border",
+    )
+    val bg by animateColorAsState(
+        when {
+            selected -> CouiTheme.colors.accent.copy(alpha = 0.12f)
+            dark -> CouiTheme.colors.container.copy(alpha = 0.55f)
+            else -> CouiTheme.colors.surfaceVariant
+        },
+        label = "appearance-bg",
+    )
     val brush = when (mode) {
         "light" -> Brush.linearGradient(listOf(Color.White, Color.White))
         "dark" -> Brush.linearGradient(listOf(Color(0xFF151B23), Color(0xFF151B23)))
         else -> Brush.linearGradient(listOf(Color.White, Color(0xFF151B23)))
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // 和 ChoiceTiles 同一套方块，只是内容换成外观预览
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .clickableNoRipple(onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
             Modifier
-                .size(40.dp)
+                .size(22.dp)
                 .clip(CircleShape)
                 .background(brush)
-                .border(
-                    if (selected) 2.dp else 1.dp,
-                    if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                    CircleShape,
-                )
-                .padding(if (selected) 3.dp else 0.dp)
-                .clickableNoRipple(onClick),
+                .border(1.dp, CouiTheme.colors.outline, CircleShape),
         )
         Spacer(Modifier.height(4.dp))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) CouiTheme.colors.accent else CouiTheme.colors.onSurface,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -640,19 +536,21 @@ private fun ThemeSwatch(
     onClick: () -> Unit,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-    val brush = remember(key, dark) { when (key) {
-        "dynamic" -> Brush.sweepGradient(
-            listOf(
-                Color(0xFF7AA2F7),
-                Color(0xFFBB9AF7),
-                Color(0xFFE0AF68),
-                Color(0xFF7DCFFF),
-                Color(0xFF7AA2F7),
-            ),
-        )
-        "mono" -> Brush.linearGradient(listOf(Color.White, Color(0xFF151B23)))
-        else -> Brush.linearGradient(listOf(themeAccentColor(key, dark), themeAccentColor(key, dark)))
-    } }
+    val brush = remember(key, dark) {
+        when (key) {
+            "dynamic" -> Brush.sweepGradient(
+                listOf(
+                    Color(0xFF7AA2F7),
+                    Color(0xFFBB9AF7),
+                    Color(0xFFE0AF68),
+                    Color(0xFF7DCFFF),
+                    Color(0xFF7AA2F7),
+                ),
+            )
+            "mono" -> Brush.linearGradient(listOf(Color.White, Color(0xFF151B23)))
+            else -> Brush.linearGradient(listOf(themeAccentColor(key, dark), themeAccentColor(key, dark)))
+        }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.width(50.dp),

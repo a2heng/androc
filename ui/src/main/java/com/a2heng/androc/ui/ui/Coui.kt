@@ -33,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
@@ -83,7 +85,8 @@ fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
     Canvas(Modifier.size(size.dp)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = Stroke(width = w * 0.12f, cap = StrokeCap.Round)
+        // 0.12 在 18dp 下接近 2.2px，偏粗；0.09 ≈ 1.6px，接近 Material 图标的粗细
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
         when (icon) {
             CouiIcon.ArrowDown -> {
                 drawLine(tint, Offset(w * 0.22f, h * 0.38f), Offset(w * 0.5f, h * 0.66f), stroke.width, StrokeCap.Round)
@@ -195,14 +198,16 @@ fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
             }
             CouiIcon.Link -> {
                 rotate(45f, Offset(w * 0.5f, h * 0.5f)) {
+                    // 两个完整的环：轴向重叠约 40%，再沿垂直方向各错开 0.03，
+                    // 交叠区域自然形成一个椭圆轨道，读起来是扣在一起的两节链子。
                     drawRoundRect(
-                        tint, topLeft = Offset(w * 0.3f, h * 0.14f),
+                        tint, topLeft = Offset(w * 0.18f, h * 0.32f),
                         size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
                         style = Stroke(width = stroke.width),
                     )
                     drawRoundRect(
-                        tint, topLeft = Offset(w * 0.3f, h * 0.56f),
+                        tint, topLeft = Offset(w * 0.42f, h * 0.38f),
                         size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
                         style = Stroke(width = stroke.width),
@@ -210,25 +215,31 @@ fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18) {
                 }
             }
             CouiIcon.Wifi -> {
-                drawArc(
-                    tint, startAngle = 210f, sweepAngle = 120f, useCenter = false,
-                    topLeft = Offset(w * 0.1f, h * 0.18f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.8f, h * 0.8f),
-                    style = Stroke(width = stroke.width, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    tint, startAngle = 210f, sweepAngle = 120f, useCenter = false,
-                    topLeft = Offset(w * 0.26f, h * 0.36f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.48f, h * 0.48f),
-                    style = Stroke(width = stroke.width, cap = StrokeCap.Round),
-                )
-                drawCircle(tint, radius = w * 0.075f, center = Offset(w * 0.5f, h * 0.76f))
+                // 同心扇形：两段弧和圆点共用同一个圆心，半径等距，否则看起来
+                // 像少画了一笔、间距不匀。
+                val cx = w * 0.5f
+                val cy = h * 0.78f
+                for (r in floatArrayOf(h * 0.2f, h * 0.35f, h * 0.5f)) {
+                    drawArc(
+                        tint, startAngle = 225f, sweepAngle = 90f, useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                        style = Stroke(width = stroke.width, cap = StrokeCap.Round),
+                    )
+                }
+                drawCircle(tint, radius = w * 0.06f, center = Offset(cx, cy))
             }
             CouiIcon.Cloud -> {
-                drawCircle(tint, radius = w * 0.16f, center = Offset(w * 0.36f, h * 0.48f), style = Stroke(width = stroke.width))
-                drawCircle(tint, radius = w * 0.2f, center = Offset(w * 0.56f, h * 0.42f), style = Stroke(width = stroke.width))
-                drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.72f, h * 0.52f), style = Stroke(width = stroke.width))
-                drawLine(tint, Offset(w * 0.34f, h * 0.64f), Offset(w * 0.72f, h * 0.64f), stroke.width, StrokeCap.Round)
+                // 只画外轮廓：三个圆叠在内部会露出交叉的线，看起来是乱的
+                val path = Path().apply {
+                    moveTo(w * 0.18f, h * 0.66f)
+                    cubicTo(w * 0.04f, h * 0.66f, w * 0.04f, h * 0.46f, w * 0.2f, h * 0.46f)
+                    cubicTo(w * 0.16f, h * 0.28f, w * 0.36f, h * 0.22f, w * 0.44f, h * 0.34f)
+                    cubicTo(w * 0.5f, h * 0.16f, w * 0.74f, h * 0.2f, w * 0.72f, h * 0.4f)
+                    cubicTo(w * 0.9f, h * 0.38f, w * 0.94f, h * 0.6f, w * 0.8f, h * 0.66f)
+                    close()
+                }
+                drawPath(path, tint, style = Stroke(width = stroke.width, join = StrokeJoin.Round))
             }
             CouiIcon.Phone -> {
                 drawRoundRect(
