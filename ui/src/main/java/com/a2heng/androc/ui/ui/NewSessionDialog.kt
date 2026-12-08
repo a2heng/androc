@@ -148,7 +148,7 @@ fun NewSessionDialog(
                         ) { path = dir }
                     }
                 }
-                com.itos.coui.layout.Divider()
+                top.yukonga.miuix.kmp.basic.HorizontalDivider()
                 // 固定高度：列表区域始终 360dp，新建文件夹的输入行在底栏原位替换，卡片不变高。
                 Column(Modifier.fillMaxWidth().height(360.dp)) {
                     Box(Modifier.weight(1f)) {
@@ -193,7 +193,7 @@ fun NewSessionDialog(
                             }
                         }
                     }
-                com.itos.coui.layout.Divider()
+                top.yukonga.miuix.kmp.basic.HorizontalDivider()
                 // 「新建文件夹」直接占用这一行的位置：创建时输入框盖掉按钮和提示，
                 // 取消后原样恢复，卡片高度全程不变。
                 if (creatingFolder) {

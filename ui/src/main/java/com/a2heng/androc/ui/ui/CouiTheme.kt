@@ -114,15 +114,16 @@ fun CouiTheme(
         container = container ?: base.container,
         card = card ?: base.card,
     )
-    // 字阶全部取官方 COUI 的语义排版，不再自己定字号；字段名保留是为了不动调用点。
+    // 字阶全部取 Miuix 的语义排版，不再自己定字号；字段名保留是为了不动调用点。
+    val miuix = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
     val types = CouiType(
-        title = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.SheetTitle),
-        headline = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.HomeTitle),
-        body = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.Search),
-        bodySmall = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.ItemSummary),
-        label = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.ItemValue),
-        labelSmall = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.GroupTitle),
-        navTitle = com.itos.coui.text.rememberCouiTextStyle(com.itos.coui.text.CouiTextKind.TopBar),
+        title = miuix.title3,
+        headline = miuix.title1,
+        body = miuix.body1,
+        bodySmall = miuix.footnote1,
+        label = miuix.body2,
+        labelSmall = miuix.footnote2,
+        navTitle = miuix.title4,
     )
     CompositionLocalProvider(
         LocalCouiColors provides colors,

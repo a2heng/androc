@@ -1,12 +1,11 @@
 package com.a2heng.androc.ui.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.a2heng.androc.ui.data.AppModel
-import com.itos.coui.menu.CouiMenuAnchor
-import com.itos.coui.menu.CouiMenuItem
 
 /**
- * 服务器切换下拉：直接用官方 COUI Menu，不再套一层弹窗。
+ * 服务器切换下拉：Miuix 风格的弹出菜单。
  * 每行只显示短的 host，不重复长 URL；当前服务器打勾。
  */
 @Composable
@@ -14,41 +13,25 @@ fun ServerMenu(
     model: AppModel,
     expanded: Boolean,
     onDismiss: () -> Unit,
-    anchor: CouiMenuAnchor? = null,
+    modifier: Modifier = Modifier,
+    trigger: @Composable () -> Unit,
 ) {
     val saved = model.savedConnectionsSorted()
-    val items = buildList {
-        saved.forEach { item ->
-            add(
-                CouiMenuItem(
-                    value = item.url,
-                    text = hostLabel(item.url),
-                    checked = item.url == model.serverUrl,
-                ),
-            )
-        }
-        add(
-            CouiMenuItem(
-                value = LOGIN,
-                text = "打开登录页",
-                dividerBefore = saved.isNotEmpty(),
-            ),
-        )
-    }
-    com.itos.coui.menu.Menu(
+    CouiPopupMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss,
-        items = items,
-        onItemClick = { item ->
-            onDismiss()
-            if (item.value == LOGIN) {
+        onDismiss = onDismiss,
+        modifier = modifier,
+        header = "服务器",
+        selected = model.serverUrl,
+        items = saved.map { it.url to hostLabel(it.url) } + (LOGIN to "打开登录页"),
+        onSelect = { value ->
+            if (value == LOGIN) {
                 model.disconnect()
             } else {
-                saved.firstOrNull { it.url == item.value }?.let { model.switchTo(it) }
+                saved.firstOrNull { it.url == value }?.let { model.switchTo(it) }
             }
         },
-        anchor = anchor,
-        headerText = "服务器",
+        trigger = trigger,
     )
 }
 

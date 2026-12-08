@@ -569,7 +569,17 @@ private fun FsRow(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        Box {
+        CouiPopupMenu(
+            expanded = menu,
+            onDismiss = { menu = false },
+            items = listOf("rename" to "重命名", "share" to "分享"),
+            onSelect = { value ->
+                when (value) {
+                    "rename" -> onRename()
+                    "share" -> onLongClick()
+                }
+            },
+        ) {
             Box(
                 Modifier
                     .size(30.dp)
@@ -579,21 +589,6 @@ private fun FsRow(
             ) {
                 CouiGlyph(CouiIcon.More, tint = Coui.label(), size = 18)
             }
-            com.itos.coui.menu.Menu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                items = listOf(
-                    com.itos.coui.menu.CouiMenuItem("rename", "重命名"),
-                    com.itos.coui.menu.CouiMenuItem("share", "分享"),
-                ),
-                onItemClick = { item ->
-                    menu = false
-                    when (item.value) {
-                        "rename" -> onRename()
-                        "share" -> onLongClick()
-                    }
-                },
-            )
         }
     }
 }

@@ -22,8 +22,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.itos.coui.theme.CouiColorScheme
-import com.itos.coui.theme.CouiTheme as CouiKitTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -275,61 +273,45 @@ fun OcTheme(
             }
         }
     }
-    // 官方 COUI-Kit 的主题上下文：官方组件（Group/Item/Switch/Dialog…）都从这里取色。
-    CouiKitTheme(
-        darkTheme = dark,
-        colorScheme = CouiColorScheme(
-            accent = colors.primary,
-            onAccent = colors.onPrimary,
-            surface = colors.background,
-            container = colors.surfaceVariant,
-            onSurface = colors.onSurface,
-            onSurfaceVariant = colors.onSurfaceVariant,
-            outlineVariant = colors.outlineVariant,
-            background = colors.background,
-            // 分组卡片要一眼能和页面底色分开：深色下用 surfaceVariant，不靠 10% 白。
-            card = if (dark) colors.surfaceVariant else colors.surface,
-        ),
+    // Miuix 主题：整套界面的颜色来源（不再保留 COUI 主题）。
+    CouiTheme(
+        dark = dark,
+        accent = colors.primary,
+        onAccent = colors.onPrimary,
+        background = colors.background,
+        surface = colors.surface,
+        container = colors.surfaceVariant,
+        card = colors.surface,
     ) {
-        CouiTheme(
-            dark = dark,
-            accent = colors.primary,
-            onAccent = colors.onPrimary,
-            background = colors.background,
-            surface = colors.surface,
-            container = colors.surfaceVariant,
-            card = if (dark) colors.surfaceVariant else colors.surface,
-        ) {
-            val miuixColors = androidx.compose.runtime.remember(dark, colors) {
-                if (dark) {
-                    top.yukonga.miuix.kmp.theme.darkColorScheme(
-                        primary = colors.primary,
-                        onPrimary = colors.onPrimary,
-                        background = colors.background,
-                        onBackground = colors.onBackground,
-                        surface = colors.surface,
-                        onSurface = colors.onSurface,
-                    )
-                } else {
-                    top.yukonga.miuix.kmp.theme.lightColorScheme(
-                        primary = colors.primary,
-                        onPrimary = colors.onPrimary,
-                        background = colors.background,
-                        onBackground = colors.onBackground,
-                        surface = colors.surface,
-                        onSurface = colors.onSurface,
-                    )
-                }
+        val miuixColors = androidx.compose.runtime.remember(dark, colors) {
+            if (dark) {
+                top.yukonga.miuix.kmp.theme.darkColorScheme(
+                    primary = colors.primary,
+                    onPrimary = colors.onPrimary,
+                    background = colors.background,
+                    onBackground = colors.onBackground,
+                    surface = colors.surface,
+                    onSurface = colors.onSurface,
+                )
+            } else {
+                top.yukonga.miuix.kmp.theme.lightColorScheme(
+                    primary = colors.primary,
+                    onPrimary = colors.onPrimary,
+                    background = colors.background,
+                    onBackground = colors.onBackground,
+                    surface = colors.surface,
+                    onSurface = colors.onSurface,
+                )
             }
-            MaterialTheme(
-                colorScheme = colors,
-                typography = CouiTypography,
-                shapes = CouiShapes,
-                content = {
-                    MiuixTheme(colors = miuixColors) { content() }
-                },
-            )
         }
+        MaterialTheme(
+            colorScheme = colors,
+            typography = CouiTypography,
+            shapes = CouiShapes,
+            content = {
+                MiuixTheme(colors = miuixColors) { content() }
+            },
+        )
     }
 }
 

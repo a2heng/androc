@@ -60,11 +60,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // COUI-Kit 官方组件库（minSdk 31）：主题、分组列表、按钮、弹窗、输入框等。
-    implementation("io.github.itoseo:coui:17.0.0")
-    implementation("io.github.itoseo:coui-icons:17.0.0")
-
-    // Miuix：新的整套 UI 组件库（Android 产物）。
+    // Miuix：整套 UI 组件库（Android 产物）。
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
 
     implementation("org.connectbot:termlib:0.3.16")

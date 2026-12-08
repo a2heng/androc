@@ -52,7 +52,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.connectionKindOf
-import com.itos.coui.menu.couiMenuAnchor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,13 +93,17 @@ fun SettingsScreen(model: AppModel) {
             )
             // ------------------------------------------------------------ 连接
             SettingGroup(title = "连接") {
-                val anchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
-                Box(Modifier.couiMenuAnchor(anchor)) {
+                ServerMenu(
+                    model = model,
+                    expanded = showServers,
+                    onDismiss = { showServers = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     CouiListItem(
                         // 标题就是当前连接类型（会随连接变化），地址单独一行，不再挤在一起。
                         connectionKindOf(model.serverUrl).label + "服务器",
                         subtitle = model.serverUrl,
-                        onClick = { anchor.open { showServers = true } },
+                        onClick = { showServers = !showServers },
                         trailing = {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -115,12 +118,6 @@ fun SettingsScreen(model: AppModel) {
                                 Chevron()
                             }
                         },
-                    )
-                    ServerMenu(
-                        model = model,
-                        expanded = showServers,
-                        onDismiss = { showServers = false },
-                        anchor = anchor,
                     )
                 }
                 SettingsDivider()
@@ -395,19 +392,24 @@ fun SettingsScreen(model: AppModel) {
     }
 }
 
-/** 一组设置：官方 COUI Group（自带 16dp 页边距、分组间距与标题）。 */
+/** 一组设置：Miuix Card + 可选的小标题。 */
 @Composable
 private fun SettingGroup(
     title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    com.itos.coui.layout.Group(title = title, content = content)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        if (title != null) {
+            top.yukonga.miuix.kmp.basic.SmallTitle(title)
+        }
+        top.yukonga.miuix.kmp.basic.Card(content = content)
+    }
 }
 
-/** 组内的行分隔线，官方 COUI Divider 默认和行内容对齐。 */
+/** 组内的行分隔线。 */
 @Composable
 private fun SettingsDivider() {
-    com.itos.coui.layout.Divider()
+    top.yukonga.miuix.kmp.basic.HorizontalDivider()
 }
 
 /** 组内的小标题（例如「透明度」），缩进和行内容一致。 */

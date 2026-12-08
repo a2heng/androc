@@ -45,8 +45,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import com.itos.coui.menu.CouiMenuItem
-import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -240,17 +238,12 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 2) {
-                        val serverAnchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
-                        Box(Modifier.couiMenuAnchor(serverAnchor)) {
-                            TopBarCircle(Icons.Rounded.Dns, "切换服务器") {
-                                serverAnchor.open { showServers = true }
-                            }
-                            ServerMenu(
-                                model = model,
-                                expanded = showServers,
-                                onDismiss = { showServers = false },
-                                anchor = serverAnchor,
-                            )
+                        ServerMenu(
+                            model = model,
+                            expanded = showServers,
+                            onDismiss = { showServers = false },
+                        ) {
+                            TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
                         }
                         Spacer(Modifier.width(10.dp))
                     }
@@ -277,41 +270,37 @@ fun SessionsScreen(
                     }
                     if (firstVisible > 0) {
                         if (firstVisible <= 6) Spacer(Modifier.width(10.dp))
-                        Box {
-                            TopBarCircle(Icons.Rounded.MoreVert, "更多") { showMore = true }
-                            val moreItems = buildList {
-                                if (firstVisible > 0) {
-                                    // 两种排序都列出来，当前使用的打勾，点击直接切到对应方式。
-                                    add(CouiMenuItem("time", "按时间排序", Icons.Rounded.Schedule, selected = !grouped))
-                                    add(CouiMenuItem("folder", "按文件夹排序", Icons.Rounded.FolderOpen, selected = grouped))
-                                }
-                                if (firstVisible > 1) {
-                                    add(CouiMenuItem("search", "搜索", Icons.Rounded.Search, dividerBefore = true))
-                                }
-                                if (firstVisible > 2) add(CouiMenuItem("server", "切换服务器", Icons.Rounded.Dns))
-                                if (firstVisible > 3) add(CouiMenuItem("new", "新建会话", Icons.Rounded.Add))
-                                if (firstVisible > 4) add(CouiMenuItem("files", "文件", Icons.Rounded.FolderOpen, dividerBefore = true))
-                                if (firstVisible > 5) add(CouiMenuItem("terminal", "终端", Icons.Rounded.Terminal))
-                                if (firstVisible > 6) add(CouiMenuItem("settings", "设置", Icons.Rounded.Settings))
+                        val moreItems = buildList {
+                            if (firstVisible > 0) {
+                                add("time" to "按时间排序")
+                                add("folder" to "按文件夹排序")
                             }
-                            com.itos.coui.menu.Menu(
-                                expanded = showMore,
-                                onDismissRequest = { showMore = false },
-                                items = moreItems,
-                                onItemClick = { item ->
-                                    showMore = false
-                                    when (item.value) {
-                                        "time" -> model.updateSessionsGroupByFolder(false)
-                                        "folder" -> model.updateSessionsGroupByFolder(true)
-                                        "search" -> searchOpen = true
-                                        "server" -> showServers = true
-                                        "new" -> onNewSession()
-                                        "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
-                                        "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
-                                        "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
-                                    }
-                                },
-                            )
+                            if (firstVisible > 1) add("search" to "搜索")
+                            if (firstVisible > 2) add("server" to "切换服务器")
+                            if (firstVisible > 3) add("new" to "新建会话")
+                            if (firstVisible > 4) add("files" to "文件")
+                            if (firstVisible > 5) add("terminal" to "终端")
+                            if (firstVisible > 6) add("settings" to "设置")
+                        }
+                        CouiPopupMenu(
+                            expanded = showMore,
+                            onDismiss = { showMore = false },
+                            items = moreItems,
+                            selected = if (grouped) "folder" else "time",
+                            onSelect = { value ->
+                                when (value) {
+                                    "time" -> model.updateSessionsGroupByFolder(false)
+                                    "folder" -> model.updateSessionsGroupByFolder(true)
+                                    "search" -> searchOpen = true
+                                    "server" -> showServers = true
+                                    "new" -> onNewSession()
+                                    "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
+                                    "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                    "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                }
+                            },
+                        ) {
+                            TopBarCircle(Icons.Rounded.MoreVert, "更多") { showMore = true }
                         }
                     }
                 }

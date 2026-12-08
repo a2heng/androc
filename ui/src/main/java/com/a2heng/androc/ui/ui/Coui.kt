@@ -25,11 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -53,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import com.itos.coui.menu.couiMenuAnchor
 
 /**
  * COUI 基础组件：全部自绘（Box/Canvas/Popup/BasicText），不使用 Material 组件的
@@ -89,23 +92,6 @@ enum class CouiIcon {
 
 @Composable
 fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18, modifier: Modifier = Modifier) {
-    // 官方库已有的图标直接用官方矢量，其余保留自绘。
-    val official = when (icon) {
-        CouiIcon.Back -> com.itos.coui.icons.CouiIcons.Filled.Back
-        CouiIcon.ChevronRight -> com.itos.coui.icons.CouiIcons.Filled.Next
-        CouiIcon.Close -> com.itos.coui.icons.CouiIcons.Filled.Close
-        CouiIcon.More -> com.itos.coui.icons.CouiIcons.Filled.More
-        else -> null
-    }
-    if (official != null) {
-        androidx.compose.material3.Icon(
-            official,
-            contentDescription = null,
-            tint = tint,
-            modifier = modifier.size(size.dp),
-        )
-        return
-    }
     Canvas(modifier.size(size.dp)) {
         val w = this.size.width
         val h = this.size.height
@@ -325,8 +311,14 @@ fun CouiSelect(
     optionLabel: (String) -> String = { it },
 ) {
     var open by remember { mutableStateOf(false) }
-    // 官方菜单锚点：点击位置决定菜单弹出的位置。
-    val anchor = com.itos.coui.menu.rememberCouiMenuAnchor(horizontalMargin = 16.dp)
+    val heightPx = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(optionLabel(value))
+    androidx.compose.runtime.LaunchedEffect(value) {
+        val shown = optionLabel(value)
+        if (state.text.toString() != shown) {
+            state.setTextAndPlaceCursorAtEnd(shown)
+        }
+    }
     Column(modifier) {
         if (label != null) {
             CouiText(
@@ -336,49 +328,96 @@ fun CouiSelect(
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
             )
         }
-        val shape = RoundedCornerShape(14.dp)
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(CouiTheme.colors.surface)
-                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-                .couiMenuAnchor(anchor),
+                .onGloballyPositioned { heightPx.intValue = it.size.height },
         ) {
-            // 和普通输入框同一个外观：官方 COUI TextField（只读）+ 行尾箭头。
-            com.itos.coui.textfield.TextField(
+            top.yukonga.miuix.kmp.basic.TextField(
+                state = state,
                 modifier = Modifier.fillMaxWidth(),
-                value = optionLabel(value),
-                onValueChange = {},
                 readOnly = true,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 12.dp,
-                    vertical = 12.dp,
-                ),
-                textStyle = CouiTheme.type.label,
-                trailing = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label(), size = 16) },
+                trailingIcon = { CouiGlyph(CouiIcon.ArrowDown, tint = Coui.label(), size = 16) },
             )
             Box(
                 Modifier
                     .matchParentSize()
-                    .clickable { anchor.open { open = true } },
+                    .clickable { open = true },
             )
-            com.itos.coui.menu.Menu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                anchor = anchor,
-                items = options.map { option ->
-                    com.itos.coui.menu.CouiMenuItem(
-                        value = option,
-                        text = optionLabel(option),
-                        selected = option == value,
-                    )
-                },
-                onItemClick = { item ->
-                    open = false
-                    onSelect(item.value)
-                },
-            )
+            if (open) {
+                Popup(
+                    onDismissRequest = { open = false },
+                    properties = PopupProperties(focusable = true),
+                    offset = IntOffset(0, heightPx.intValue + 6),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Card {
+                        options.forEach { option ->
+                            top.yukonga.miuix.kmp.basic.BasicComponent(
+                                title = optionLabel(option),
+                                onClick = {
+                                    open = false
+                                    onSelect(option)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Miuix 风格的下拉菜单：触发控件 + Popup 里的 Card/BasicComponent 列表。
+ * 不再依赖 COUI 的菜单锚点；菜单出现的位置就是触发控件下方。
+ */
+@Composable
+fun CouiPopupMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    items: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    header: String? = null,
+    selected: String? = null,
+    trigger: @Composable () -> Unit,
+) {
+    var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(modifier.onGloballyPositioned { anchorSize = it.size }) {
+        trigger()
+        if (expanded) {
+            Popup(
+                onDismissRequest = onDismiss,
+                properties = PopupProperties(focusable = true),
+                offset = IntOffset(0, anchorSize.height),
+            ) {
+                top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
+                    if (header != null) {
+                        CouiText(
+                            header,
+                            style = CouiTheme.type.labelSmall,
+                            color = Coui.label(),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    items.forEach { (value, label) ->
+                        top.yukonga.miuix.kmp.basic.BasicComponent(
+                            title = label,
+                            onClick = {
+                                onDismiss()
+                                onSelect(value)
+                            },
+                            endActions = if (value == selected) {
+                                {
+                                    CouiGlyph(CouiIcon.Check, tint = Coui.accent(), size = 16)
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -393,13 +432,17 @@ fun CouiPrimaryButton(
     enabled: Boolean = true,
 ) {
     // 官方 COUI 主按钮（只有文字，没有图标槽）。
-    com.itos.coui.button.Button(
-        modifier = modifier.fillMaxWidth(),
-        text = text,
+    top.yukonga.miuix.kmp.basic.Button(
         onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
         enabled = enabled,
-        style = com.itos.coui.button.CouiButtonStyle.Primary,
-    )
+        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+    ) {
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+        )
+    }
 }
 
 /* -------------------------------------------------------------------- card */
@@ -411,31 +454,23 @@ fun CouiCard(
     opaque: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(Coui.radiusCard)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            // 页面卡片保持实色：深色主题下透出背景会让输入区/本机卡片显得脏。
-            .background(if (opaque) CouiTheme.colors.surfaceVariant else CouiTheme.colors.surface)
-            .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-            .padding(vertical = 4.dp),
+    // 官方 Miuix Card；opaque 参数为兼容旧调用保留，颜色由 Miuix 主题决定。
+    top.yukonga.miuix.kmp.basic.Card(
+        modifier = modifier,
+        onClick = onClick,
         content = content,
     )
 }
 
-/** 弹窗/页面里的内嵌分组：比卡片浅一层的实色块，行之间自己加分隔线。 */
+/** 弹窗/页面里的内嵌分组：官方 Miuix Card，去掉内部留白由调用方自己排。 */
 @Composable
 fun CouiGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CouiTheme.colors.surfaceVariant),
+    top.yukonga.miuix.kmp.basic.Card(
+        modifier = modifier,
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
         content = content,
     )
 }
@@ -475,9 +510,18 @@ fun CouiTextField(
     visualTransformation: VisualTransformation? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val source = interactionSource ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
+    // 外部值变化（换服务器、清空）时同步进 Miuix 的 TextFieldState。
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != value) onValueChange(text)
+        }
+    }
     Column(modifier) {
         if (label != null) {
             CouiText(
@@ -487,37 +531,30 @@ fun CouiTextField(
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
             )
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(CouiTheme.colors.surface)
-                // 强调色描边只在输入聚焦时出现。
-                .border(1.dp, if (focused) Coui.accent() else CouiTheme.colors.outlineVariant, shape),
-        ) {
-            com.itos.coui.textfield.TextField(
-                modifier = Modifier.fillMaxWidth(),
-                value = value,
-                onValueChange = onValueChange,
-                minLines = 1,
-                maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
-                keyboardOptions = keyboardOptions,
-                // 比默认 16dp 更紧凑：窄列（端口、协议）里长数字/地址才不会被裁掉。
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 12.dp,
-                    vertical = 12.dp,
-                ),
-                textStyle = CouiTheme.type.label,
-                visualTransformation = visualTransformation ?: if (password) {
-                    PasswordVisualTransformation()
-                } else {
-                    VisualTransformation.None
-                },
-                interactionSource = source,
-                placeholder = placeholder,
-                trailing = trailing,
-            )
-        }
+        top.yukonga.miuix.kmp.basic.TextField(
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+            label = placeholder.orEmpty(),
+            useLabelAsPlaceholder = true,
+            keyboardOptions = keyboardOptions,
+            lineLimits = if (singleLine) {
+                androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine
+            } else {
+                androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(
+                    maxHeightInLines = maxLines.coerceAtLeast(1),
+                )
+            },
+            trailingIcon = trailing,
+            interactionSource = interactionSource,
+            // Miuix 没有 visualTransformation，密码用输出变换打成圆点。
+            outputTransformation = if (password) {
+                androidx.compose.foundation.text.input.OutputTransformation {
+                    if (length > 0) replace(0, length, "•".repeat(length))
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -533,27 +570,17 @@ fun CouiListItem(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    com.itos.coui.layout.Item(
+    top.yukonga.miuix.kmp.basic.BasicComponent(
         modifier = modifier,
-        icon = leading,
-        summary = if (subtitle != null) {
-            {
-                com.itos.coui.text.Text(
-                    text = subtitle,
-                    kind = com.itos.coui.text.CouiTextKind.ItemSummary,
-                )
-            }
+        title = title,
+        summary = subtitle,
+        startAction = leading,
+        endActions = if (trailing != null) {
+            { trailing() }
         } else {
             null
         },
-        trailing = { trailing?.invoke() },
         onClick = onClick,
-        title = {
-            com.itos.coui.text.Text(
-                text = title,
-                kind = com.itos.coui.text.CouiTextKind.ItemTitle,
-            )
-        },
     )
 }
 
