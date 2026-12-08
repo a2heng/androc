@@ -496,6 +496,70 @@ fun CouiTextField(
     )
 }
 
+/** 二/三选一的方块磁贴：选中的用强调色描边和文字，其余是比卡片略亮的一块表面。 */
+@Composable
+fun CouiChoiceTiles(
+    titles: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitles: List<String> = emptyList(),
+) {
+    val dark = CouiTheme.colors.dark
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        titles.forEachIndexed { index, title ->
+            val active = index == selected
+            val border by androidx.compose.animation.animateColorAsState(
+                if (active) CouiTheme.colors.accent
+                else if (dark) CouiTheme.colors.outlineVariant.copy(alpha = 0.5f)
+                else CouiTheme.colors.outline,
+                label = "tile-border",
+            )
+            val fg by androidx.compose.animation.animateColorAsState(
+                if (active) CouiTheme.colors.accent else CouiTheme.colors.onSurface,
+                label = "tile-fg",
+            )
+            val bg by androidx.compose.animation.animateColorAsState(
+                when {
+                    active -> CouiTheme.colors.accent.copy(alpha = 0.12f)
+                    dark -> CouiTheme.colors.container.copy(alpha = 0.55f)
+                    else -> CouiTheme.colors.surfaceVariant
+                },
+                label = "tile-bg",
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bg)
+                    .border(1.dp, border, RoundedCornerShape(12.dp))
+                    .clickableNoRipple { onSelect(index) }
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CouiText(
+                    title,
+                    style = CouiTheme.type.bodySmall,
+                    color = fg,
+                    maxLines = 1,
+                )
+                val subtitle = subtitles.getOrElse(index) { "" }
+                if (subtitle.isNotEmpty()) {
+                    CouiText(
+                        subtitle,
+                        style = CouiTheme.type.labelSmall,
+                        color = if (active) fg else Coui.label(),
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /* -------------------------------------------------------------------- item */
 
 /** 官方 COUI 列表行：标题 + 可选说明 + 行尾内容，整行可点。 */
@@ -505,10 +569,12 @@ fun CouiListItem(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     com.itos.coui.layout.Item(
         modifier = modifier,
+        icon = leading,
         summary = if (subtitle != null) {
             {
                 com.itos.coui.text.Text(
@@ -617,6 +683,29 @@ fun CouiIconButton(
     tint: Color = Coui.label(),
     onClick: () -> Unit,
 ) {
+    CouiIconButton(Modifier, tint, onClick) { CouiGlyph(icon, tint = tint, size = 18) }
+}
+
+/** 同一个按钮外壳，换成 Material 图标（官方图标资源更完整，比如垃圾桶）。 */
+@Composable
+fun CouiIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = Coui.label(),
+    onClick: () -> Unit,
+) {
+    CouiIconButton(modifier, tint, onClick) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun CouiIconButton(
+    modifier: Modifier,
+    tint: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -627,7 +716,7 @@ fun CouiIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        CouiGlyph(icon, tint = tint, size = 18)
+        content()
     }
 }
 

@@ -2,6 +2,7 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,25 @@ fun ServerSwitchDialog(model: AppModel, onDismiss: () -> Unit) {
                                 onDismiss()
                                 model.switchTo(saved)
                             },
-                            trailing = if (active) {
-                                { CouiTag("当前", color = Coui.accent()) }
-                            } else {
-                                null
+                            leading = {
+                                CouiGlyph(
+                                    when (saved.kind) {
+                                        com.a2heng.androc.ui.data.ConnectionKind.Remote -> CouiIcon.Cloud
+                                        com.a2heng.androc.ui.data.ConnectionKind.Lan -> CouiIcon.Wifi
+                                        com.a2heng.androc.ui.data.ConnectionKind.Local -> CouiIcon.Phone
+                                    },
+                                    tint = if (active) Coui.accent() else Coui.label(),
+                                    size = 20,
+                                )
+                            },
+                            trailing = {
+                                // 固定宽度：有没有「当前」都不改变标题可用宽度。
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.width(48.dp),
+                                    contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                                ) {
+                                    if (active) CouiTag("当前", color = Coui.accent())
+                                }
                             },
                         )
                     }

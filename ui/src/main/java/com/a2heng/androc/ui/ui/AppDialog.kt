@@ -54,6 +54,7 @@ fun AppDialog(
     text: @Composable () -> Unit,
     confirmButton: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null,
+    neutralButton: (@Composable () -> Unit)? = null,
     contentPadding: androidx.compose.ui.unit.Dp = 24.dp,
     outerHorizontalPadding: androidx.compose.ui.unit.Dp = 24.dp,
     outerTopPadding: androidx.compose.ui.unit.Dp = 32.dp,
@@ -123,14 +124,16 @@ fun AppDialog(
                     )
                     .verticalScroll(rememberScrollState()),
             ) { text() }
-            if (confirmButton != null || dismissButton != null) {
+            if (confirmButton != null || dismissButton != null || neutralButton != null) {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    neutralButton?.invoke()
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     dismissButton?.invoke()
                     confirmButton?.invoke()
                 }

@@ -56,6 +56,11 @@ import com.a2heng.androc.ui.data.connectionKindOf
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(model: AppModel) {
+    // 在设置页里断开服务器后直接进入登录页；否则会停在设置页，按返回才看到登录页。
+    if (!model.connected) {
+        ConnectScreen(model)
+        return
+    }
     var showModelPicker by remember { mutableStateOf(false) }
     var showAgentPicker by remember { mutableStateOf(false) }
     var showServers by remember { mutableStateOf(false) }
@@ -107,6 +112,13 @@ fun SettingsScreen(model: AppModel) {
                         }
                     },
                 )
+                SettingsDivider()
+                CouiListItem(
+                    "连接 Provider / API",
+                    subtitle = "API Key、OAuth 或环境变量",
+                    onClick = { showProviderConnect = true },
+                    trailing = { Chevron() },
+                )
             }
 
             // -------------------------------------------------- 模型与模式
@@ -135,20 +147,10 @@ fun SettingsScreen(model: AppModel) {
                 GoUsageCard(model, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
 
-            // -------------------------------------------------- Provider
-            SettingGroup {
-                CouiListItem(
-                    "连接 Provider / API",
-                    subtitle = "API Key、OAuth、环境变量；连接后模型才会出现",
-                    onClick = { showProviderConnect = true },
-                    trailing = { Chevron() },
-                )
-            }
-
             // ------------------------------------------------------------ 外观
             SettingGroup(title = "外观") {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppearanceTile("跟随系统", "system", model.appearance == "system", Modifier.weight(1f)) { model.updateAppearance("system") }
@@ -156,11 +158,8 @@ fun SettingsScreen(model: AppModel) {
                     AppearanceTile("深色", "dark", model.appearance == "dark", Modifier.weight(1f)) { model.updateAppearance("dark") }
                 }
                 SettingsDivider()
-                val accent = if (model.themeMode == "custom") {
-                    Color(model.themeCustomColor.toInt())
-                } else {
-                    themeAccentColor(model.themeMode, CouiTheme.colors.dark)
-                }
+                // 当前真正生效的强调色（dynamic 时就是系统取到的色）。
+                val accent = MaterialTheme.colorScheme.primary
                 CouiListItem(
                     "强调色",
                     subtitle = when (model.themeMode) {
@@ -380,6 +379,10 @@ fun SettingsScreen(model: AppModel) {
                     model.updateThemeCustomColor(color.toArgb().toLong() and 0xFFFFFFFFL)
                     pendingTheme = null
                 },
+                onDynamic = {
+                    model.updateThemeMode("dynamic")
+                    pendingTheme = null
+                },
                 onDismiss = { pendingTheme = null },
             )
         }
@@ -418,9 +421,7 @@ private fun Chevron() {
 }
 
 /**
- * 三（二）选一的方块磁贴（和系统设置里的「均衡 / 省电 / 高性能」一样）：
- * 选中的用强调色描边 + 强调色文字，未选中的是比分组卡片略亮的一块表面。
- * 不用胶囊：方块在窄屏上也能放下 3 个。
+ * 设置组里的方块磁贴：外层留出和 COUI 列表行一致的 16dp。
  */
 @Composable
 private fun ChoiceTiles(
@@ -429,64 +430,13 @@ private fun ChoiceTiles(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val dark = CouiTheme.colors.dark
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        titles.forEachIndexed { index, title ->
-            val active = index == selected
-            val border by animateColorAsState(
-                if (active) CouiTheme.colors.accent
-                else if (dark) CouiTheme.colors.outlineVariant.copy(alpha = 0.5f)
-                else CouiTheme.colors.outline,
-                label = "tile-border",
-            )
-            val fg by animateColorAsState(
-                if (active) CouiTheme.colors.accent else CouiTheme.colors.onSurface,
-                label = "tile-fg",
-            )
-            val bg by animateColorAsState(
-                when {
-                    active -> CouiTheme.colors.accent.copy(alpha = 0.12f)
-                    dark -> CouiTheme.colors.container.copy(alpha = 0.55f)
-                    else -> CouiTheme.colors.surfaceVariant
-                },
-                label = "tile-bg",
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(bg)
-                    .border(1.dp, border, RoundedCornerShape(12.dp))
-                    .clickableNoRipple { onSelect(index) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                val subtitle = subtitles.getOrElse(index) { "" }
-                if (subtitle.isNotEmpty()) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = if (active) fg else CouiTheme.colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
+    CouiChoiceTiles(
+        titles = titles,
+        subtitles = subtitles,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }
 
 /** 外观磁贴：整块铺满对应外观的颜色（用户嫌小圆点太小气），文字压在底部遮罩上。 */
@@ -562,6 +512,7 @@ private fun AppearanceTile(
 private fun ThemeColorDialog(
     initial: Color,
     onApply: (Color) -> Unit,
+    onDynamic: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
@@ -575,6 +526,9 @@ private fun ThemeColorDialog(
                 color = draft,
                 onColorChanged = { draft = it },
             )
+        },
+        neutralButton = {
+            CouiActionButton("跟随系统取色", onClick = onDynamic)
         },
         dismissButton = {
             CouiActionButton("取消", onClick = onDismiss)

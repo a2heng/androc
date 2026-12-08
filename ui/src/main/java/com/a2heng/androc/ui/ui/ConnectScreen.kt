@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,9 +49,9 @@ import com.a2heng.androc.ui.data.connectionKindOf
 
 /** 登录页的三种来源；ui 版没有「本机」。 */
 private enum class LoginMode(val label: String, val kind: ConnectionKind) {
-    Local("本机", ConnectionKind.Local),
-    Lan("局域网", ConnectionKind.Lan),
-    Remote("远程", ConnectionKind.Remote),
+    Local("本机服务器", ConnectionKind.Local),
+    Lan("局域网服务器", ConnectionKind.Lan),
+    Remote("远程服务器", ConnectionKind.Remote),
 }
 
 @Composable
@@ -169,26 +171,15 @@ fun ConnectScreen(model: AppModel) {
             }
             Spacer(Modifier.height(24.dp))
 
-            CouiSegmented(
-                labels = modes.map { it.label },
-                selectedIndex = modes.indexOf(selected),
-                onSelected = { index ->
+            CouiChoiceTiles(
+                titles = modes.map { it.label },
+                selected = modes.indexOf(selected),
+                onSelect = { index ->
                     if (busy) model.cancelConnect()
                     mode = modes[index]
                     formError = null
                     if (model.connectionError != null) model.cancelConnect()
                 },
-            )
-            Spacer(Modifier.height(6.dp))
-            CouiText(
-                when (selected) {
-                    LoginMode.Local -> "OpenCode 运行在安卓手机上。"
-                    LoginMode.Lan -> "手机和电脑在同一个 Wi-Fi / 局域网。"
-                    LoginMode.Remote -> "用配对链接或二维码，连接任意位置的服务器。"
-                },
-                style = type.bodySmall,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
             )
             Spacer(Modifier.height(18.dp))
 
@@ -689,7 +680,7 @@ private fun SavedSection(
                     Spacer(Modifier.width(6.dp))
                     CouiText("连接", style = type.labelSmall, color = colors.accent)
                     Spacer(Modifier.width(10.dp))
-                    CouiIconButton(CouiIcon.Delete, tint = colors.error) { onDelete(item.url) }
+                    CouiIconButton(Icons.Rounded.DeleteOutline, tint = colors.error) { onDelete(item.url) }
                 }
             }
         }
