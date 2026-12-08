@@ -43,10 +43,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * 带预测式返回动画的对话框：返回手势拖动时整体轻微缩小/淡出，
- * 松手取消会回弹，完成才真正 dismiss（Android 14+ 才有完整手势，低版本仍是普通返回）。
+ * 统一下拉/弹窗外壳：官方 Miuix OverlayDialog。
+ * 标题和操作区固定，正文超高时滚动。
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AppDialog(
     onDismissRequest: () -> Unit,
@@ -64,57 +63,28 @@ fun AppDialog(
     /** 固定内容区高度；传入后卡片高度不再随条目数量变化（内容超出时内部滚动）。 */
     contentHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
     // 横屏/矮窗口：把外边距和内边距收一收，内容超高时滚动，保证底部按钮始终可见。
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     val short = screenH < 600.dp
-    val outerTop = if (short) 12.dp else outerTopPadding
-    val outerBottom = if (short) 12.dp else outerBottomPadding
-    val innerPad = if (short) 16.dp else contentPadding
     val contentMax = minOf(maxContentHeight, (screenH * 0.62f).coerceAtLeast(140.dp))
-    Dialog(
+    top.yukonga.miuix.kmp.overlay.OverlayDialog(
+        show = true,
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        outsideMargin = androidx.compose.ui.unit.DpSize(
+            outerHorizontalPadding,
+            if (short) 12.dp else outerTopPadding,
+        ),
+        insideMargin = androidx.compose.ui.unit.DpSize(
+            if (short) 16.dp else contentPadding,
+            if (short) 16.dp else contentPadding,
+        ),
+        maxWidth = 520.dp,
     ) {
-        if (backOwner != null) {
-            PredictiveBackHandler { back ->
-                try {
-                    back.collect { event -> backProgress = event.progress }
-                    onDismissRequest()
-                } catch (cancel: kotlinx.coroutines.CancellationException) {
-                    backProgress = 0f
-                    throw cancel
-                }
-            }
-        }
-        val shape = RoundedCornerShape(Coui.radiusDialog)
-        Column(
-            Modifier
-                .padding(
-                    start = outerHorizontalPadding,
-                    end = outerHorizontalPadding,
-                    top = outerTop,
-                    bottom = outerBottom,
-                )
-                .imePadding()
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .graphicsLayer {
-                    val scale = 1f - 0.07f * backProgress
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - 0.35f * backProgress
-                }
-                .clip(shape)
-                .background(CouiTheme.colors.surface)
-                .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-                .padding(innerPad),
-        ) {
+        Column(Modifier.fillMaxWidth()) {
             title()
             Column(
                 Modifier
-                    .padding(top = 14.dp)
+                    .padding(top = titleSpacing)
                     .then(
                         if (contentHeight != null) {
                             Modifier.height(minOf(contentHeight, contentMax))

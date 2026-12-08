@@ -159,7 +159,6 @@ fun ModelPickerSheet(
                                                 labels = variantLabels,
                                                 selectedIndex = selected?.variant
                                                     ?.let { v -> entry.variants.indexOf(v) + 1 } ?: 0,
-                                                compact = true,
                                                 onSelected = { index ->
                                                     onPick(
                                                         entry.ref.copy(

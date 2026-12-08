@@ -294,13 +294,19 @@ fun OcTheme(
     }
     // Miuix 在最外层：所有组件（包括我们的适配层）都从它取色。
     MiuixTheme(colors = miuixColors) {
-        CouiTheme(dark = dark) {
-            MaterialTheme(
-                colorScheme = colors,
-                typography = CouiTypography,
-                shapes = CouiShapes,
-                content = content,
-            )
+        // Miuix 弹出层宿主（OverlayDialog / OverlayListPopup 依赖根部 Scaffold）。
+        top.yukonga.miuix.kmp.basic.Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        ) {
+            CouiTheme(dark = dark) {
+                MaterialTheme(
+                    colorScheme = colors,
+                    typography = CouiTypography,
+                    shapes = CouiShapes,
+                    content = content,
+                )
+            }
         }
     }
 }

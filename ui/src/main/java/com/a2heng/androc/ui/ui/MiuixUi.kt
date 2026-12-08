@@ -227,7 +227,7 @@ fun CouiSelect(
                             .width(240.dp)
                             .shadow(10.dp, RoundedCornerShape(16.dp)),
                         colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                            color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainerHigh,
+                            color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainerHighest,
                         ),
                     ) {
                         options.forEach { option ->
@@ -657,25 +657,14 @@ fun CouiSegmented(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     if (labels.isEmpty()) return
-    val height = if (compact) 34.dp else 42.dp
+    // 完全使用 Miuix 默认几何与配色（胶囊轨道 + 内部滑块）。
     top.yukonga.miuix.kmp.basic.TabRow(
         tabs = labels,
         selectedTabIndex = selectedIndex.coerceIn(labels.indices),
         onTabSelected = onSelected,
         modifier = modifier,
-        height = height,
-        // 全圆角胶囊：默认 12dp 在矮条上会出现奇怪的缺口感。
-        cornerRadius = height / 2,
-        itemSpacing = if (compact) 4.dp else 9.dp,
-        minWidth = if (compact) 52.dp else 76.dp,
-        maxWidth = if (compact) 68.dp else 98.dp,
-        // 轨道透明：缝隙直接露出所在页面的底色；其余用 Miuix 官方默认。
-        colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
-            backgroundColor = Color.Transparent,
-        ),
     )
 }
 
