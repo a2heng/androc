@@ -6,7 +6,6 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +59,8 @@ fun SettingsScreen(model: AppModel) {
     var showAgentPicker by remember { mutableStateOf(false) }
     var showServers by remember { mutableStateOf(false) }
     var showProviderConnect by remember { mutableStateOf(false) }
+    // 主题色先选中草稿，在卡片里预览后再应用。
+    var pendingTheme by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         model.loadMeta()
     }
@@ -143,7 +145,7 @@ fun SettingsScreen(model: AppModel) {
             CouiSectionTitle("外观")
             SettingGroup {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppearanceTile("跟随系统", "system", model.appearance == "system", Modifier.weight(1f)) { model.updateAppearance("system") }
@@ -151,17 +153,13 @@ fun SettingsScreen(model: AppModel) {
                     AppearanceTile("深色", "dark", model.appearance == "dark", Modifier.weight(1f)) { model.updateAppearance("dark") }
                 }
                 SettingsDivider()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    themePresetKeys().forEach { key ->
-                        ThemeSwatch(key, selected = model.themeMode == key) { model.updateThemeMode(key) }
-                    }
-                }
+                SettingLabel("主题色")
+                ThemeColorGrid(
+                    keys = themePresetKeys(),
+                    selected = model.themeMode,
+                    onPick = { pendingTheme = it },
+                )
+                Spacer(Modifier.height(8.dp))
             }
 
             // ------------------------------------------------------------ 聊天
@@ -357,6 +355,17 @@ fun SettingsScreen(model: AppModel) {
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
         }
+        pendingTheme?.let { draft ->
+            ThemeColorDialog(
+                draft = draft,
+                onDraftChange = { pendingTheme = it },
+                onApply = { key ->
+                    model.updateThemeMode(key)
+                    pendingTheme = null
+                },
+                onDismiss = { pendingTheme = null },
+            )
+        }
     }
 }
 
@@ -473,6 +482,7 @@ private fun ChoiceTiles(
     }
 }
 
+/** 外观磁贴：整块铺满对应外观的颜色（用户嫌小圆点太小气），文字压在底部遮罩上。 */
 @Composable
 private fun AppearanceTile(
     label: String,
@@ -481,107 +491,233 @@ private fun AppearanceTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val dark = CouiTheme.colors.dark
-    val border by animateColorAsState(
-        if (selected) CouiTheme.colors.accent
-        else if (dark) CouiTheme.colors.outlineVariant.copy(alpha = 0.5f)
-        else CouiTheme.colors.outline,
-        label = "appearance-border",
-    )
-    val bg by animateColorAsState(
-        when {
-            selected -> CouiTheme.colors.accent.copy(alpha = 0.12f)
-            dark -> CouiTheme.colors.container.copy(alpha = 0.55f)
-            else -> CouiTheme.colors.surfaceVariant
-        },
-        label = "appearance-bg",
-    )
+    val shape = RoundedCornerShape(12.dp)
     val brush = when (mode) {
-        "light" -> Brush.linearGradient(listOf(Color.White, Color.White))
-        "dark" -> Brush.linearGradient(listOf(Color(0xFF151B23), Color(0xFF151B23)))
-        else -> Brush.linearGradient(listOf(Color.White, Color(0xFF151B23)))
+        "light" -> Brush.linearGradient(listOf(Color(0xFFFAFAFA), Color(0xFFD9DCE1)))
+        "dark" -> Brush.linearGradient(listOf(Color(0xFF2B3038), Color(0xFF0C0F14)))
+        else -> Brush.linearGradient(
+            0f to Color(0xFFFAFAFA),
+            0.5f to Color(0xFFFAFAFA),
+            0.5f to Color(0xFF0C0F14),
+            1f to Color(0xFF0C0F14),
+        )
     }
-    // 和 ChoiceTiles 同一套方块，只是内容换成外观预览
-    Column(
+    Box(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
-            .clickableNoRipple(onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .height(58.dp)
+            .clip(shape)
+            .background(brush)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) CouiTheme.colors.accent else CouiTheme.colors.outlineVariant,
+                shape,
+            )
+            .clickableNoRipple(onClick),
     ) {
+        // 底部压一层黑→透明的遮罩，浅色/深色/对半三种底上白字都能读。
         Box(
             Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(brush)
-                .border(1.dp, CouiTheme.colors.outline, CircleShape),
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                    ),
+                ),
         )
-        Spacer(Modifier.height(4.dp))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) CouiTheme.colors.accent else CouiTheme.colors.onSurface,
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
         )
+        if (selected) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(CouiTheme.colors.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                CouiGlyph(CouiIcon.Check, tint = CouiTheme.colors.onAccent, size = 10)
+            }
+        }
+    }
+}
+
+/** 主题色选色盘：5 列方块，整块铺满颜色；点一下先在卡片里预览。 */
+@Composable
+private fun ThemeColorGrid(
+    keys: List<String>,
+    selected: String,
+    modifier: Modifier = Modifier,
+    onPick: (String) -> Unit,
+) {
+    val dark = CouiTheme.colors.dark
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        keys.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { key ->
+                    ThemeColorCell(
+                        key = key,
+                        selected = key == selected,
+                        dark = dark,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onPick(key) },
+                    )
+                }
+                // 最后一行不足 5 个时补空位，方块宽度保持一致。
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
 @Composable
-private fun ThemeSwatch(
+private fun ThemeColorCell(
     key: String,
     selected: Boolean,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-    val brush = remember(key, dark) {
-        when (key) {
-            "dynamic" -> Brush.sweepGradient(
-                listOf(
-                    Color(0xFF7AA2F7),
-                    Color(0xFFBB9AF7),
-                    Color(0xFFE0AF68),
-                    Color(0xFF7DCFFF),
-                    Color(0xFF7AA2F7),
-                ),
+    val color = themeAccentColor(key, dark)
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(themeBrush(key, dark))
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) CouiTheme.colors.onSurface else CouiTheme.colors.outlineVariant,
+                shape,
             )
-            "mono" -> Brush.linearGradient(listOf(Color.White, Color(0xFF151B23)))
-            else -> Brush.linearGradient(listOf(themeAccentColor(key, dark), themeAccentColor(key, dark)))
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            CouiGlyph(
+                CouiIcon.Check,
+                tint = if (color.luminanceIsDark()) Color.White else Color.Black,
+                size = 16,
+            )
         }
     }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(50.dp),
-    ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(brush)
-                .border(
-                    if (selected) 2.dp else 1.dp,
-                    if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                    CircleShape,
-                )
-                .padding(if (selected) 3.dp else 0.dp)
-                .clickableNoRipple(onClick),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            when (key) {
-                "mono" -> "黑白"
-                "dynamic" -> "系统"
-                else -> themePresetLabel(key)
-            },
-            fontSize = 9.sp,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+}
+
+/** 色块统一用一点上浅下深的渐变，纯色块在深色主题里会显得死板。 */
+private fun themeBrush(key: String, dark: Boolean): Brush = when (key) {
+    "dynamic" -> Brush.sweepGradient(
+        listOf(
+            Color(0xFF7AA2F7),
+            Color(0xFFBB9AF7),
+            Color(0xFFE0AF68),
+            Color(0xFF7DCFFF),
+            Color(0xFF7AA2F7),
+        ),
+    )
+    "mono" -> Brush.linearGradient(listOf(Color(0xFFF4F5F7), Color(0xFF23272E)))
+    else -> {
+        val color = themeAccentColor(key, dark)
+        Brush.linearGradient(listOf(lerp(color, Color.White, 0.22f), color))
     }
+}
+
+/** 选色卡片里的预览：一条自己的气泡 + 一行控件，全部用草稿色。 */
+@Composable
+private fun ThemePreview(key: String) {
+    val dark = CouiTheme.colors.dark
+    val accent = themeAccentColor(key, dark)
+    val onAccent = if (accent.luminanceIsDark()) Color.White else Color.Black
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CouiTheme.colors.surfaceVariant)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    Modifier.width(96.dp).height(5.dp).clip(CircleShape)
+                        .background(onAccent.copy(alpha = 0.85f)),
+                )
+                Box(
+                    Modifier.width(62.dp).height(5.dp).clip(CircleShape)
+                        .background(onAccent.copy(alpha = 0.45f)),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.weight(1f).height(6.dp).clip(CircleShape)
+                    .background(CouiTheme.colors.onSurfaceVariant.copy(alpha = 0.25f)),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(accent)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Aa", style = CouiTheme.type.labelSmall, color = onAccent)
+            }
+        }
+        Text(themePresetLabel(key), style = CouiTheme.type.labelSmall, color = Coui.label())
+    }
+}
+
+/** 选色卡片：预览 + 同一块网格继续换色，点「应用」才真正写回设置。 */
+@Composable
+private fun ThemeColorDialog(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("主题色", style = CouiTheme.type.title, color = CouiTheme.colors.onSurface)
+        },
+        text = {
+            Column {
+                ThemePreview(draft)
+                Spacer(Modifier.height(16.dp))
+                ThemeColorGrid(
+                    keys = themePresetKeys(),
+                    selected = draft,
+                    onPick = onDraftChange,
+                )
+            }
+        },
+        dismissButton = {
+            CouiActionButton("取消", onClick = onDismiss)
+        },
+        confirmButton = {
+            CouiActionButton("应用", primary = true, onClick = { onApply(draft) })
+        },
+    )
 }
 
 @Composable

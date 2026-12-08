@@ -521,6 +521,41 @@ fun CouiSwitchRow(
 
 /* ------------------------------------------------------------ text button */
 
+/** 弹窗底部操作按钮：胶囊形，主操作用强调色填充（对齐 COUI Dialog 的 action 规范）。 */
+@Composable
+fun CouiActionButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier
+            .clip(shape)
+            .then(
+                when {
+                    !enabled -> Modifier
+                    primary -> Modifier.background(Coui.accent())
+                    else -> Modifier
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) {
+        CouiText(
+            text,
+            style = CouiTheme.type.label,
+            color = when {
+                !enabled -> Coui.label()
+                primary -> Coui.onAccent()
+                else -> Coui.accent()
+            },
+        )
+    }
+}
+
 @Composable
 fun CouiTextButton(
     text: String,
