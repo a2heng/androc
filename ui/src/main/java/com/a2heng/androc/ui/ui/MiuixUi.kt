@@ -2,6 +2,25 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,188 +111,35 @@ enum class CouiIcon {
 
 @Composable
 fun CouiGlyph(icon: CouiIcon, tint: Color = Coui.label(), size: Int = 18, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size.dp)) {
-        val w = this.size.width
-        val h = this.size.height
-        // 0.12 在 18dp 下接近 2.2px，偏粗；0.09 ≈ 1.6px，接近 Material 图标的粗细
-        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
-        when (icon) {
-            CouiIcon.ArrowDown -> {
-                drawLine(tint, Offset(w * 0.22f, h * 0.38f), Offset(w * 0.5f, h * 0.66f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.5f, h * 0.66f), Offset(w * 0.78f, h * 0.38f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Check -> {
-                drawLine(tint, Offset(w * 0.2f, h * 0.52f), Offset(w * 0.42f, h * 0.74f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.42f, h * 0.74f), Offset(w * 0.82f, h * 0.28f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Close -> {
-                drawLine(tint, Offset(w * 0.26f, h * 0.26f), Offset(w * 0.74f, h * 0.74f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.74f, h * 0.26f), Offset(w * 0.26f, h * 0.74f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Back -> {
-                drawLine(tint, Offset(w * 0.62f, h * 0.24f), Offset(w * 0.34f, h * 0.5f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.34f, h * 0.5f), Offset(w * 0.62f, h * 0.76f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Terminal -> {
-                drawRoundRect(
-                    tint, topLeft = Offset(w * 0.16f, h * 0.2f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.6f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.12f),
-                    style = Stroke(width = stroke.width),
-                )
-                drawLine(tint, Offset(w * 0.3f, h * 0.42f), Offset(w * 0.42f, h * 0.5f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.42f, h * 0.5f), Offset(w * 0.3f, h * 0.58f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.5f, h * 0.58f), Offset(w * 0.68f, h * 0.58f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Lock -> {
-                drawRoundRect(
-                    tint, topLeft = Offset(w * 0.24f, h * 0.44f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.38f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.1f),
-                    style = Stroke(width = stroke.width),
-                )
-                drawArc(
-                    tint, startAngle = 180f, sweepAngle = 180f, useCenter = false,
-                    topLeft = Offset(w * 0.34f, h * 0.2f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.32f, h * 0.4f),
-                    style = Stroke(width = stroke.width, cap = StrokeCap.Round),
-                )
-            }
-            CouiIcon.Delete -> {
-                // 标准垃圾桶：提手 + 盖线 + 略微收窄的桶身 + 两条内线。
-                drawLine(tint, Offset(w * 0.2f, h * 0.28f), Offset(w * 0.8f, h * 0.28f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.4f, h * 0.2f), Offset(w * 0.6f, h * 0.2f), stroke.width, StrokeCap.Round)
-                val body = Path().apply {
-                    moveTo(w * 0.3f, h * 0.34f)
-                    lineTo(w * 0.7f, h * 0.34f)
-                    lineTo(w * 0.66f, h * 0.8f)
-                    quadraticTo(w * 0.655f, h * 0.86f, w * 0.6f, h * 0.86f)
-                    lineTo(w * 0.4f, h * 0.86f)
-                    quadraticTo(w * 0.345f, h * 0.86f, w * 0.34f, h * 0.8f)
-                    close()
-                }
-                drawPath(body, tint, style = Stroke(width = stroke.width, join = StrokeJoin.Round))
-                drawLine(tint, Offset(w * 0.44f, h * 0.44f), Offset(w * 0.45f, h * 0.74f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.56f, h * 0.44f), Offset(w * 0.55f, h * 0.74f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.CheckCircle -> {
-                drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke.width))
-                drawLine(tint, Offset(w * 0.34f, h * 0.5f), Offset(w * 0.46f, h * 0.64f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.46f, h * 0.64f), Offset(w * 0.68f, h * 0.38f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.ChevronRight -> {
-                drawLine(tint, Offset(w * 0.4f, h * 0.26f), Offset(w * 0.64f, h * 0.5f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.64f, h * 0.5f), Offset(w * 0.4f, h * 0.74f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Server -> {
-                val barW = w * 0.56f
-                val barH = h * 0.1f
-                for (i in 0..2) {
-                    drawRoundRect(
-                        tint,
-                        topLeft = Offset((w - barW) / 2f, h * (0.26f + i * 0.22f)),
-                        size = androidx.compose.ui.geometry.Size(barW, barH),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f),
-                    )
-                }
-            }
-            CouiIcon.More -> {
-                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.26f))
-                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.5f))
-                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.74f))
-            }
-            CouiIcon.Scan -> {
-                val l = w * 0.16f
-                val r = w * 0.84f
-                val t = h * 0.16f
-                val b = h * 0.84f
-                val arm = w * 0.18f
-                for (corner in listOf(
-                    floatArrayOf(l, t, 1f, 1f), floatArrayOf(r, t, -1f, 1f),
-                    floatArrayOf(l, b, 1f, -1f), floatArrayOf(r, b, -1f, -1f),
-                )) {
-                    val x = corner[0]
-                    val y = corner[1]
-                    val dx = corner[2]
-                    val dy = corner[3]
-                    drawLine(tint, Offset(x, y), Offset(x + arm * dx, y), stroke.width, StrokeCap.Round)
-                    drawLine(tint, Offset(x, y), Offset(x, y + arm * dy), stroke.width, StrokeCap.Round)
-                }
-                drawLine(tint, Offset(w * 0.26f, h * 0.5f), Offset(w * 0.74f, h * 0.5f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Camera -> {
-                drawRoundRect(
-                    tint, topLeft = Offset(w * 0.14f, h * 0.3f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.5f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.1f),
-                    style = Stroke(width = stroke.width),
-                )
-                drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.5f, h * 0.55f), style = Stroke(width = stroke.width))
-                drawLine(tint, Offset(w * 0.34f, h * 0.3f), Offset(w * 0.4f, h * 0.2f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.4f, h * 0.2f), Offset(w * 0.6f, h * 0.2f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.6f, h * 0.2f), Offset(w * 0.66f, h * 0.3f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Link -> {
-                rotate(45f, Offset(w * 0.5f, h * 0.5f)) {
-                    // 两个完整的环：轴向重叠约 40%，再沿垂直方向各错开 0.03，
-                    // 交叠区域自然形成一个椭圆轨道，读起来是扣在一起的两节链子。
-                    drawRoundRect(
-                        tint, topLeft = Offset(w * 0.18f, h * 0.32f),
-                        size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
-                        style = Stroke(width = stroke.width),
-                    )
-                    drawRoundRect(
-                        tint, topLeft = Offset(w * 0.42f, h * 0.38f),
-                        size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.3f),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.15f),
-                        style = Stroke(width = stroke.width),
-                    )
-                }
-            }
-            CouiIcon.Wifi -> {
-                // 同心扇形：两段弧和圆点共用同一个圆心，半径等距，否则看起来
-                // 像少画了一笔、间距不匀。
-                val cx = w * 0.5f
-                val cy = h * 0.78f
-                for (r in floatArrayOf(h * 0.2f, h * 0.35f, h * 0.5f)) {
-                    drawArc(
-                        tint, startAngle = 225f, sweepAngle = 90f, useCenter = false,
-                        topLeft = Offset(cx - r, cy - r),
-                        size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
-                        style = Stroke(width = stroke.width, cap = StrokeCap.Round),
-                    )
-                }
-                drawCircle(tint, radius = w * 0.06f, center = Offset(cx, cy))
-            }
-            CouiIcon.Cloud -> {
-                // 只画外轮廓：三个圆叠在内部会露出交叉的线，看起来是乱的
-                val path = Path().apply {
-                    moveTo(w * 0.18f, h * 0.66f)
-                    cubicTo(w * 0.04f, h * 0.66f, w * 0.04f, h * 0.46f, w * 0.2f, h * 0.46f)
-                    cubicTo(w * 0.16f, h * 0.28f, w * 0.36f, h * 0.22f, w * 0.44f, h * 0.34f)
-                    cubicTo(w * 0.5f, h * 0.16f, w * 0.74f, h * 0.2f, w * 0.72f, h * 0.4f)
-                    cubicTo(w * 0.9f, h * 0.38f, w * 0.94f, h * 0.6f, w * 0.8f, h * 0.66f)
-                    close()
-                }
-                drawPath(path, tint, style = Stroke(width = stroke.width, join = StrokeJoin.Round))
-            }
-            CouiIcon.Phone -> {
-                drawRoundRect(
-                    tint, topLeft = Offset(w * 0.3f, h * 0.14f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.72f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.1f),
-                    style = Stroke(width = stroke.width),
-                )
-                drawLine(tint, Offset(w * 0.44f, h * 0.76f), Offset(w * 0.56f, h * 0.76f), stroke.width, StrokeCap.Round)
-            }
-            CouiIcon.Send -> {
-                drawLine(tint, Offset(w * 0.22f, h * 0.78f), Offset(w * 0.78f, h * 0.22f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.44f, h * 0.22f), Offset(w * 0.78f, h * 0.22f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.78f, h * 0.56f), stroke.width, StrokeCap.Round)
-            }
-        }
-    }
+    // 全部用官方矢量图标，不再自绘。
+    top.yukonga.miuix.kmp.basic.Icon(
+        imageVector = icon.vector(),
+        contentDescription = null,
+        modifier = modifier.size(size.dp),
+        tint = tint,
+    )
+}
+
+/** CouiIcon → 官方 Material 矢量图标（语义保持不变）。 */
+private fun CouiIcon.vector(): androidx.compose.ui.graphics.vector.ImageVector = when (this) {
+    CouiIcon.ArrowDown -> Icons.Rounded.KeyboardArrowDown
+    CouiIcon.Check -> Icons.Rounded.Check
+    CouiIcon.Close -> Icons.Rounded.Close
+    CouiIcon.Back -> Icons.AutoMirrored.Rounded.ArrowBack
+    CouiIcon.Terminal -> Icons.Rounded.Terminal
+    CouiIcon.Lock -> Icons.Rounded.Lock
+    CouiIcon.Delete -> Icons.Rounded.DeleteOutline
+    CouiIcon.CheckCircle -> Icons.Rounded.CheckCircle
+    CouiIcon.More -> Icons.Rounded.MoreVert
+    CouiIcon.Server -> Icons.Rounded.Dns
+    CouiIcon.ChevronRight -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    CouiIcon.Scan -> Icons.Rounded.QrCodeScanner
+    CouiIcon.Camera -> Icons.Rounded.PhotoCamera
+    CouiIcon.Link -> Icons.Rounded.Link
+    CouiIcon.Wifi -> Icons.Rounded.Wifi
+    CouiIcon.Cloud -> Icons.Rounded.Cloud
+    CouiIcon.Phone -> Icons.Rounded.PhoneAndroid
+    CouiIcon.Send -> Icons.AutoMirrored.Rounded.Send
 }
 
 /* -------------------------------------------------------------------- text */
@@ -737,6 +603,7 @@ fun CouiSegmented(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     if (labels.isEmpty()) return
     top.yukonga.miuix.kmp.basic.TabRow(
@@ -744,6 +611,8 @@ fun CouiSegmented(
         selectedTabIndex = selectedIndex.coerceIn(labels.indices),
         onTabSelected = onSelected,
         modifier = modifier,
+        height = if (compact) 32.dp else 40.dp,
+        itemSpacing = if (compact) 4.dp else 9.dp,
     )
 }
 

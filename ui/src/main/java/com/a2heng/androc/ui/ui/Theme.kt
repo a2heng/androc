@@ -250,8 +250,8 @@ fun OcTheme(
         else -> systemDark
     }
     val context = LocalContext.current
-    // 主题色只随模式/预设变化重算，避免每次重组都新建 ColorScheme。
-    val colors: ColorScheme = androidx.compose.runtime.remember(dark, themeMode, customColor) {
+    // 强调色随模式/预设变化；中性色统一交给 Miuix。
+    val baseColors: ColorScheme = androidx.compose.runtime.remember(dark, themeMode, customColor) {
         when {
             themeMode == "custom" && customColor != null ->
                 if (dark) darkPreset(customColor) else lightPreset(customColor)
@@ -260,6 +260,25 @@ fun OcTheme(
             dark -> DarkAccents[themeMode]?.let(::darkPreset) ?: MonoDark
             else -> LightAccents[themeMode]?.let(::lightPreset) ?: MonoLight
         }
+    }
+    val miuixColors = androidx.compose.runtime.remember(dark, baseColors.primary) {
+        if (dark) {
+            top.yukonga.miuix.kmp.theme.darkColorScheme(primary = baseColors.primary)
+        } else {
+            top.yukonga.miuix.kmp.theme.lightColorScheme(primary = baseColors.primary)
+        }
+    }
+    // Material 的中性色也跟 Miuix 走，页面背景/卡片两边完全一致。
+    val colors: ColorScheme = androidx.compose.runtime.remember(baseColors, miuixColors) {
+        baseColors.copy(
+            background = miuixColors.background,
+            onBackground = miuixColors.onBackground,
+            surface = miuixColors.surface,
+            onSurface = miuixColors.onSurface,
+            surfaceVariant = miuixColors.surfaceVariant,
+            onSurfaceVariant = miuixColors.onSurfaceSecondary,
+            outlineVariant = miuixColors.outline,
+        )
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
