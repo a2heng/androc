@@ -647,103 +647,6 @@ fun CouiSpinner(size: Int = 16, color: Color = Coui.accent()) {
     }
 }
 
-/* ------------------------------------------------------------------ dialog */
-
-@Composable
-fun CouiDialog(
-    title: String,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val shape = RoundedCornerShape(Coui.radiusDialog)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(CouiTheme.colors.surface)
-                    .border(1.dp, CouiTheme.colors.outlineVariant, shape)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                CouiText(title, style = CouiTheme.type.title)
-                Spacer(Modifier.height(12.dp))
-                content()
-            }
-        }
-    }
-}
-
-/* -------------------------------------------------------------------- chip */
-
-@Composable
-fun CouiChip(
-    text: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier
-            .clip(shape)
-            .background(
-                if (selected) CouiTheme.colors.accent else CouiTheme.colors.surfaceVariant,
-            )
-            .border(
-                1.dp,
-                if (selected) CouiTheme.colors.accent else CouiTheme.colors.outlineVariant,
-                shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    ) {
-        CouiText(
-            text,
-            style = CouiTheme.type.label,
-            color = if (selected) CouiTheme.colors.onAccent else CouiTheme.colors.onSurface,
-        )
-    }
-}
-
-/** COUI 的细进度条（不确定态，用于首次启动/解压）。 */
-@Composable
-fun CouiProgressBar(modifier: Modifier = Modifier) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "coui-progress")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1100),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-        ),
-        label = "coui-progress-phase",
-    )
-    val track = CouiTheme.colors.surfaceVariant
-    val accent = CouiTheme.colors.accent
-    androidx.compose.foundation.Canvas(
-        modifier
-            .fillMaxWidth()
-            .height(3.dp)
-            .clip(RoundedCornerShape(2.dp)),
-    ) {
-        drawRect(track)
-        val w = size.width * 0.36f
-        val x = (size.width + w) * phase - w
-        drawRoundRect(
-            color = accent,
-            topLeft = androidx.compose.ui.geometry.Offset(x, 0f),
-            size = androidx.compose.ui.geometry.Size(w, size.height),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
-        )
-    }
-}
-
 /* -------------------------------------------------------------- segmented */
 
 /**
@@ -843,34 +746,11 @@ fun CouiLoadingDialog(
     text: String,
     onCancel: (() -> Unit)? = null,
 ) {
-    Dialog(
-        onDismissRequest = { onCancel?.invoke() },
-        properties = androidx.compose.ui.window.DialogProperties(
-            dismissOnBackPress = onCancel != null,
-            dismissOnClickOutside = false,
-        ),
-    ) {
-        CouiCard(Modifier.width(220.dp), opaque = true) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CouiSpinner(size = 30)
-                Spacer(Modifier.height(14.dp))
-                CouiText(
-                    text,
-                    style = CouiTheme.type.bodySmall,
-                    color = CouiTheme.colors.onSurfaceVariant,
-                )
-                if (onCancel != null) {
-                    Spacer(Modifier.height(10.dp))
-                    CouiTextButton("取消", filled = false, onClick = onCancel)
-                }
-            }
-        }
-    }
+    com.itos.coui.dialog.LoadingDialog(
+        visible = true,
+        message = text,
+        onDismissRequest = onCancel,
+    )
 }
 
 /** 和 CouiField 同高（48dp）的次级按钮，用来把「扫码」对齐到端口/协议输入框。 */
