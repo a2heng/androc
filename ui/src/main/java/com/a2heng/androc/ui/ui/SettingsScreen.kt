@@ -197,15 +197,14 @@ fun SettingsScreen(model: AppModel) {
             // ------------------------------------------------------------ 聊天
             SettingGroup(title = "聊天") {
                 SettingLabel("运行中发送消息时")
-                ChoiceTiles(
-                    titles = listOf("steer", "queue", "中断后发送"),
-                    subtitles = listOf("下一步前插入", "本轮结束后", "先中断再发"),
-                    selected = when (model.sendMode) {
+                CouiSegmented(
+                    labels = listOf("引导", "排队", "中断后发送"),
+                    selectedIndex = when (model.sendMode) {
                         "queue" -> 1
                         "interrupt" -> 2
                         else -> 0
                     },
-                    onSelect = {
+                    onSelected = {
                         model.updateSendMode(
                             when (it) {
                                 1 -> "queue"
@@ -214,18 +213,18 @@ fun SettingsScreen(model: AppModel) {
                             },
                         )
                     },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
                 SettingsDivider()
                 SettingLabel("聊天显示")
-                ChoiceTiles(
-                    titles = listOf("小", "中", "大"),
-                    subtitles = listOf("两行", "四行", "六行"),
-                    selected = when (model.detailLevel) {
+                CouiSegmented(
+                    labels = listOf("小", "中", "大"),
+                    selectedIndex = when (model.detailLevel) {
                         "compact" -> 0
                         "full" -> 1
                         else -> 2
                     },
-                    onSelect = {
+                    onSelected = {
                         model.updateDetailLevel(
                             when (it) {
                                 0 -> "compact"
@@ -234,14 +233,15 @@ fun SettingsScreen(model: AppModel) {
                             },
                         )
                     },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
                 SettingsDivider()
                 SettingLabel("气泡位置")
-                ChoiceTiles(
-                    titles = listOf("底部", "顶部"),
-                    subtitles = listOf("右下角对齐", "右上角对齐"),
-                    selected = if (model.bubblePosition == "top") 1 else 0,
-                    onSelect = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
+                CouiSegmented(
+                    labels = listOf("底部", "顶部"),
+                    selectedIndex = if (model.bubblePosition == "top") 1 else 0,
+                    onSelected = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             }
 
@@ -285,17 +285,19 @@ fun SettingsScreen(model: AppModel) {
                     SettingsDivider()
                     SettingLabel("透明度")
                     val opacityKeys = listOf("very", "semi", "solid")
-                    ChoiceTiles(
-                        titles = listOf("极透明", "半透明", "不透明"),
-                        selected = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
-                        onSelect = { model.updateOverlayOpacity(opacityKeys[it]) },
+                    CouiSegmented(
+                        labels = listOf("极透明", "半透明", "不透明"),
+                        selectedIndex = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
+                        onSelected = { model.updateOverlayOpacity(opacityKeys[it]) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                     SettingLabel("颜色")
                     val styleKeys = listOf("black", "white", "follow")
-                    ChoiceTiles(
-                        titles = listOf("黑色", "白色", "跟随主题"),
-                        selected = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
-                        onSelect = { model.updateOverlayStyle(styleKeys[it]) },
+                    CouiSegmented(
+                        labels = listOf("黑色", "白色", "跟随主题"),
+                        selectedIndex = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
+                        onSelected = { model.updateOverlayStyle(styleKeys[it]) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -422,25 +424,6 @@ private fun SettingLabel(text: String) {
 @Composable
 private fun Chevron() {
     CouiGlyph(CouiIcon.ChevronRight, tint = CouiTheme.colors.onSurfaceVariant, size = 16)
-}
-
-/**
- * 设置组里的方块磁贴：外层留出和 COUI 列表行一致的 16dp。
- */
-@Composable
-private fun ChoiceTiles(
-    titles: List<String>,
-    subtitles: List<String> = emptyList(),
-    selected: Int,
-    onSelect: (Int) -> Unit,
-) {
-    CouiChoiceTiles(
-        titles = titles,
-        subtitles = subtitles,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-    )
 }
 
 /** 外观磁贴：整块铺满对应外观的颜色（用户嫌小圆点太小气），文字压在底部遮罩上。 */

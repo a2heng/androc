@@ -1517,12 +1517,10 @@ private fun ChatStatusBar(
         StatusIcon(Icons.Outlined.AccountTree, "Git", onGit)
         StatusIcon(Icons.Rounded.FolderOpen, "文件", onFiles)
         StatusIcon(Icons.Rounded.Terminal, "终端", onTerminal)
-        if (costLabel != null) {
-            StatusChip2("花费", costLabel)
-        } else if (goLabel != null) {
-            StatusChip2("Go", goLabel, goColor, onClick = onUsage)
-        } else {
-            StatusChip2("花费", "—")
+        // 两个值都预留固定宽度：花费和 Go 的位数变化不会挤动整排。
+        StatusChip2("花费", costLabel ?: formatCost(0.0), valueWidth = 48.dp)
+        if (resolvedModel(model)?.providerID == "opencode-go") {
+            StatusChip2("Go", goLabel ?: "0.0%", goColor, onClick = onUsage, valueWidth = 34.dp)
         }
     }
 
@@ -1629,13 +1627,14 @@ private fun TokenInline(tokens: Tokens?, onClick: (() -> Unit)? = null) {
 private fun StatusChip2(
     title: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = CouiTheme.colors.onSurface,
     onClick: (() -> Unit)? = null,
+    valueWidth: androidx.compose.ui.unit.Dp? = null,
 ) {
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(AndrocColor.Medium, RoundedCornerShape(10.dp))
+            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1645,7 +1644,7 @@ private fun StatusChip2(
             title,
             fontSize = 8.sp,
             lineHeight = 9.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Coui.label(),
             maxLines = 1,
             softWrap = false,
         )
@@ -1656,6 +1655,8 @@ private fun StatusChip2(
             color = valueColor,
             maxLines = 1,
             softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = if (valueWidth != null) Modifier.width(valueWidth) else Modifier,
         )
     }
 }

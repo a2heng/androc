@@ -154,25 +154,20 @@ fun ModelPickerSheet(
                                                 color = Coui.label(),
                                             )
                                             Spacer(Modifier.height(6.dp))
-                                            Row(
-                                                Modifier.horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                VariantChip(
-                                                    "默认",
-                                                    selected = selected?.variant == null,
-                                                ) {
-                                                    onPick(entry.ref.copy(variant = null))
-                                                }
-                                                entry.variants.forEach { v ->
-                                                    VariantChip(
-                                                        variantLabel(v),
-                                                        selected = selected?.variant == v,
-                                                    ) {
-                                                        onPick(entry.ref.copy(variant = v))
-                                                    }
-                                                }
-                                            }
+                                            val variantLabels = listOf("默认") + entry.variants.map { variantLabel(it) }
+                                            CouiSegmented(
+                                                labels = variantLabels,
+                                                selectedIndex = selected?.variant
+                                                    ?.let { v -> entry.variants.indexOf(v) + 1 } ?: 0,
+                                                onSelected = { index ->
+                                                    onPick(
+                                                        entry.ref.copy(
+                                                            variant = if (index == 0) null
+                                                            else entry.variants[index - 1],
+                                                        ),
+                                                    )
+                                                },
+                                            )
                                         }
                                     }
                                 }
@@ -189,22 +184,3 @@ fun ModelPickerSheet(
     )
 }
 
-/** 弹窗里的小分组卡片由 Coui.kt 的 CouiGroup 提供。 */
-
-@Composable
-private fun VariantChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(percent = 50)
-    androidx.compose.foundation.layout.Box(
-        Modifier
-            .clip(shape)
-            .background(if (selected) Coui.accent() else CouiTheme.colors.container)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        CouiText(
-            label,
-            style = CouiTheme.type.labelSmall,
-            color = if (selected) Coui.onAccent() else CouiTheme.colors.onSurface,
-        )
-    }
-}
