@@ -685,15 +685,22 @@ internal fun LiveBubble(
         } else if (sending) {
             // 重试/网络抖动只在这里显示，不占消息列表：位置固定，不会把上面的卡片顶来顶去。
             // 左边是正常状态（思考中 / 第 N 步 / 执行工具），右边是尝试性的网络状态。
-            val retry = model.messages.lastOrNull()?.takeIf { it.isAssistant && it.retryAttempt != null }
+            val retryMsg = model.messages.lastOrNull()?.takeIf { it.isAssistant && it.retryAttempt != null }
             var now by remember { mutableStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(retry?.retryAt) {
-                if (retry != null) {
+            LaunchedEffect(retryMsg?.retryAt) {
+                if (retryMsg != null) {
                     while (true) {
                         delay(1000)
                         now = System.currentTimeMillis()
                     }
                 }
+            }
+            // 服务端的 retry 字段可能在一轮重试成功后仍然残留在最后一条消息上。
+            // 只把它当成「预定重试时间还没到」的瞬时状态：到点后（或已有内容时）不再显示。
+            val retry = retryMsg?.takeIf { m ->
+                val at = m.retryAt
+                if (at != null) now < at + 2_000
+                else m.text.isBlank() && m.parts.isEmpty()
             }
             val network = if (retry != null) {
                 buildString {

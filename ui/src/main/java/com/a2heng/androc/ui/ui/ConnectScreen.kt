@@ -171,16 +171,26 @@ fun ConnectScreen(model: AppModel) {
             }
             Spacer(Modifier.height(24.dp))
 
-            CouiChoiceTiles(
-                titles = modes.map { it.label },
-                selected = modes.indexOf(selected),
-                onSelect = { index ->
-                    if (busy) model.cancelConnect()
-                    mode = modes[index]
-                    formError = null
-                    if (model.connectionError != null) model.cancelConnect()
-                },
-            )
+            // 模式切换用一排 COUI 胶囊：选中的走 Primary 填色。
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                modes.forEachIndexed { index, item ->
+                    com.itos.coui.button.Button(
+                        modifier = Modifier.weight(1f),
+                        text = item.label,
+                        onClick = {
+                            if (busy) model.cancelConnect()
+                            mode = item
+                            formError = null
+                            if (model.connectionError != null) model.cancelConnect()
+                        },
+                        style = if (index == modes.indexOf(selected)) {
+                            com.itos.coui.button.CouiButtonStyle.Primary
+                        } else {
+                            com.itos.coui.button.CouiButtonStyle.Secondary
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.height(18.dp))
 
             when (selected) {

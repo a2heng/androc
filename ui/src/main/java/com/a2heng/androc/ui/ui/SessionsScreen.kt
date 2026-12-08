@@ -111,7 +111,13 @@ fun SessionsScreen(
             nowMs = System.currentTimeMillis()
         }
     }
-    val running = remember(list, model.activeIds, nowMs) { list.filter { model.isHot(it.id, nowMs) } }
+    val running = remember(list, model.activeIds, model.activeSince, nowMs) {
+        list.filter { model.isHot(it.id, nowMs) }
+            // 固定按「第一次变活跃的时间」排：服务端按 updated 排序，两个活跃会话会互相换位。
+            .sortedWith { a, b ->
+                (model.activeSince[b.id] ?: 0L).compareTo(model.activeSince[a.id] ?: 0L)
+            }
+    }
     val rest = remember(list, model.activeIds, nowMs) { list.filterNot { model.isHot(it.id, nowMs) } }
     // 没有运行中的会话时，顶部用「最近」补位，避免一大片空白
     val recent = remember(rest, running) { if (running.isEmpty()) rest.take(3) else emptyList() }
