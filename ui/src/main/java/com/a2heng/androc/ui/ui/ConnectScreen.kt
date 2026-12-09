@@ -17,7 +17,6 @@ import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -734,20 +733,12 @@ fun ConnectScreen(model: AppModel) {
     }
 
     if (model.pairing) {
-        val shape = RoundedCornerShape(24.dp)
-        androidx.compose.ui.window.Dialog(
+        top.yukonga.miuix.kmp.overlay.OverlayDialog(
+            show = true,
             onDismissRequest = { model.cancelPairing() },
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-            ),
+            insideMargin = androidx.compose.ui.unit.DpSize(24.dp, 22.dp),
         ) {
             Column(
-                Modifier
-                    .clip(shape)
-                    .background(MiuixTheme.colorScheme.surface)
-                    .border(1.dp, MiuixTheme.colorScheme.dividerLine, shape)
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 28.dp)
@@ -766,20 +757,12 @@ fun ConnectScreen(model: AppModel) {
         }
     }
     if (model.connecting && !model.pairing && selected == LoginMode.Local) {
-        val shape = RoundedCornerShape(24.dp)
-        androidx.compose.ui.window.Dialog(
+        top.yukonga.miuix.kmp.overlay.OverlayDialog(
+            show = true,
             onDismissRequest = { model.cancelConnect() },
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-            ),
+            insideMargin = androidx.compose.ui.unit.DpSize(24.dp, 22.dp),
         ) {
             Column(
-                Modifier
-                    .clip(shape)
-                    .background(MiuixTheme.colorScheme.surface)
-                    .border(1.dp, MiuixTheme.colorScheme.dividerLine, shape)
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 28.dp)
