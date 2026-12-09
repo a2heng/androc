@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.basic.Icon
 import java.text.SimpleDateFormat
@@ -187,6 +188,70 @@ fun MonoText(
         fontSize = size.sp,
         color = color,
     )
+}
+
+/**
+ * 弹出菜单/选择列表的一行。
+ * Miuix 的列表项最小高度是 56dp，DropdownImpl 又给首尾各加 20dp，
+ * 用在短菜单里会显得上下各多一行；菜单场景统一用这个紧凑行。
+ */
+@Composable
+fun CompactMenuRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol? = null,
+    summary: String? = null,
+    selected: Boolean = false,
+    showCheck: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
+                else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Symbol(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                style = MiuixTheme.textStyles.body1,
+                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    summary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (selected && showCheck) {
+            Symbol(
+                MiuixIcons.Symbol.Ok,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MiuixTheme.colorScheme.primary,
+            )
+        }
+    }
 }
 
 @Composable

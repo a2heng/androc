@@ -19,7 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.AiWriting
+import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Info
@@ -52,8 +53,8 @@ fun toolIcon(name: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when (
     // 读取 = 书（比文件图标更好认，也不跟「新建文件」混）
     "read", "cat" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Book
     // 新建文件：用文件符号，不用「正在写」的编辑符号
-    "write", "create" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.File
-    "edit", "patch", "multiedit" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Edit
+    "write", "create" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.HtmlViewer
+    "edit", "patch", "multiedit" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.AiWriting
     "glob", "grep", "search", "find" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Search
     "webfetch", "fetch", "websearch" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Link
     // 子任务

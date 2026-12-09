@@ -19,7 +19,7 @@ import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Wifi73Bars
+import top.yukonga.miuix.kmp.icon.symbol.Wlan
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -43,7 +43,7 @@ fun ServerMenu(
                 item.url,
                 when (item.kind) {
                     ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-                    ConnectionKind.Lan -> MiuixIcons.Symbol.Wifi73Bars
+                    ConnectionKind.Lan -> MiuixIcons.Symbol.Wlan
                     ConnectionKind.Local -> MiuixIcons.Symbol.Phone
                 },
             )
@@ -67,29 +67,16 @@ fun ServerMenu(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                 )
                 items.forEach { (value, label) ->
-                    BasicComponent(
-                        title = label,
-                        modifier = Modifier.background(
-                            if (value == model.serverUrl) {
-                                MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
-                            } else {
-                                androidx.compose.ui.graphics.Color.Transparent
-                            },
-                        ),
-                        insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 16.dp,
-                            vertical = 6.dp,
-                        ),
-                        startAction = icons[value]?.let { symbol ->
-                            {
-                                Symbol(
-                                    symbol = symbol,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                )
-                            }
-                        },
+                    // 登录页是另一个动作，和服务器列表分开
+                    if (value == LOGIN) {
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                    }
+                    CompactMenuRow(
+                        label = label,
+                        icon = icons[value],
+                        selected = value == model.serverUrl,
                         onClick = {
                             onDismiss()
                             if (value == LOGIN) {
@@ -97,18 +84,6 @@ fun ServerMenu(
                             } else {
                                 saved.firstOrNull { it.url == value }?.let { model.switchTo(it) }
                             }
-                        },
-                        endActions = if (value == model.serverUrl) {
-                            {
-                                Symbol(
-                                    MiuixIcons.Symbol.Ok,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MiuixTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            null
                         },
                     )
                 }

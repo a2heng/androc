@@ -1,5 +1,6 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -72,25 +73,15 @@ fun AgentPickerSheet(
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             } else {
-                Card(insideMargin = PaddingValues(0.dp)) {
-                    agents.forEachIndexed { index, item ->
-                        if (index > 0) HorizontalDivider()
-                        val selected = item.id == selectedId
-                        BasicComponent(
-                            title = item.title,
+                Column {
+                    agents.forEach { item ->
+                        CompactMenuRow(
+                            label = item.title,
                             summary = item.description.ifBlank { null },
+                            selected = item.id == selectedId,
+                            // 模式选择不需要对勾，选中行本身有底色
+                            showCheck = false,
                             onClick = { onPick(item.id) },
-                            endActions = if (selected) {
-                                {
-                                    Symbol(
-                                        MiuixIcons.Symbol.Ok,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.primary,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
                         )
                     }
                 }

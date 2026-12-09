@@ -64,8 +64,9 @@ import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Data
+import top.yukonga.miuix.kmp.icon.symbol.Waiting
 import top.yukonga.miuix.kmp.icon.symbol.Install
-import top.yukonga.miuix.kmp.icon.symbol.NewWindow
+import top.yukonga.miuix.kmp.icon.symbol.AddWindow
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
@@ -229,7 +230,7 @@ fun SessionsScreen(
                     Spacer(Modifier.weight(1f))
                     if (firstVisible <= 0) {
                         TopBarCircle(
-                            if (grouped) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Timer,
+                            if (grouped) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Waiting,
                             if (grouped) "按文件夹排序" else "按时间排序",
                             onClick = { model.updateSessionsGroupByFolder(!grouped) },
                         )
@@ -250,7 +251,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 3) {
-                        TopBarCircle(MiuixIcons.Symbol.NewWindow, "新建会话", accent = true, onClick = onNewSession)
+                        TopBarCircle(MiuixIcons.Symbol.AddWindow, "新建会话", accent = true, onClick = onNewSession)
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 4) {
@@ -275,7 +276,7 @@ fun SessionsScreen(
                         val moreItems = buildList {
                             if (firstVisible > 0) {
                                 add("time" to "按时间排序")
-                                add("folder" to "按文件夹排序")
+                                add("folder" to "文件夹排序")
                             }
                             if (firstVisible > 1) add("search" to "搜索")
                             if (firstVisible > 2) add("server" to "切换服务器")
@@ -285,11 +286,11 @@ fun SessionsScreen(
                             if (firstVisible > 6) add("settings" to "设置")
                         }
                         val moreIcons = mapOf(
-                            "time" to MiuixIcons.Symbol.WorldClock,
+                            "time" to MiuixIcons.Symbol.Waiting,
                             "folder" to MiuixIcons.Symbol.Folder,
                             "search" to MiuixIcons.Symbol.Search,
                             "server" to MiuixIcons.Symbol.Data,
-                            "new" to MiuixIcons.Symbol.NewWindow,
+                            "new" to MiuixIcons.Symbol.AddWindow,
                             "files" to MiuixIcons.Symbol.Folder,
                             "terminal" to MiuixIcons.Symbol.Install,
                             "settings" to MiuixIcons.Symbol.Settings,
@@ -305,29 +306,10 @@ fun SessionsScreen(
                             ) {
                                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
                                     moreItems.forEachIndexed { index, (value, label) ->
-                                        top.yukonga.miuix.kmp.basic.BasicComponent(
-                                            title = label,
-                                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                                                horizontal = 16.dp,
-                                                vertical = 4.dp,
-                                            ),
-                                            modifier = Modifier.background(
-                                                if ((value == "folder" && grouped) || (value == "time" && !grouped)) {
-                                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            ),
-                                            startAction = moreIcons[value]?.let { symbol ->
-                                                {
-                                                    top.yukonga.miuix.kmp.symbol.Symbol(
-                                                        symbol = symbol,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp),
-                                                        tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                                    )
-                                                }
-                                            },
+                                        CompactMenuRow(
+                                            label = label,
+                                            icon = moreIcons[value],
+                                            selected = (value == "folder" && grouped) || (value == "time" && !grouped),
                                             onClick = {
                                                 showMore = false
                                                 when (value) {
@@ -341,24 +323,9 @@ fun SessionsScreen(
                                                     "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
                                                 }
                                             },
-                                            endActions = if (
-                                                (value == "folder" && grouped) ||
-                                                (value == "time" && !grouped)
-                                            ) {
-                                                {
-                                                    top.yukonga.miuix.kmp.symbol.Symbol(
-                                                        MiuixIcons.Symbol.Ok,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = MiuixTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
                                         )
                                         // 排序是一个开关，和下面的搜索/服务器/新建等动作不是一类
-                                        if (index == 0) {
+                                        if (index == 1) {
                                             top.yukonga.miuix.kmp.basic.HorizontalDivider(
                                                 Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                                             )
@@ -716,22 +683,9 @@ private fun SessionRow(
                 ) {
                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
                         rowItems.forEach { (value, label) ->
-                            top.yukonga.miuix.kmp.basic.BasicComponent(
-                                title = label,
-                                insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                                    horizontal = 16.dp,
-                                    vertical = 6.dp,
-                                ),
-                                startAction = rowIcons[value]?.let { symbol ->
-                                    {
-                                        Symbol(
-                                            symbol = symbol,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                        )
-                                    }
-                                },
+                            CompactMenuRow(
+                                label = label,
+                                icon = rowIcons[value],
                                 onClick = {
                                     menu = false
                                     when (value) {

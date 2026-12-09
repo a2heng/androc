@@ -6,7 +6,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Wifi73Bars
+import top.yukonga.miuix.kmp.icon.symbol.Wlan
 
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -272,13 +272,12 @@ fun ConnectScreen(model: AppModel) {
                                     maxHeight = 320.dp,
                                 ) {
                                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                                        listOf("http", "https").forEachIndexed { index, option ->
-                                            top.yukonga.miuix.kmp.basic.DropdownImpl(
-                                                text = option,
-                                                optionSize = 2,
-                                                isSelected = lanScheme == option,
-                                                index = index,
-                                                onSelectedIndexChange = {
+                                        listOf("http", "https").forEach { option ->
+                                            CompactMenuRow(
+                                                label = option,
+                                                selected = lanScheme == option,
+                                                showCheck = false,
+                                                onClick = {
                                                     lanSchemeOpen = false
                                                     if (model.connecting || model.connectionError != null) model.cancelConnect()
                                                     lanScheme = option
@@ -597,13 +596,12 @@ fun ConnectScreen(model: AppModel) {
                                         maxHeight = 320.dp,
                                     ) {
                                         top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                                            listOf("https", "http").forEachIndexed { index, option ->
-                                                top.yukonga.miuix.kmp.basic.DropdownImpl(
-                                                    text = option,
-                                                    optionSize = 2,
-                                                    isSelected = remoteScheme == option,
-                                                    index = index,
-                                                    onSelectedIndexChange = {
+                                            listOf("https", "http").forEach { option ->
+                                                CompactMenuRow(
+                                                    label = option,
+                                                    selected = remoteScheme == option,
+                                                    showCheck = false,
+                                                    onClick = {
                                                         remoteSchemeOpen = false
                                                         remoteScheme = option
                                                     },
@@ -1051,7 +1049,7 @@ private fun SavedSection(
                         top.yukonga.miuix.kmp.symbol.Symbol(
                             when (kind) {
                                 ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-                                ConnectionKind.Lan -> MiuixIcons.Symbol.Wifi73Bars
+                                ConnectionKind.Lan -> MiuixIcons.Symbol.Wlan
                                 ConnectionKind.Local -> MiuixIcons.Symbol.Phone
                             },
                             contentDescription = null,

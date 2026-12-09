@@ -626,12 +626,8 @@ private fun FsRow(
             ) {
                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
                     listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
-                        top.yukonga.miuix.kmp.basic.BasicComponent(
-                            title = label,
-                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 16.dp,
-                                vertical = 6.dp,
-                            ),
+                        CompactMenuRow(
+                            label = label,
                             onClick = {
                                 menu = false
                                 when (value) {

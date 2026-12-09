@@ -31,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.symbol.Symbol
@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.SubagentActivity
@@ -164,6 +165,9 @@ private fun CompactPartChip(
     onClick: () -> Unit,
 ) {
     val lineStep = 16.dp
+    // 图标占两行高：宽高都放大，文字在前两行让开它
+    val iconSize = 28.dp
+    val textStart = 38.dp
     // 头部行数由档位决定：即使内容还没到，也按约定行数留出位置并画横线，
     // 这样 shell/edit 卡片出现后不会再因为「命令/文件名到了」抖一下。
     val split = headLines > 0
@@ -223,6 +227,14 @@ private fun CompactPartChip(
                     preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
                     diff = diff,
                 )
+                // 前两行在图标右侧，之后的正文回到整宽
+                val headOccupied = when {
+                    !split -> 0
+                    headList.isEmpty() -> headLines
+                    else -> headList.size
+                }
+                fun previewStartPad(index: Int): Dp =
+                    if (headOccupied + index < 2) textStart else 4.dp
                 Column(
                     Modifier
                         .weight(1f)
@@ -234,11 +246,12 @@ private fun CompactPartChip(
                         // 还没拿到命令/文件名：先把头部占位留出来，横线位置不动
                         Spacer(Modifier.height(lineStep * headLines))
                     }
-                    headList.forEachIndexed { index, line ->
+                    headList.forEach { line ->
                         ClipPreviewLine(
                             text = line,
                             lineStep = lineStep,
-                            startPad = if (index == 0) 18.dp else 4.dp,
+                            // 图标占左侧两行，头部文字整体让开
+                            startPad = textStart,
                             alpha = 0.95f,
                         )
                     }
@@ -246,6 +259,7 @@ private fun CompactPartChip(
                         Box(
                             Modifier
                                 .fillMaxWidth()
+                                .padding(start = textStart - 4.dp)
                                 .height(dividerHeight)
                                 .background(MiuixTheme.colorScheme.outline)
                         )
@@ -280,7 +294,7 @@ private fun CompactPartChip(
                                 ClipPreviewLine(
                                     text = line,
                                     lineStep = lineStep,
-                                    startPad = if (!split && index == 0) 18.dp else 4.dp,
+                                    startPad = previewStartPad(index),
                                     alpha = 0.7f,
                                 )
                             }
@@ -290,7 +304,7 @@ private fun CompactPartChip(
                             ClipPreviewLine(
                                 text = line,
                                 lineStep = lineStep,
-                                startPad = if (!split && index == 0) 18.dp else 4.dp,
+                                startPad = previewStartPad(index),
                                 alpha = 0.9f,
                                 diff = diff,
                             )
@@ -303,8 +317,8 @@ private fun CompactPartChip(
                 }
             }
         }
-        // 图标放在第一行左侧（不单独占一行）
-        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp).size(16.dp)) {
+        // 图标占左侧两行：小卡正好占满，中/大卡站在左上角
+        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 4.dp).size(iconSize)) {
             Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
         }
         // 运行中的 shell：右下角一块角标（不是胶囊）。
@@ -432,7 +446,7 @@ internal fun ReasoningBlock(
     if (detail == "compact" || detail == "full" || detail == "expanded") {
         // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
         CompactPartChip(
-            MiuixIcons.Symbol.Ai,
+            MiuixIcons.Symbol.MemoryFunction,
             text.trim().take(1200),
             MiuixTheme.colorScheme.onSurfaceVariantSummary,
             rate = rate,
@@ -452,7 +466,7 @@ internal fun ReasoningBlock(
         Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Symbol(
-                    MiuixIcons.Symbol.Ai,
+                    MiuixIcons.Symbol.MemoryFunction,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -785,16 +799,21 @@ internal fun ToolBlock(
                 shareName = "shell",
             ) { onOpen(part) }
         } else if (isEditTool) {
-            // edit：卡片只留文件名，行号留给点进去的详情卡；剩下的行全给 diff
+            // edit：第一行文件名，第二行加减行数，横线之后全是 diff
             val total = capsuleLines(detail)
+            val headLines = if (detail == "compact") 1 else 2
             CompactPartChip(
                 toolIcon(part.name),
                 preview,
                 iconTint,
                 rate = rate,
-                previewLines = (total - 1).coerceAtLeast(1),
-                head = tailPath(inputPath),
-                headLines = 1,
+                previewLines = (total - headLines).coerceAtLeast(1),
+                head = if (headLines == 2) {
+                    tailPath(inputPath) + "\n+$addLines −$delLines"
+                } else {
+                    tailPath(inputPath)
+                },
+                headLines = headLines,
                 diff = true,
                 shareText = cardShareText(
                     part.name,
@@ -813,7 +832,8 @@ internal fun ToolBlock(
                 iconTint,
                 rate = rate,
                 previewLines = (total - 1).coerceAtLeast(1),
-                head = tailPath(inputPath),
+                // 第一行是完整路径，而不是只留尾部
+                head = inputPath,
                 headLines = 1,
                 shareText = cardShareText(
                     "write",
