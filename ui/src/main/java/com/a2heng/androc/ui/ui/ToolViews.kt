@@ -19,8 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
 import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Link
@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 /** 不同工具用不同图标，一眼能分清 shell / 读文件 / 编辑 / 搜索 / 网络。 */
 fun toolIcon(name: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when (name.lowercase()) {
     // 统一用 Miuix 官方符号：语义最接近的替代
-    "shell", "bash", "sh", "terminal" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.BlinkingPrompt
+    "shell", "bash", "sh", "terminal" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Install
     // 读取 = 书（比文件图标更好认，也不跟「新建文件」混）
     "read", "cat" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Book
     // 新建文件：用文件符号，不用「正在写」的编辑符号
