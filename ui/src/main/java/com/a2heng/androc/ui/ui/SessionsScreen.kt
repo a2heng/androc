@@ -48,6 +48,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -154,7 +155,7 @@ fun SessionsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(MiuixTheme.colorScheme.surface)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +183,7 @@ fun SessionsScreen(
                                 Icons.Rounded.Search,
                                 contentDescription = null,
                                 modifier = Modifier.size(17.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             Spacer(Modifier.width(8.dp))
                             val focus = remember { FocusRequester() }
@@ -195,10 +196,10 @@ fun SessionsScreen(
                             androidx.compose.foundation.text.BasicTextField(
                                 state = searchState,
                                 lineLimits = TextFieldLineLimits.SingleLine,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                textStyle = MiuixTheme.textStyles.footnote1.copy(
+                                    color = MiuixTheme.colorScheme.onSurface,
                                 ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(focus),
@@ -207,8 +208,8 @@ fun SessionsScreen(
                                         if (searchState.text.isEmpty()) {
                                             Text(
                                                 "搜索会话",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                             )
                                         }
                                         inner()
@@ -408,26 +409,26 @@ private fun RunningHeader(count: Int) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background)
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(8.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
+                .background(MiuixTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
         )
         Spacer(Modifier.size(7.dp))
         Text(
             "活跃",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         Text(
             "$count",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.primary,
         )
     }
 }
@@ -437,7 +438,7 @@ private fun RecentHeader() {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background)
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -445,19 +446,19 @@ private fun RecentHeader() {
             Icons.Rounded.History,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.size(6.dp))
         Text(
             "最近",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
         Text(
             "没有运行中的会话",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
         )
     }
 }
@@ -473,7 +474,7 @@ private fun FolderHeader(dir: String, count: Int, home: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background)
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -481,22 +482,22 @@ private fun FolderHeader(dir: String, count: Int, home: String) {
             Icons.Rounded.Folder,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
-            tint = MaterialTheme.colorScheme.tertiary,
+            tint = MiuixTheme.colorScheme.secondary,
         )
         Spacer(Modifier.size(6.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (label != dir) {
                 Text(
                     dir,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -504,8 +505,8 @@ private fun FolderHeader(dir: String, count: Int, home: String) {
         }
         Text(
             "$count",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -538,8 +539,8 @@ private fun SessionRow(
             .then(
                 if (active) {
                     Modifier
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f), rowShape)
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), rowShape)
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.07f), rowShape)
+                        .border(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.65f), rowShape)
                 } else {
                     Modifier
                 },
@@ -555,8 +556,8 @@ private fun SessionRow(
     ) {
         if (!hideRate) {
             val rate = session.tokens?.hitRate ?: 0.0
-            val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
-            val rateTint = if (rate <= 0.0) MaterialTheme.colorScheme.onSurfaceVariant else rateColor(rate, dark)
+            val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
+            val rateTint = if (rate <= 0.0) MiuixTheme.colorScheme.onSurfaceVariantSummary else rateColor(rate, dark)
             // 左：命中率按钮（整块可点，进入缓存页）
             Surface(
                 color = rateTint.copy(alpha = 0.12f),
@@ -565,7 +566,7 @@ private fun SessionRow(
             ) {
                 Text(
                     rateLabelSafe(rate),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
                     color = rateTint,
                     textAlign = TextAlign.Center,
@@ -580,8 +581,8 @@ private fun SessionRow(
         Column(Modifier.weight(1f)) {
             Text(
                 session.shortTitle,
-                style = if (narrow) MaterialTheme.typography.bodySmall
-                else MaterialTheme.typography.bodyMedium,
+                style = if (narrow) MiuixTheme.textStyles.footnote1
+                else MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
                 fontSize = if (narrow) 11.5.sp else 14.sp,
                 maxLines = 1,
@@ -596,9 +597,9 @@ private fun SessionRow(
                     session.tokens?.let { add(formatTokens(it.input + it.cacheRead) + " tok") }
                     add(formatRelative(session.updated))
                 }.joinToString("  ·  "),
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 fontSize = if (narrow) 9.sp else 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -644,12 +645,12 @@ private fun SessionRow(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                        text = { Text("删除", color = MiuixTheme.colorScheme.error) },
                         leadingIcon = {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = MiuixTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp),
                             )
                         },

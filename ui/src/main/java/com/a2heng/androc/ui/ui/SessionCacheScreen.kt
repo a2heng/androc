@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -106,7 +107,7 @@ fun SessionCacheScreen(
     }
 
     val detail = model.cacheDetail?.takeIf { it.session.id == session.id }
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
 
     Scaffold(
         modifier = if (standalone) {
@@ -132,8 +133,8 @@ fun SessionCacheScreen(
                         Text(session.shortTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "最近缓存状态",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 },
@@ -143,11 +144,11 @@ fun SessionCacheScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MiuixTheme.colorScheme.background,
                 ),
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
     ) { padding ->
         when {
             detail == null && model.cacheDetailLoading -> Box(
@@ -160,11 +161,11 @@ fun SessionCacheScreen(
             ) {
                 Text(
                     model.cacheDetailError ?: "还没有这个会话的缓存数据",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("重新打开这个页面会自动刷新", style = MaterialTheme.typography.labelSmall)
+                Text("重新打开这个页面会自动刷新", style = MiuixTheme.textStyles.footnote2)
             }
 
             else -> CacheDetailBody(detail, dark, padding, model.modelGroupById)
@@ -189,7 +190,7 @@ private fun CacheDetailBody(
     ) {
         item {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -197,23 +198,23 @@ private fun CacheDetailBody(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             rateLabel(detail.rate),
-                            style = MaterialTheme.typography.displaySmall,
+                            style = MiuixTheme.textStyles.title1,
                             fontWeight = FontWeight.Bold,
                             color = color,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             rateColorHint(detail.rate),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.body2,
                             color = color,
                             modifier = Modifier.padding(bottom = 6.dp),
                         )
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("最近一步", style = MaterialTheme.typography.labelSmall)
+                            Text("最近一步", style = MiuixTheme.textStyles.footnote2)
                             Text(
                                 rateLabel(detail.lastRate),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MiuixTheme.textStyles.title4,
                                 color = rateColor(detail.lastRate, dark),
                             )
                         }
@@ -229,8 +230,8 @@ private fun CacheDetailBody(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "${detail.session.model?.let { modelDisplay(it, groups) } ?: "—"} · ${detail.steps.size} 步 · ${formatCost(detail.cost)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -252,14 +253,14 @@ private fun CacheDetailBody(
         }
 
         item {
-            Text("最近 ${minOf(40, detail.steps.size)} 步", style = MaterialTheme.typography.titleSmall)
+            Text("最近 ${minOf(40, detail.steps.size)} 步", style = MiuixTheme.textStyles.subtitle)
         }
         item {
             CacheTrend(detail.steps.takeLast(40), dark)
         }
 
         item {
-            Text("逐步明细", style = MaterialTheme.typography.titleSmall)
+            Text("逐步明细", style = MiuixTheme.textStyles.subtitle)
         }
         items(detail.steps.asReversed(), key = { it.id }) { step ->
             StepRow(step, dark)
@@ -309,21 +310,21 @@ private fun StepRow(step: CacheStep, dark: Boolean) {
             Spacer(Modifier.width(7.dp))
             Text(
                 formatTime(step.time),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.width(62.dp),
             )
             Text(
                 rateLabel(step.rate),
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.SemiBold,
                 color = rateColor(step.rate, dark),
                 modifier = Modifier.width(56.dp),
             )
             Text(
                 "in ${formatTokens(step.tokens.input)} · cache ${formatTokens(step.tokens.cacheRead)} · out ${formatTokens(step.tokens.outputAll)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

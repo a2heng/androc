@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,7 +91,7 @@ fun rememberIsWideLayout(): Boolean = LocalConfiguration.current.screenWidthDp >
 
 @Composable
 fun RateDot(rate: Double, modifier: Modifier = Modifier, size: Int = 9) {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     Box(
         modifier
             .size(size.dp)
@@ -139,7 +140,7 @@ fun StatCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = MiuixTheme.colorScheme.onSurface,
     hint: String? = null,
 ) {
     Card(
@@ -150,14 +151,14 @@ fun StatCard(
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
                 color = valueColor,
                 maxLines = 1,
@@ -166,8 +167,8 @@ fun StatCard(
             if (hint != null) {
                 Text(
                     hint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
             }
@@ -180,7 +181,7 @@ fun MonoText(
     text: String,
     modifier: Modifier = Modifier,
     size: Int = 12,
-    color: Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = MiuixTheme.colorScheme.onSurface,
 ) {
     Text(
         text,
@@ -198,13 +199,13 @@ fun EmptyState(title: String, hint: String? = null, modifier: Modifier = Modifie
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         if (hint != null) {
             Spacer(Modifier.height(6.dp))
             Text(
                 hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
             )
         }
     }
@@ -213,11 +214,11 @@ fun EmptyState(title: String, hint: String? = null, modifier: Modifier = Modifie
 @Composable
 fun LabelValue(label: String, value: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         Spacer(Modifier.width(8.dp))
         Text(
             value,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -290,12 +291,12 @@ fun MediaPreview(
                 Icon(
                     imageVector = Icons.Rounded.Audiotrack,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("音频预览", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(title, style = MiuixTheme.textStyles.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("音频预览", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
         }
@@ -350,7 +351,7 @@ fun MediaPreview(
                 // 角标提示
                 Text(
                     "视频",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -363,8 +364,8 @@ fun MediaPreview(
         if (error != null) {
             Text(
                 error!!,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
             )
         }
     }

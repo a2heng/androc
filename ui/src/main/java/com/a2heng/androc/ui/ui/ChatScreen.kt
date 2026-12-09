@@ -93,6 +93,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -314,8 +315,8 @@ fun ChatScreen(
         null
     }
     val contextColor = contextPct?.let {
-        contextUsageColor(it, MaterialTheme.colorScheme.background.luminanceIsDark())
-    } ?: MaterialTheme.colorScheme.onSurfaceVariant
+        contextUsageColor(it, MiuixTheme.colorScheme.background.luminanceIsDark())
+    } ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
     if (!standalone) {
     // 新版 NavigationEvent 管线（Navigation 3 / Material3 同款），
     // 不再用已废弃的 PredictiveBackHandler。
@@ -371,7 +372,7 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 tonalElevation = 3.dp,
             ) {
                 Row(
@@ -417,9 +418,9 @@ fun ChatScreen(
                         // 宽屏：标题 + 模型/模式压成一行，顶栏高度和左侧按钮条对齐
                         Text(
                             titleText,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -458,9 +459,9 @@ fun ChatScreen(
                         ) {
                             Text(
                                 titleText,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MiuixTheme.textStyles.title4,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -560,13 +561,13 @@ fun ChatScreen(
                     tokens = aggregateTokens,
                     hitLabel = aggregateTokens?.let { rateLabel(it.hitRate) } ?: "—",
                     hitColor = aggregateTokens?.let {
-                        rateColor(it.hitRate, MaterialTheme.colorScheme.background.luminanceIsDark())
-                    } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        rateColor(it.hitRate, MiuixTheme.colorScheme.background.luminanceIsDark())
+                    } ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     costLabel = session.cost.takeIf { it > 0 }?.let { formatCost(it) },
                     goLabel = goMonthly?.let { goQuotaPercent(it.percent) },
                     goColor = goMonthly?.let {
-                        goQuotaColor(it.percent, MaterialTheme.colorScheme.background.luminanceIsDark())
-                    } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        goQuotaColor(it.percent, MiuixTheme.colorScheme.background.luminanceIsDark())
+                    } ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     onUsage = { showUsage = true },
                     contextPct = contextPct,
                     contextColor = contextColor,
@@ -593,7 +594,7 @@ fun ChatScreen(
             }
             }
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -610,13 +611,13 @@ fun ChatScreen(
                             if (req.resources.isNotEmpty()) {
                                 Text(
                                     req.resources.joinToString("\n").take(1200),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                             if (req.message.isNotBlank()) {
-                                Text(req.message, style = MaterialTheme.typography.bodySmall)
+                                Text(req.message, style = MiuixTheme.textStyles.footnote1)
                             }
                         }
                     },
@@ -626,7 +627,7 @@ fun ChatScreen(
                     dismissButton = {
                         Row {
                             TextButton(onClick = { model.replyPermission(req, "reject") }) {
-                                Text("拒绝", color = MaterialTheme.colorScheme.error)
+                                Text("拒绝", color = MiuixTheme.colorScheme.error)
                             }
                             TextButton(onClick = { model.replyPermission(req, "always") }) { Text("总是允许") }
                         }
@@ -797,8 +798,8 @@ fun ChatScreen(
                                 Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                                     Text(
                                         if (simWidth > 0f) "宽度 ${simWidth.toInt()}dp" else "宽度 自适应",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         androidx.compose.material3.Slider(
@@ -808,7 +809,7 @@ fun ChatScreen(
                                             modifier = Modifier.width(150.dp),
                                         )
                                         TextButton(onClick = { simWidth = 0f }) {
-                                            Text("自适应", style = MaterialTheme.typography.labelSmall)
+                                            Text("自适应", style = MiuixTheme.textStyles.footnote2)
                                         }
                                     }
                                 }
@@ -987,14 +988,14 @@ fun ChatScreen(
             text = {
                 Text(
                     "会中断这个会话正在进行的回答（等同于把运行中的任务停下来）。",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmStop = false
                     model.interrupt()
-                }) { Text("停止", color = MaterialTheme.colorScheme.error) }
+                }) { Text("停止", color = MiuixTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmStop = false }) { Text("继续") }
@@ -1111,12 +1112,12 @@ fun ChatScreen(
                                 .padding(vertical = 10.dp),
                         ) {
                             Column {
-                                Text("/${cmd.name}", style = MaterialTheme.typography.bodyLarge)
+                                Text("/${cmd.name}", style = MiuixTheme.textStyles.main)
                                 if (cmd.description.isNotBlank()) {
                                     Text(
                                         cmd.description,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                             }
@@ -1158,7 +1159,7 @@ private fun ChatComposer(
             .filter { it.name.contains(slashQuery, ignoreCase = true) }
             .take(6)
     }
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+    Surface(color = MiuixTheme.colorScheme.surface, tonalElevation = 3.dp) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1184,14 +1185,14 @@ private fun ChatComposer(
                             ) {
                                 Text(
                                     "/" + cmd.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.primary,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     cmd.description,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1234,7 +1235,7 @@ private fun ChatComposer(
                                 Modifier
                                     .align(Alignment.TopEnd)
                                     .size(18.dp)
-                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                                    .background(MiuixTheme.colorScheme.error, CircleShape)
                                     .clickableNoRipple { onRemoveAttachment(index) },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1303,9 +1304,9 @@ private fun ChatComposer(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ComposerAction(Icons.Rounded.AddPhotoAlternate, "图片", 26, MaterialTheme.colorScheme.primary, onPickImage)
-                        ComposerAction(Icons.Rounded.NoteAdd, "文件", 24, MaterialTheme.colorScheme.primary, onPickFile)
-                        ComposerAction(Icons.Rounded.Terminal, "命令", 23, MaterialTheme.colorScheme.primary, onPickCommand)
+                        ComposerAction(Icons.Rounded.AddPhotoAlternate, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
+                        ComposerAction(Icons.Rounded.NoteAdd, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
+                        ComposerAction(Icons.Rounded.Terminal, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -1370,7 +1371,7 @@ private fun ChatComposer(
                                     Icons.Rounded.Close,
                                     contentDescription = "清空输入",
                                     modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
@@ -1392,7 +1393,7 @@ private fun ChatComposer(
                     enabled = hasContent || stopMode,
                     backgroundColor = when {
                         hasContent -> Coui.accent()
-                        stopMode -> MaterialTheme.colorScheme.error
+                        stopMode -> MiuixTheme.colorScheme.error
                         else -> CouiTheme.colors.container
                     },
                     cornerRadius = 21.dp,
@@ -1404,7 +1405,7 @@ private fun ChatComposer(
                         contentDescription = if (stopMode) "停止" else "发送",
                         tint = when {
                             hasContent -> Coui.onAccent()
-                            stopMode -> MaterialTheme.colorScheme.onError
+                            stopMode -> MiuixTheme.colorScheme.onError
                             else -> Coui.label()
                         },
                         modifier = Modifier.size(20.dp),
@@ -1423,14 +1424,14 @@ private fun ChatComposer(
             text = {
                 Text(
                     "只会清空输入框里还没发出去的文字，已附加的图片/文件不受影响。",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     onChange("")
-                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                }) { Text("清空", color = MiuixTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text("取消") }
@@ -1544,7 +1545,7 @@ private fun androidx.compose.foundation.layout.RowScope.BarSlot(
 private fun BarText(
     label: String,
     value: String,
-    color: Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -1557,7 +1558,7 @@ private fun BarText(
             Text(
                 label,
                 fontSize = 9.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -1577,7 +1578,7 @@ private fun BarText(
 private fun BarText2(
     title: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
 ) {
     Column(
@@ -1590,7 +1591,7 @@ private fun BarText2(
             title,
             fontSize = 8.sp,
             lineHeight = 9.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             softWrap = false,
         )
@@ -1611,7 +1612,7 @@ private fun BarDivider() {
         Modifier
             .width(1.dp)
             .height(12.dp)
-            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.22f)),
     )
 }
 
@@ -1620,7 +1621,7 @@ private fun TokenInline(tokens: Tokens?, onClick: (() -> Unit)? = null) {
     Text(
         "↑ ${tokens?.let { formatTokens(it.input) } ?: "—"}  ↓ ${tokens?.let { formatTokens(it.output) } ?: "—"}",
         fontSize = 9.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
@@ -1693,7 +1694,7 @@ private fun StatusIcon(
 private fun StatusChip(
     label: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
@@ -1716,7 +1717,7 @@ private fun StatusChip(
                 label,
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
             )
         }
@@ -1750,14 +1751,14 @@ private fun TokenStack(tokens: Tokens?, onClick: (() -> Unit)? = null) {
             tokens?.let { "↑ ${formatTokens(it.input)}" } ?: "↑ —",
             fontSize = 9.sp,
             lineHeight = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
         )
         Text(
             tokens?.let { "↓ ${formatTokens(it.output)}" } ?: "↓ —",
             fontSize = 9.sp,
             lineHeight = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
         )
     }
@@ -1766,7 +1767,7 @@ private fun TokenStack(tokens: Tokens?, onClick: (() -> Unit)? = null) {
 @Composable
 private fun MetaText(
     text: String,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     onClick: (() -> Unit)? = null,
 ) {
     Text(
@@ -1786,7 +1787,7 @@ private fun MetaDot() {
         "·",
         fontSize = 9.5.sp,
         lineHeight = 11.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
         modifier = Modifier.padding(horizontal = 3.dp),
     )
 }
@@ -1830,19 +1831,19 @@ private fun RevertOptionRow(
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.SemiBold,
                 color = when {
-                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                    danger -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
+                    !enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    danger -> MiuixTheme.colorScheme.error
+                    else -> MiuixTheme.colorScheme.onSurface
                 },
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 desc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
@@ -1854,7 +1855,7 @@ private fun RevertOptionRow(
 private fun RevertNoticeBar(onUndo: () -> Unit) {
     Surface(
         color = AndrocColor.Medium,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1863,8 +1864,8 @@ private fun RevertNoticeBar(onUndo: () -> Unit) {
         ) {
             Text(
                 "已回退，发送新消息后生效",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -1872,7 +1873,7 @@ private fun RevertNoticeBar(onUndo: () -> Unit) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Text("撤销回退", style = MaterialTheme.typography.labelSmall)
+                Text("撤销回退", style = MiuixTheme.textStyles.footnote2)
             }
         }
     }
@@ -1930,7 +1931,7 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = "移除",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MiuixTheme.colorScheme.error,
                             modifier = Modifier.size(13.dp),
                         )
                     }
@@ -2001,7 +2002,7 @@ private fun SendModeItem(label: String, selected: Boolean, onClick: () -> Unit) 
                 Icon(
                     Icons.Rounded.Check,
                     contentDescription = "当前",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -2070,13 +2071,13 @@ private fun FieldEditor(
     Column {
         Text(
             field.title + if (field.required) " *" else "",
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.body2,
         )
         if (field.description.isNotBlank()) {
             Text(
                 field.description,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
         when (field.type) {
@@ -2108,8 +2109,8 @@ private fun FieldEditor(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "或自定义回答",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 val singleChosen = field.options.isNotEmpty() &&
@@ -2155,7 +2156,7 @@ private fun OptionChips(
 ) {
     // 用不可变 Set 放在 state map 里：每次点击整体替换，避免 list 变异不触发重组 / 状态错乱
     val selected = multis[field.key] ?: emptySet()
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = MiuixTheme.colorScheme.primary
     val isMulti = field.type == "multiselect"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
         field.options.forEach { option ->
@@ -2166,7 +2167,7 @@ private fun OptionChips(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (isSelected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    if (isSelected) primary else MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2191,7 +2192,7 @@ private fun OptionChips(
                     Box(
                         Modifier
                             .size(16.dp)
-                            .border(1.5.dp, if (isSelected) primary else MaterialTheme.colorScheme.outline, markShape)
+                            .border(1.5.dp, if (isSelected) primary else MiuixTheme.colorScheme.outline, markShape)
                             .background(if (isSelected) primary else Color.Transparent, markShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2199,7 +2200,7 @@ private fun OptionChips(
                             Box(
                                 Modifier
                                     .size(6.dp)
-                                    .background(MaterialTheme.colorScheme.onPrimary, CircleShape),
+                                    .background(MiuixTheme.colorScheme.onPrimary, CircleShape),
                             )
                         }
                     }
@@ -2207,16 +2208,16 @@ private fun OptionChips(
                     Column(Modifier.weight(1f)) {
                         Text(
                             option.label,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MiuixTheme.textStyles.footnote1,
                             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                             color = if (isSelected) AndrocColor.OnMedium
-                            else MaterialTheme.colorScheme.onSurface,
+                            else MiuixTheme.colorScheme.onSurface,
                         )
                         if (option.description.isNotBlank()) {
                             Text(
                                 option.description,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -171,8 +172,8 @@ private fun CompactPartChip(
     val dividerHeight = if (split) 1.dp else 0.dp
     // 高度按「约定的行数」算，不按实际内容：还没有内容时也保持标准高度，不会比别人矮
     val cardHeight = 6.dp + lineStep * (previewLines + headLines.coerceAtLeast(0))
-    val accent = if (highlight) MaterialTheme.colorScheme.primary else tint
-    val rateTint = rate?.let { rateColor(it, MaterialTheme.colorScheme.background.luminanceIsDark()) }
+    val accent = if (highlight) MiuixTheme.colorScheme.primary else tint
+    val rateTint = rate?.let { rateColor(it, MiuixTheme.colorScheme.background.luminanceIsDark()) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     // 图片只解码一次：显示和长按分享共用
@@ -198,8 +199,8 @@ private fun CompactPartChip(
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
                 1.dp,
-                if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                else MaterialTheme.colorScheme.outlineVariant,
+                if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else MiuixTheme.colorScheme.outline,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -247,7 +248,7 @@ private fun CompactPartChip(
                             Modifier
                                 .fillMaxWidth()
                                 .height(dividerHeight)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                .background(MiuixTheme.colorScheme.outline)
                         )
                     }
                     if (image != null) {
@@ -312,8 +313,8 @@ private fun CompactPartChip(
         // 另外两角是直角 —— 上边一条横线，右边贴着卡片边。
         if (actionLabel != null && onAction != null) {
             Surface(
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                color = MiuixTheme.colorScheme.primary,
+                contentColor = MiuixTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -321,7 +322,7 @@ private fun CompactPartChip(
             ) {
                 Text(
                     actionLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontSize = 9.sp,
                     modifier = Modifier.padding(start = 8.dp, end = 6.dp, top = 1.dp, bottom = 2.dp),
                 )
@@ -340,17 +341,17 @@ private fun ClipPreviewLine(
     alpha: Float,
     diff: Boolean = false,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     val color = when {
         diff && text.startsWith("+") -> if (dark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF17864A)
         diff && text.startsWith("-") -> if (dark) androidx.compose.ui.graphics.Color(0xFFF87171) else androidx.compose.ui.graphics.Color(0xFFC0323D)
         diff && text.startsWith("@@") -> if (dark) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFF1D7FA6)
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = alpha)
     }
     Box(Modifier.fillMaxWidth().height(lineStep).padding(start = startPad).clipToBounds()) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style = MiuixTheme.textStyles.footnote2.copy(
                 // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
             ),
@@ -434,7 +435,7 @@ internal fun ReasoningBlock(
         CompactPartChip(
             Icons.Outlined.Psychology,
             text.trim().take(1200),
-            MaterialTheme.colorScheme.onSurfaceVariant,
+            MiuixTheme.colorScheme.onSurfaceVariantSummary,
             rate = rate,
             previewLines = capsuleLines(detail),
             shareText = cardShareText("思考", output = text),
@@ -455,19 +456,19 @@ internal fun ReasoningBlock(
                     Icons.Outlined.Psychology,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "思考",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "${text.length} 字",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.weight(1f))
                 if (detail != "expanded") {
@@ -478,7 +479,7 @@ internal fun ReasoningBlock(
             }
             // 卡片本身就是唯一容器：不再套一层深色背景 + padding
             LeftAccent(
-                accent = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                accent = MiuixTheme.colorScheme.primary.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
                 if (detail == "expanded") {
@@ -490,10 +491,10 @@ internal fun ReasoningBlock(
                 } else {
                     Text(
                         text,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
@@ -512,7 +513,7 @@ internal fun ShellBlock(
     maxLines: Int,
     onLines: ((Int) -> Unit)? = null,
 ) {
-    val accent = if (command) Sky else MaterialTheme.colorScheme.outline
+    val accent = if (command) Sky else MiuixTheme.colorScheme.outline
     val bg = if (command) Sky.copy(alpha = 0.10f) else AndrocColor.Medium
     Row(
         Modifier
@@ -529,10 +530,10 @@ internal fun ShellBlock(
         )
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.5.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { onLines?.invoke(it.lineCount) },
@@ -573,7 +574,7 @@ internal fun SubagentCard(
     val running = part.status == "running"
     val failed = part.status == "error" || part.status == "failed"
     val statusColor = when {
-        failed -> MaterialTheme.colorScheme.error
+        failed -> MiuixTheme.colorScheme.error
         running -> Sky
         else -> Accent
     }
@@ -585,7 +586,7 @@ internal fun SubagentCard(
     }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     val rateTint = rate?.let { rateColor(it, dark) }
     val title = firstLineText(part.input).ifBlank { "子代理任务" }
     // 结果是子代理的最终回复：只取前几行当预览
@@ -598,8 +599,8 @@ internal fun SubagentCard(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(
             1.dp,
-            if (running) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-            else MaterialTheme.colorScheme.outlineVariant,
+            if (running) MiuixTheme.colorScheme.primary.copy(alpha = 0.65f)
+            else MiuixTheme.colorScheme.outline,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -633,16 +634,16 @@ internal fun SubagentCard(
                         toolIcon(part.name),
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
-                        tint = if (failed) MaterialTheme.colorScheme.error
-                        else if (running) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (failed) MiuixTheme.colorScheme.error
+                        else if (running) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -651,7 +652,7 @@ internal fun SubagentCard(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             statusText,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             color = statusColor,
                         )
                     }
@@ -660,15 +661,15 @@ internal fun SubagentCard(
                         Icons.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 if (preview.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -700,16 +701,16 @@ internal fun ToolBlock(
     val hasError = part.error.isNotBlank()
     val statusColor = when (part.status) {
         "completed", "success" -> Accent
-        "error", "failed" -> MaterialTheme.colorScheme.error
+        "error", "failed" -> MiuixTheme.colorScheme.error
         "running" -> Sky
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     // 图标颜色：普通工具/思考统一用中性灰，运行中的 shell 主题色，错误红
     val iconTint = when {
-        part.status == "error" || part.status == "failed" -> MaterialTheme.colorScheme.error
+        part.status == "error" || part.status == "failed" -> MiuixTheme.colorScheme.error
         part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running" ->
-            MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+            MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     val runningShell = part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running"
     var backgrounded by remember(part.toolID) { mutableStateOf(false) }
@@ -869,14 +870,14 @@ internal fun ToolBlock(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(15.dp), tint = statusColor)
                 Spacer(Modifier.width(6.dp))
-                Text(part.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Text(part.name, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     summary,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -885,9 +886,9 @@ internal fun ToolBlock(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "后台",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
                             .clickableNoRipple {
                                 backgrounded = true
@@ -898,10 +899,10 @@ internal fun ToolBlock(
                 }
                 if (rate != null) {
                     Spacer(Modifier.width(6.dp))
-                    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
                     Text(
                         rateLabel(rate),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
                         color = rateColor(rate, dark),
                         textAlign = TextAlign.End,
@@ -912,7 +913,7 @@ internal fun ToolBlock(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         extra,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = statusColor.copy(alpha = 0.9f),
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -927,11 +928,11 @@ internal fun ToolBlock(
                     inputPath.isNotBlank() && onOpenFile != null
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = if (canOpenFile) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (canOpenFile) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -960,19 +961,19 @@ internal fun ToolBlock(
                         if (isExpanded) {
                             Text(
                                 part.output.takeLast(30000),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             Text(
                                 part.output.takeLast(12000),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = if (part.input.isBlank()) 4 else (4 - shellCmdLines).coerceIn(1, 3),
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(),
@@ -984,10 +985,10 @@ internal fun ToolBlock(
                 if (!isReadTool && !isEditTool && !isWriteTool && part.input.isNotBlank()) {
                     Text(
                         part.input.lineSequence().firstOrNull()?.take(220) ?: "",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 3.dp),
@@ -1007,19 +1008,19 @@ internal fun ToolBlock(
                         if (isExpanded) {
                             Text(
                                 readBody.take(30000),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             Text(
                                 readBody.take(20000),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(),
@@ -1047,10 +1048,10 @@ internal fun ToolBlock(
                     if (isExpanded) {
                         Text(
                             part.payload.take(30000),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 5.dp)
@@ -1063,10 +1064,10 @@ internal fun ToolBlock(
                     } else {
                         Text(
                             part.payload.take(12000),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -1084,19 +1085,19 @@ internal fun ToolBlock(
                     if (isExpanded) {
                         Text(
                             part.output.takeLast(30000),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                         )
                     } else {
                         Text(
                             part.output.takeLast(12000),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
@@ -1107,8 +1108,8 @@ internal fun ToolBlock(
             if (hasError) {
                 Text(
                     part.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 5.dp),
                 )
             }

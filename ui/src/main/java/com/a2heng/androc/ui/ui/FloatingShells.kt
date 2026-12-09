@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,9 +88,9 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     val elapsed = pillElapsed(shells.minOf { it.started }, nowMs)
     Surface(
         color = AndrocColor.Pill,
-        contentColor = MaterialTheme.colorScheme.primary,
+        contentColor = MiuixTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -101,7 +102,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
             Box(
                 Modifier
                     .size(6.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    .background(MiuixTheme.colorScheme.primary, CircleShape),
             )
             Spacer(Modifier.width(6.dp))
             // 单任务和多任务使用完全相同的 150dp + 60dp 两段宽度，胶囊不会变长变短
@@ -112,7 +113,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                     } else {
                         "运行中"
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -122,18 +123,18 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                 if (single) {
                     Text(
                         elapsed,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         textAlign = TextAlign.End,
                     )
                 } else {
                     Text(
                         "${shells.size} 个任务",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         textAlign = TextAlign.End,
                     )
@@ -152,9 +153,9 @@ fun GoalPill(goal: GoalState, onClick: () -> Unit) {
     val dot = goalStatusColor(goal.status)
     Surface(
         color = AndrocColor.Pill,
-        contentColor = MaterialTheme.colorScheme.primary,
+        contentColor = MiuixTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -171,7 +172,7 @@ fun GoalPill(goal: GoalState, onClick: () -> Unit) {
             Box(Modifier.width(150.dp)) {
                 Text(
                     goalPillTitle(goal),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -180,10 +181,10 @@ fun GoalPill(goal: GoalState, onClick: () -> Unit) {
             Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     if (goal.maxRounds > 0) "${goal.rounds}/${goal.maxRounds} 轮" else "第 ${goal.rounds} 轮",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.End,
                 )
@@ -212,7 +213,7 @@ private fun goalPillTitle(goal: GoalState): String {
 /** active = 蓝，paused = 黄，complete = 绿。 */
 @Composable
 private fun goalStatusColor(status: String): Color {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     return when (status) {
         "paused" -> Warn
         "complete" -> if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
@@ -233,8 +234,8 @@ fun FloatingGoal(
     val dot = goalStatusColor(goal.status)
     DetailOverlay(onDismiss = { onExpandedChange(false) }) { close ->
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.surface,
+            contentColor = MiuixTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
@@ -259,11 +260,11 @@ fun FloatingGoal(
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Text(
                         "目标 · ${goalStatusLabel(goal.status)} · 第 ${goal.rounds}${if (goal.maxRounds > 0) "/${goal.maxRounds}" else ""} 轮",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MiuixTheme.textStyles.body2,
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .weight(1f),
@@ -279,8 +280,8 @@ fun FloatingGoal(
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 Text(
                     goal.objective,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
                 if (goal.reason.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
@@ -295,8 +296,8 @@ fun FloatingGoal(
                                 "complete" -> "完成原因：${goal.reason}"
                                 else -> "最近进展：${goal.reason}"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
@@ -312,7 +313,7 @@ fun FloatingGoal(
                         "paused" -> TextButton(onClick = { onCommand("resume") }) { Text("恢复") }
                     }
                     TextButton(onClick = { confirmClear = true }) {
-                        Text("清除", color = MaterialTheme.colorScheme.error)
+                        Text("清除", color = MiuixTheme.colorScheme.error)
                     }
                 }
             }
@@ -325,14 +326,14 @@ fun FloatingGoal(
             text = {
                 Text(
                     "清除后不会撤回已经产生的对话，只是不再自动继续这个目标。",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     onCommand("clear")
-                }) { Text("清除目标", color = MaterialTheme.colorScheme.error) }
+                }) { Text("清除目标", color = MiuixTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text("取消") }
@@ -408,7 +409,7 @@ fun FloatingShells(
             title = {
                 Text(
                     "停止 shell",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MiuixTheme.textStyles.title4,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 )
             },
@@ -422,7 +423,7 @@ fun FloatingShells(
                 TextButton(onClick = {
                     model.stopShell(stopId)
                     confirmStopId = null
-                }) { Text("关闭", color = MaterialTheme.colorScheme.error) }
+                }) { Text("关闭", color = MiuixTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmStopId = null }) { Text("取消") }
@@ -432,8 +433,8 @@ fun FloatingShells(
 
     DetailOverlay(onDismiss = { onExpandedChange(false) }) { close ->
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.surface,
+            contentColor = MiuixTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
@@ -451,11 +452,11 @@ fun FloatingShells(
                         Icons.Rounded.PlaylistPlay,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MiuixTheme.colorScheme.primary,
                     )
                     Text(
                         "后台 shell · ${shells.size}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MiuixTheme.textStyles.body2,
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .weight(1f),
@@ -498,7 +499,7 @@ private fun ShellBlock(
     truncated: Boolean,
     onStop: () -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MiuixTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         // 统一用主题色的竖条：之前按序号轮换颜色（还混了错误红），看起来像状态不一的告警
         Box(
@@ -515,7 +516,7 @@ private fun ShellBlock(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.5.sp,
                     lineHeight = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.End,
                     modifier = Modifier.width(44.dp),
@@ -535,7 +536,7 @@ private fun ShellBlock(
                     Icon(
                         Icons.Rounded.Stop,
                         contentDescription = "停止这个命令",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MiuixTheme.colorScheme.error,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -554,7 +555,7 @@ private fun ShellBlock(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.5.sp,
                             lineHeight = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp),
                         )
                     }
@@ -564,7 +565,7 @@ private fun ShellBlock(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 260.dp)

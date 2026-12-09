@@ -39,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,7 +109,7 @@ private fun ClampedText(
     onExpand: () -> Unit,
     maskColor: Color,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     fontSize: androidx.compose.ui.unit.TextUnit = 10.5.sp,
 ) {
     // 注意：不要用 text 作为 remember 的 key。流式文本每来一段都会把状态重置成 false，
@@ -117,7 +118,7 @@ private fun ClampedText(
     Box(modifier) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontFamily = FontFamily.Monospace,
             fontSize = fontSize,
             color = color,
@@ -138,9 +139,9 @@ private fun ClampedText(
             ) {
                 Text(
                     "展开",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
@@ -169,7 +170,7 @@ internal fun ReasoningDetailCard(
     }
     Surface(
         color = AndrocColor.Medium,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
@@ -184,31 +185,31 @@ internal fun ReasoningDetailCard(
                     icon,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     title,
-                    style = if (markdown) MaterialTheme.typography.titleSmall
-                    else MaterialTheme.typography.labelMedium,
+                    style = if (markdown) MiuixTheme.textStyles.subtitle
+                    else MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "${text.length} 字",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 if (rate != null) {
-                    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
                     Box(Modifier.size(7.dp).background(rateColor(rate, dark), CircleShape))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         String.format(java.util.Locale.US, "%.1f%%", rate),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
                         color = rateColor(rate, dark),
                         maxLines = 1,
@@ -230,10 +231,10 @@ internal fun ReasoningDetailCard(
                 } else {
                     Text(
                         text,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -273,13 +274,13 @@ internal fun ToolDetailCard(
     val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
     val statusColor = when (part.status) {
         "completed", "success" -> Accent
-        "error", "failed" -> MaterialTheme.colorScheme.error
+        "error", "failed" -> MiuixTheme.colorScheme.error
         "running" -> Sky
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Surface(
                 color = AndrocColor.Medium,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                contentColor = MiuixTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)
@@ -299,27 +300,27 @@ internal fun ToolDetailCard(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             part.name,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             part.input.lineSequence().firstOrNull()?.take(140).orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         if (rate != null) {
                             Spacer(Modifier.width(6.dp))
-                            val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+                            val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
                             Text(
                                 rateLabel(rate),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontWeight = FontWeight.SemiBold,
                                 color = rateColor(rate, dark),
                                 textAlign = TextAlign.End,
@@ -335,11 +336,11 @@ internal fun ToolDetailCard(
                             inputPath.isNotBlank() && onOpenFile != null
                         Text(
                             subtitle,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
-                            color = if (canOpenFile) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (canOpenFile) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -363,26 +364,26 @@ internal fun ToolDetailCard(
                             if (readBody.isNotBlank()) {
                                 Text(
                                     readBody.take(30000),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MiuixTheme.textStyles.footnote2,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
                         } else if (isWriteTool) {
                             if (part.payload.isNotBlank()) {
                                 Text(
                                     part.payload.take(20000),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MiuixTheme.textStyles.footnote2,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MiuixTheme.colorScheme.onSurface,
                                 )
                             } else {
                                 Text(
                                     "（没有写入内容）",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         } else {
@@ -392,10 +393,10 @@ internal fun ToolDetailCard(
                                 } else {
                                     Text(
                                         part.input,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MiuixTheme.textStyles.footnote2,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                             }
@@ -413,10 +414,10 @@ internal fun ToolDetailCard(
                                 } else {
                                     Text(
                                         part.output,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MiuixTheme.textStyles.footnote2,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                             }
@@ -433,8 +434,8 @@ internal fun ToolDetailCard(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 part.error,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.error,
                             )
                         }
                     }
@@ -446,7 +447,7 @@ internal fun ToolDetailCard(
 internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit) {
     val (contentMin, contentMax) = rememberDialogContentHeight()
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = MiuixTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 6.dp,
         modifier = Modifier
@@ -460,7 +461,7 @@ internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit)
                 Spacer(Modifier.width(4.dp))
                 Text(
                     path.substringAfterLast('/'),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -468,10 +469,10 @@ internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit)
             }
             Text(
                 path.substringBeforeLast('/'),
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -515,14 +516,14 @@ internal fun toolCopyText(part: Part.Tool): String = buildString {
 private fun InnerTab(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         color = if (selected) AndrocColor.MediumStrong else AndrocColor.Medium,
-        contentColor = if (selected) MaterialTheme.colorScheme.onSurface
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+        contentColor = if (selected) MiuixTheme.colorScheme.onSurface
+        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(50),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }
@@ -540,7 +541,7 @@ internal fun cardIcon(title: String): androidx.compose.ui.graphics.vector.ImageV
 internal fun ActionChip(text: String, onClick: () -> Unit) {
     Surface(
         color = AndrocColor.MediumStrong,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(6.dp),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -566,9 +567,9 @@ private fun CopyColumn(onClick: () -> Unit) {
 private fun CopyLabel(text: String = "复制", onClick: () -> Unit) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
+        style = MiuixTheme.textStyles.footnote2,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MiuixTheme.colorScheme.primary,
         modifier = Modifier
             .clickableNoRipple(onClick)
             .padding(start = 8.dp),
@@ -611,7 +612,7 @@ fun SubagentScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MiuixTheme.colorScheme.background),
     ) {
         // 顶部：返回 + 标题 + 子代理信息（没有输入框、模型、模式）
         Row(
@@ -631,14 +632,14 @@ fun SubagentScreen(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "返回",
                     modifier = Modifier.size(20.dp).rotate(90f),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MiuixTheme.colorScheme.onSurface,
                 )
             }
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     title.ifBlank { info?.shortTitle ?: "子代理" },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -654,13 +655,13 @@ fun SubagentScreen(
                         "${messages.size} 条",
                         if (info?.busy == true) "运行中" else null,
                     ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
         androidx.compose.material3.HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
         )
         if (loading && messages.isEmpty()) {
             Row(
@@ -671,8 +672,8 @@ fun SubagentScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "正在读取子代理会话…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         } else {

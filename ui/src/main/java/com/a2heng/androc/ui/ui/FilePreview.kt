@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -98,8 +99,8 @@ fun FilePreviewContent(
         model.openFileBinary -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 model.openFileText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
 
@@ -128,7 +129,7 @@ fun FilePreviewContent(
                     model.openFileText.take(120_000),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -145,8 +146,8 @@ private fun FileMeta(model: AppModel, fallbackKind: String) {
     if (meta.isBlank()) return
     Text(
         meta,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.padding(vertical = 2.dp),
     )
 }
@@ -189,7 +190,7 @@ private fun PdfPreview(file: File, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (pages.isEmpty()) {
-            Text("PDF 无法渲染", style = MaterialTheme.typography.bodySmall)
+            Text("PDF 无法渲染", style = MiuixTheme.textStyles.footnote1)
         } else {
             pages.forEach { bmp ->
                 Image(
@@ -209,12 +210,12 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
             modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("${entries.size} 个条目 · 已提取文本", style = MaterialTheme.typography.labelSmall)
+            Text("${entries.size} 个条目 · 已提取文本", style = MiuixTheme.textStyles.footnote2)
             Text(
                 text,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
             )
         }
         return
@@ -222,8 +223,8 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
     Column(modifier) {
         Text(
             "${entries.size} 个条目",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.padding(vertical = 4.dp),
         )
         LazyColumn(Modifier.fillMaxSize()) {
@@ -234,7 +235,7 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
                 ) {
                     Text(
                         item.name,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -243,8 +244,8 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
                     if (!item.isDir) {
                         Text(
                             formatSize(item.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -263,16 +264,16 @@ private fun ApkPreview(info: String, entries: List<ZipItem>, modifier: Modifier)
             info.ifBlank { "APK" },
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
         )
         if (entries.isNotEmpty()) {
-            Text("文件: ${entries.size} 个", style = MaterialTheme.typography.labelSmall)
+            Text("文件: ${entries.size} 个", style = MiuixTheme.textStyles.footnote2)
             entries.take(200).forEach {
                 Text(
                     it.name,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -289,7 +290,7 @@ private fun FontPreview(file: File, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (tf == null) {
-            Text("字体无法加载", style = MaterialTheme.typography.bodySmall)
+            Text("字体无法加载", style = MiuixTheme.textStyles.footnote1)
             return@Column
         }
         (listOf(16, 24, 32, 48)).forEach { size ->
@@ -297,14 +298,14 @@ private fun FontPreview(file: File, modifier: Modifier) {
                 "Androc 字体预览 $size — 汉字 0123456789",
                 fontFamily = FontFamily(tf),
                 fontSize = size.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
             )
         }
         Text(
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n你好，世界！",
             fontFamily = FontFamily(tf),
             fontSize = 20.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
         )
     }
 }
@@ -349,7 +350,7 @@ private fun HexPreview(dump: String, modifier: Modifier) {
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,
             lineHeight = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
         )
     }
 }

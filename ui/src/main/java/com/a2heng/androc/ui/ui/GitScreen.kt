@@ -36,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -159,10 +160,10 @@ fun GitScreen(
                         model.gitDiagnostic?.let { diagnostic ->
                             Text(
                                 diagnostic,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -190,7 +191,7 @@ fun GitScreen(
                 return@Column
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            HorizontalDivider(color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f))
 
             if (files.isEmpty() && !model.gitLoading) {
                 val msg = when (model.gitMode) {
@@ -320,7 +321,7 @@ private data class DiffColors(val plus: Color, val minus: Color, val hunk: Color
 
 @Composable
 private fun rememberDiffColors(): DiffColors {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     return DiffColors(
         plus = if (dark) Color(0xFF4ADE80) else Color(0xFF17864A),
         minus = if (dark) Color(0xFFF87171) else Color(0xFFC0323D),
@@ -405,21 +406,21 @@ private fun GitDiffPopup(
                 Icon(
                     Icons.Rounded.AccountTree,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 val badge = statusBadge(item?.status ?: diff?.status.orEmpty(), colors)
                 Text(
                     badge.first,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Bold,
                     color = badge.second,
                     modifier = Modifier.width(16.dp),
                 )
                 Text(
                     path,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -429,7 +430,7 @@ private fun GitDiffPopup(
                 if (item != null && item.additions > 0) {
                     Text(
                         "+${item.additions}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = colors.plus,
                         maxLines = 1,
                     )
@@ -438,7 +439,7 @@ private fun GitDiffPopup(
                 if (item != null && item.deletions > 0) {
                     Text(
                         "−${item.deletions}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = colors.minus,
                         maxLines = 1,
                     )
@@ -456,8 +457,8 @@ private fun GitDiffPopup(
                 } else {
                     Text(
                         "该文件没有可展开的补丁内容。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                     )
                 }
@@ -520,7 +521,7 @@ private fun GitFileRow(item: GitRowItem, selected: Boolean, onClick: () -> Unit)
 private fun GitDiffPanel(diff: VcsDiffFile) {
     val patch = diff.patch.ifBlank { "（无可显示的补丁内容）" }
     val colors = rememberDiffColors()
-    val metaFg = MaterialTheme.colorScheme.onSurfaceVariant
+    val metaFg = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column(
         Modifier
             .fillMaxWidth()
@@ -531,8 +532,8 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
         if (diff.more) {
             Text(
                 "内容较多，已截断部分显示",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
@@ -567,7 +568,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                             line.startsWith("copy from") ||
                             line.startsWith("copy to") ->
                             metaFg to Color.Transparent
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant to Color.Transparent
+                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to Color.Transparent
                     }
                     Text(
                         line.ifEmpty { " " },
@@ -587,7 +588,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                         "…（已截断显示）",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
@@ -601,9 +602,9 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
 private fun statusBadge(status: String, colors: DiffColors): Pair<String, Color> = when (status) {
     "added" -> "A" to colors.plus
     "deleted" -> "D" to colors.minus
-    "renamed" -> "R" to MaterialTheme.colorScheme.tertiary
-    "modified" -> "M" to MaterialTheme.colorScheme.primary
-    else -> "•" to MaterialTheme.colorScheme.onSurfaceVariant
+    "renamed" -> "R" to MiuixTheme.colorScheme.secondary
+    "modified" -> "M" to MiuixTheme.colorScheme.primary
+    else -> "•" to MiuixTheme.colorScheme.onSurfaceVariantSummary
 }
 
 private data class CommitDiffView(val title: String, val diff: VcsDiffFile)
@@ -715,8 +716,8 @@ private fun HistoryPane(
                                     }
                                     files.isEmpty() -> Text(
                                         "该提交没有文件差异",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.padding(start = 46.dp, top = 4.dp, bottom = 8.dp),
                                     )
                                     else -> files.forEach { file ->
@@ -788,22 +789,22 @@ private fun CommitRow(row: GraphRow, expanded: Boolean, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     row.commit.short,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MiuixTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     row.commit.subject.ifBlank { "(无提交信息)" },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     if (expanded) "收起" else "展开",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary,
                 )
             }
             Row(
@@ -814,14 +815,14 @@ private fun CommitRow(row: GraphRow, expanded: Boolean, onClick: () -> Unit) {
                 row.commit.refs.take(3).forEach { RefChip(it) }
                 Text(
                     row.commit.author,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
                 Text(
                     fmtCommitTime(row.commit.time),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
             }
@@ -834,14 +835,14 @@ private fun RefChip(raw: String) {
     val isTag = raw.startsWith("tag: ")
     val label = raw.removePrefix("HEAD -> ").removePrefix("tag: ")
     if (label.isBlank()) return
-    val color = if (isTag) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val color = if (isTag) MiuixTheme.colorScheme.secondary else MiuixTheme.colorScheme.primary
     Surface(
         color = color.copy(alpha = 0.12f),
         shape = RoundedCornerShape(50),
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontSize = 9.sp,
             color = color,
             maxLines = 1,
@@ -863,25 +864,25 @@ private fun CommitFileRow(file: LocalGit.CommitFile, onClick: () -> Unit) {
     ) {
         Text(
             badge.first,
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Bold,
             color = badge.second,
             modifier = Modifier.width(18.dp),
         )
         Text(
             file.path,
-            style = MaterialTheme.typography.bodySmall,
+            style = MiuixTheme.textStyles.footnote1,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (file.additions > 0) {
             Spacer(Modifier.width(6.dp))
-            Text("+${file.additions}", style = MaterialTheme.typography.labelSmall, color = colors.plus)
+            Text("+${file.additions}", style = MiuixTheme.textStyles.footnote2, color = colors.plus)
         }
         if (file.deletions > 0) {
             Spacer(Modifier.width(6.dp))
-            Text("-${file.deletions}", style = MaterialTheme.typography.labelSmall, color = colors.minus)
+            Text("-${file.deletions}", style = MiuixTheme.textStyles.footnote2, color = colors.minus)
         }
     }
 }
@@ -914,8 +915,8 @@ private fun BranchesPane(
             item {
                 Text(
                     "没有本地分支（仓库可能还没有提交）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
@@ -940,11 +941,11 @@ private fun BranchesPane(
                     Icon(
                         Icons.Rounded.AccountTree,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
+                        tint = MiuixTheme.colorScheme.secondary,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(tag, style = MaterialTheme.typography.bodySmall)
+                    Text(tag, style = MiuixTheme.textStyles.footnote1)
                 }
             }
         }
@@ -955,8 +956,8 @@ private fun BranchesPane(
 private fun PaneLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
     )
 }
@@ -972,14 +973,14 @@ private fun BranchRow(branch: LocalGit.BranchInfo) {
         Icon(
             Icons.Rounded.AccountTree,
             contentDescription = null,
-            tint = if (branch.current) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (branch.current) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(14.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             branch.name,
-            style = MaterialTheme.typography.bodySmall,
+            style = MiuixTheme.textStyles.footnote1,
             fontWeight = if (branch.current) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -987,22 +988,22 @@ private fun BranchRow(branch: LocalGit.BranchInfo) {
         )
         if (branch.current) {
             Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(50),
             ) {
                 Text(
                     "当前",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontSize = 9.sp,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
         } else if (branch.upstream.isNotBlank()) {
             Text(
                 "→ ${branch.upstream}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
             )

@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -405,7 +406,7 @@ private fun MarkdownTable(
     // 网格线统一 1dp：以前每个格子自己画 0.5dp 边框，相邻两边叠成 1dp、
     // 靠外一侧只有 0.5dp，接缝粗细不齐才是表头错位的根源。
     // 表格边框：浅色用灰 #9E9E9E / 65%，深色用 #BDBDBD / 45%；不用纯黑/纯白。
-    val grid = if (MaterialTheme.colorScheme.background.luminanceIsDark()) {
+    val grid = if (MiuixTheme.colorScheme.background.luminanceIsDark()) {
         Color(0xFFBDBDBD).copy(alpha = 0.45f)
     } else {
         Color(0xFF9E9E9E).copy(alpha = 0.65f)
@@ -515,10 +516,10 @@ private fun TableRow(
             Box(Modifier.width(w).fillMaxHeight()) {
                 LinkableText(
                     inline(cells.getOrElse(c) { "" }, codeColor, linkColor, onOpenPath),
-                    style = MaterialTheme.typography.bodySmall.copy(
+                    style = MiuixTheme.textStyles.footnote1.copy(
                         fontSize = fontSize,
                         fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.onSurface,
                         textAlign = when (aligns.getOrElse(c) { -1 }) {
                             0 -> TextAlign.Center
                             1 -> TextAlign.End
@@ -543,9 +544,9 @@ private fun MarkdownLines(
 ) {
     val lines = remember(text) { parseLines(text) }
     val base = if (compact) {
-        MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp)
+        MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp, lineHeight = 15.sp)
     } else {
-        MaterialTheme.typography.bodyMedium
+        MiuixTheme.textStyles.body1
     }
     Column(Modifier.fillMaxWidth()) {
         lines.forEach { line ->
@@ -555,15 +556,15 @@ private fun MarkdownLines(
                     inline(line.text, codeColor, linkColor, onOpenPath),
                     style = if (compact) {
                         when (line.level) {
-                            1 -> MaterialTheme.typography.titleSmall
-                            2 -> MaterialTheme.typography.labelLarge
-                            else -> MaterialTheme.typography.labelMedium
+                            1 -> MiuixTheme.textStyles.subtitle
+                            2 -> MiuixTheme.textStyles.body2
+                            else -> MiuixTheme.textStyles.body2
                         }
                     } else {
                         when (line.level) {
-                            1 -> MaterialTheme.typography.titleLarge
-                            2 -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.titleSmall
+                            1 -> MiuixTheme.textStyles.title3
+                            2 -> MiuixTheme.textStyles.title4
+                            else -> MiuixTheme.textStyles.subtitle
                         }
                     },
                     fontWeight = FontWeight.Bold,
@@ -582,13 +583,13 @@ private fun MarkdownLines(
                         Modifier
                             .width(3.dp)
                             .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp)),
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp)),
                     )
                     LinkableText(
                         inline(line.text, codeColor, linkColor, onOpenPath),
                         style = base,
                         fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 8.dp),
                         onOpenPath = onOpenPath,
                     )
@@ -602,7 +603,7 @@ private fun MarkdownLines(
                     Text(
                         if (line.marker in listOf("-", "*", "+")) "•" else line.marker,
                         style = base,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.width(if (compact) 16.dp else 18.dp),
                     )
                     LinkableText(
@@ -664,7 +665,7 @@ private fun MarkdownImageCard(
             .fillMaxWidth()
             .padding(vertical = if (compact) 3.dp else 5.dp)
             .background(AndrocColor.Medium, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), shape)
+            .border(1.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.20f), shape)
             .clip(shape)
             // 图片是异步解码的：加载完成时高度会从占位长到图片高度，平滑过去而不是跳一下
             .animateContentSize(tween(durationMillis = 160)),
@@ -696,8 +697,8 @@ private fun MarkdownImageCard(
                 )
                 else -> Text(
                     if (failed) "图片加载失败" else "本地图片",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
@@ -710,8 +711,8 @@ private fun MarkdownImageCard(
         ) {
             Text(
                 title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -724,9 +725,9 @@ private fun MarkdownImageCard(
             }
             Text(
                 hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (shown != null) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                style = MiuixTheme.textStyles.footnote2,
+                color = if (shown != null) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
             )
         }
     }
@@ -744,9 +745,9 @@ fun MarkdownText(
     onOpenPath: ((String) -> Unit)? = null,
 ) {
     val blocks = remember(text) { splitBlocks(text) }
-    val codeColor = MaterialTheme.colorScheme.primary
-    val linkColor = MaterialTheme.colorScheme.secondary
-    val mono = MaterialTheme.colorScheme.onSurface
+    val codeColor = MiuixTheme.colorScheme.primary
+    val linkColor = MiuixTheme.colorScheme.secondary
+    val mono = MiuixTheme.colorScheme.onSurface
 
     Column(modifier.fillMaxWidth()) {
         blocks.forEach { block ->
@@ -778,15 +779,15 @@ fun MarkdownText(
                         ) {
                             Text(
                                 block.lang,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
                                 if (copied) "已复制" else "复制",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (copied) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = if (copied) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                else MiuixTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {

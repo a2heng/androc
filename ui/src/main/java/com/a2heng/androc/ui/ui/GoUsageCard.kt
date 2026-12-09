@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +54,7 @@ fun GoUsageCard(
 ) {
     val go = model.goLimits?.go
     val activity = model.goActivity
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     Surface(
         color = AndrocColor.Medium,
         shape = RoundedCornerShape(12.dp),
@@ -63,15 +64,15 @@ fun GoUsageCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "OpenCode Go 额度",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
                     color = AndrocColor.Deep,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     model.goLimits?.workspaceName?.takeIf { it.isNotBlank() } ?: "OpenCode Console",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -89,8 +90,8 @@ fun GoUsageCard(
                             !error.isNullOrBlank() -> error
                             else -> "额度暂不可用"
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 return@Column
@@ -113,8 +114,8 @@ fun GoUsageCard(
                     } else {
                         Text(
                             if (loading) "正在读取每日用量…" else "每日曲线暂不可用（Console 未返回数据）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -144,13 +145,13 @@ private fun MeterTile(label: String, meter: GoMeter, dark: Boolean, modifier: Mo
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 goQuotaPercent(meter.percent),
-                style = MaterialTheme.typography.labelLarge,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
                 maxLines = 1,
@@ -164,15 +165,15 @@ private fun MeterTile(label: String, meter: GoMeter, dark: Boolean, modifier: Mo
             progress = { (meter.percent / 100.0).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().height(4.dp),
             color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            trackColor = MiuixTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             if (meter.limited) "已用尽 · ${resetText(meter.resetsAt)}" else resetText(meter.resetsAt),
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = if (meter.limited) goQuotaColor(100.0, dark)
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -216,11 +217,11 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
         .coerceAtLeast(10.0)
     val line = goQuotaColor(current, dark)
     val forecastColor = if (forecast > 100.0) goQuotaColor(100.0, dark)
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    val frameColor = MaterialTheme.colorScheme.outlineVariant
+    else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val frameColor = MiuixTheme.colorScheme.outline
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -228,14 +229,14 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "本月累计 ${formatCost(totalCost / 100_000_000.0)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     "月底约 ${goQuotaPercent(forecast)}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontWeight = FontWeight.SemiBold,
                     color = forecastColor,
                     maxLines = 1,
@@ -315,14 +316,14 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
             Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Text(
                     "${start.monthValue}/${start.dayOfMonth}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     "${end.monthValue}/${end.dayOfMonth}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
