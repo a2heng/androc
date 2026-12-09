@@ -99,8 +99,9 @@ fun appTabRowColors(): top.yukonga.miuix.kmp.basic.TabRowColors =
     top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
         backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-        selectedContentColor = MiuixTheme.colorScheme.primary,
+        // 选中态直接用强调色本身，而不是它 14% 的淡色：淡色叠在白底上会变成说不清的青绿
+        selectedBackgroundColor = MiuixTheme.colorScheme.primary,
+        selectedContentColor = MiuixTheme.colorScheme.onPrimary,
     )
 
 /** 设置页色卡用：某个主题色在当前深浅模式下的实际 accent。 */

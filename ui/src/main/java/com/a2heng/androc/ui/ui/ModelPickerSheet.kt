@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -176,6 +177,8 @@ fun ModelPickerSheet(
                                             Spacer(Modifier.height(6.dp))
                                             val variantLabels = listOf("默认") + entry.variants.map { variantLabel(it) }
                                             top.yukonga.miuix.kmp.basic.TabRow(
+                                                // 思考强度最多 4 档，不让它铺满整行
+                                                modifier = Modifier.widthIn(max = 260.dp),
                                                 minWidth = 0.dp,
                                                 // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                                                 maxWidth = 0.dp,

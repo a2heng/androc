@@ -63,8 +63,9 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Data
+import top.yukonga.miuix.kmp.icon.symbol.Install
+import top.yukonga.miuix.kmp.icon.symbol.NewWindow
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
@@ -249,7 +250,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 3) {
-                        TopBarCircle(MiuixIcons.Symbol.Add, "新建会话", accent = true, onClick = onNewSession)
+                        TopBarCircle(MiuixIcons.Symbol.NewWindow, "新建会话", accent = true, onClick = onNewSession)
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 4) {
@@ -259,7 +260,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 5) {
-                        TopBarCircle(MiuixIcons.Symbol.Computer, "终端") {
+                        TopBarCircle(MiuixIcons.Symbol.Install, "终端") {
                             com.a2heng.androc.ui.TerminalActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
@@ -284,13 +285,13 @@ fun SessionsScreen(
                             if (firstVisible > 6) add("settings" to "设置")
                         }
                         val moreIcons = mapOf(
-                            "time" to MiuixIcons.Symbol.Timer,
+                            "time" to MiuixIcons.Symbol.WorldClock,
                             "folder" to MiuixIcons.Symbol.Folder,
                             "search" to MiuixIcons.Symbol.Search,
                             "server" to MiuixIcons.Symbol.Data,
-                            "new" to MiuixIcons.Symbol.Add,
+                            "new" to MiuixIcons.Symbol.NewWindow,
                             "files" to MiuixIcons.Symbol.Folder,
-                            "terminal" to MiuixIcons.Symbol.Computer,
+                            "terminal" to MiuixIcons.Symbol.Install,
                             "settings" to MiuixIcons.Symbol.Settings,
                         )
                         Box {
@@ -303,19 +304,19 @@ fun SessionsScreen(
                                 maxHeight = 320.dp,
                             ) {
                                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                                    moreItems.forEach { (value, label) ->
+                                    moreItems.forEachIndexed { index, (value, label) ->
                                         top.yukonga.miuix.kmp.basic.BasicComponent(
                                             title = label,
+                                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                                                horizontal = 16.dp,
+                                                vertical = 4.dp,
+                                            ),
                                             modifier = Modifier.background(
                                                 if ((value == "folder" && grouped) || (value == "time" && !grouped)) {
                                                     MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
                                                 } else {
                                                     Color.Transparent
                                                 },
-                                            ),
-                                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                                                horizontal = 16.dp,
-                                                vertical = 6.dp,
                                             ),
                                             startAction = moreIcons[value]?.let { symbol ->
                                                 {
@@ -356,6 +357,12 @@ fun SessionsScreen(
                                                 null
                                             },
                                         )
+                                        // 排序是一个开关，和下面的搜索/服务器/新建等动作不是一类
+                                        if (index == 0) {
+                                            top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                                Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
