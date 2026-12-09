@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,13 +50,13 @@ import com.a2heng.androc.ui.data.normPath
 private fun QuickDir(text: String, onClick: () -> Unit) {
     Surface(
         color = AndrocColor.Medium,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(50),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
@@ -126,8 +127,8 @@ fun FileMentionPage(
             }
             Text(
                 path,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -152,8 +153,8 @@ fun FileMentionPage(
             }
             error != null -> Text(
                 error ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(12.dp),
             )
             entries.isEmpty() -> EmptyState("目录是空的")
@@ -178,13 +179,13 @@ fun FileMentionPage(
                             if (entry.isDir) Icons.Rounded.Folder else Icons.Rounded.Description,
                             contentDescription = null,
                             modifier = Modifier.size(19.dp),
-                            tint = if (entry.isDir) MaterialTheme.colorScheme.tertiary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (entry.isDir) MiuixTheme.colorScheme.secondary
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
                             entry.name,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MiuixTheme.textStyles.body1,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

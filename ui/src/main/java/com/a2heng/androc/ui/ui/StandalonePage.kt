@@ -3,6 +3,7 @@ package com.a2heng.androc.ui.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,8 +19,8 @@ fun StandalonePage(model: AppModel, content: @Composable () -> Unit) {
         Surface(
             // Surface 要铺到状态栏后面，否则系统状态栏区域会露出窗口的黑色背景。
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
+            color = MiuixTheme.colorScheme.background,
+            contentColor = MiuixTheme.colorScheme.onBackground,
         ) {
             androidx.compose.foundation.layout.Box(
                 Modifier.fillMaxSize().statusBarsPadding(),

@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -167,7 +168,7 @@ fun SettingsScreen(model: AppModel) {
                 }
                 SettingsDivider()
                 // 当前真正生效的强调色（dynamic 时就是系统取到的色）。
-                val accent = MaterialTheme.colorScheme.primary
+                val accent = MiuixTheme.colorScheme.primary
                 CouiListItem(
                     "强调色",
                     subtitle = when (model.themeMode) {
@@ -346,7 +347,7 @@ fun SettingsScreen(model: AppModel) {
                 Text(
                     "Androc v${model.appVersion}（内置 Androc UI，MIT）\n" +
                         "数据全部来自局域网 opencode 服务，App 只在内存里做聚合。",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = CouiTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -472,7 +473,7 @@ private fun AppearanceTile(
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

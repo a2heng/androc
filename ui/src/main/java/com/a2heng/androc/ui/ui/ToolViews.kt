@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,8 +88,8 @@ fun DataUriImage(
     if (bitmap == null) {
         Text(
             "[图片无法解码]",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         return
     }
@@ -134,8 +135,8 @@ fun DataUriImageStrip(
             if (bitmap == null) {
                 Text(
                     "[图片无法解码]",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             } else {
                 Box(
@@ -164,7 +165,7 @@ fun DataUriImageStrip(
 /** 统一 diff：+ 绿、- 红、@@ 蓝；跳过 Index/---/+++ 这些噪声头。 */
 @Composable
 fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     val plus = if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
     val minus = if (dark) Color(0xFFF87171) else Color(0xFFC0323D)
     val hunk = if (dark) Color(0xFF7DD3FC) else Color(0xFF1D7FA6)
@@ -190,7 +191,7 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
                 line.startsWith("@@") -> hunk
                 line.startsWith("+") -> plus
                 line.startsWith("-") -> minus
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
             }
             val bg = when {
                 line.startsWith("+") -> plus.copy(alpha = 0.10f)

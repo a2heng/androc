@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,8 +97,8 @@ fun MainScreen(
         // 分栏开关放在会话列表顶栏的第一个图标位。
         // 注意用 Surface 提供 onBackground 内容色，否则各页标题会是默认的黑色。
         Surface(
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
+            color = MiuixTheme.colorScheme.background,
+            contentColor = MiuixTheme.colorScheme.onBackground,
             modifier = Modifier.fillMaxSize(),
         ) {
             Row(Modifier.fillMaxSize()) {
@@ -111,7 +112,7 @@ fun MainScreen(
                         Modifier
                             .fillMaxWidth()
                             .windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(MaterialTheme.colorScheme.surface),
+                            .background(MiuixTheme.colorScheme.surface),
                     )
                     ErrorBanner(model)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -143,7 +144,7 @@ fun MainScreen(
                                     }
                                     androidx.compose.material3.VerticalDivider(
                                         Modifier.fillMaxHeight(),
-                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
                                     )
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -191,7 +192,7 @@ fun MainScreen(
         }
     } else {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MiuixTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -200,7 +201,7 @@ fun MainScreen(
                     Modifier
                         .fillMaxWidth()
                         .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.surface),
+                        .background(MiuixTheme.colorScheme.surface),
                 )
                 ErrorBanner(model)
                 content()
@@ -230,8 +231,8 @@ private fun EmptyChatHint() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
             "从左边选一个会话",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -247,8 +248,8 @@ fun NoticeBanner(model: AppModel) {
     ) {
         Text(
             notice,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = { model.clearNotice() }) { Text("关闭") }
@@ -267,8 +268,8 @@ fun ErrorBanner(model: AppModel) {
         ) {
             Text(
                 error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
             // 连接错误且确实没连上：给「重连」和「断开」；

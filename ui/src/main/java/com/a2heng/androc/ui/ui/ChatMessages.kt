@@ -156,7 +156,7 @@ internal fun ConversationCard(
     val context = LocalContext.current
     val statusText = status ?: if (isError) "失败" else "完成"
     val statusColor = when {
-        isError -> MaterialTheme.colorScheme.error
+        isError -> MiuixTheme.colorScheme.error
         statusText.contains("重试") -> Sky
         else -> Accent
     }
@@ -631,7 +631,7 @@ private fun AssistantTextBlock(text: String, onOpenPath: ((String) -> Unit)? = n
 @Composable
 private fun Footer(msg: Msg) {
     val tokens = msg.tokens ?: return
-    val dark = MaterialTheme.colorScheme.background.luminanceIsDark()
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     val color = rateColor(tokens.hitRate, dark)
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -645,20 +645,20 @@ private fun Footer(msg: Msg) {
         )
         Text(
             "命中 ${rateLabel(tokens.hitRate)}",
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = color,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
             "in ${formatTokens(tokens.input)} · cache ${formatTokens(tokens.cacheRead)} · out ${formatTokens(tokens.outputAll)}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         if (msg.cost > 0) {
             Text(
                 formatCost(msg.cost),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
@@ -736,8 +736,8 @@ internal fun LiveBubble(
                 // 常态状态靠左
                 Text(
                     model.statusLine.ifBlank { "正在生成…" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -747,9 +747,9 @@ internal fun LiveBubble(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         network,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,

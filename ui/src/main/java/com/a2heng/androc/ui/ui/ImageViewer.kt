@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -167,7 +168,7 @@ fun ZoomableImageDialog(
                 if (!title.isNullOrBlank()) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MiuixTheme.textStyles.body2,
                         color = Color.White.copy(alpha = 0.9f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -175,7 +176,7 @@ fun ZoomableImageDialog(
                 }
                 Text(
                     "双指缩放 · 双击放大 · 拖动查看",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontSize = 10.sp,
                     color = Color.White.copy(alpha = 0.55f),
                 )
@@ -336,7 +337,7 @@ fun ZoomableImagePagerDialog(
                 Spacer(Modifier.width(2.dp))
                 Text(
                     title,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.body2,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -350,7 +351,7 @@ fun ZoomableImagePagerDialog(
                     ) {
                         Text(
                             "${pager.currentPage + 1} / ${uris.size}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
@@ -389,7 +390,7 @@ fun ZoomableImagePagerDialog(
                 Text(
                     if (uris.size > 1) "左右滑动切换 · 双指缩放"
                     else "双指缩放 · 双击放大",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontSize = 10.sp,
                     color = Color.White.copy(alpha = 0.75f),
                     modifier = Modifier.padding(horizontal = 6.dp),

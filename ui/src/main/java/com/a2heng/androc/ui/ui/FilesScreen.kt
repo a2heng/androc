@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -106,7 +107,7 @@ fun FilesScreen(
             Box(Modifier.width(listWidth).fillMaxHeight()) { FsListPane(model) }
             androidx.compose.material3.VerticalDivider(
                 Modifier.fillMaxHeight(),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
             )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val open = model.openFile
@@ -116,8 +117,8 @@ fun FilesScreen(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             "选一个文件在这里查看",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -216,7 +217,7 @@ private fun FsListPane(model: AppModel) {
             } else {
                 Surface(
                     color = AndrocColor.Pill,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MiuixTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.clickableNoRipple {
                         folderName = ""
@@ -233,7 +234,7 @@ private fun FsListPane(model: AppModel) {
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("新建文件夹", style = MaterialTheme.typography.labelSmall)
+                        Text("新建文件夹", style = MiuixTheme.textStyles.footnote2)
                     }
                 }
             }
@@ -296,8 +297,8 @@ private fun FsListPane(model: AppModel) {
         model.fsError?.let {
             Text(
                 it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
