@@ -63,13 +63,13 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
+import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Pin
-import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
@@ -154,7 +154,8 @@ fun SessionsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.surface)
+                    // 暗色下 surface 是纯黑，顶栏会比正文还黑；用容器色保持层次
+                    .background(MiuixTheme.colorScheme.surfaceContainer)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +244,7 @@ fun SessionsScreen(
                             expanded = showServers,
                             onDismiss = { showServers = false },
                         ) {
-                            TopBarCircle(MiuixIcons.Symbol.Router, "切换服务器") { showServers = true }
+                            TopBarCircle(MiuixIcons.Symbol.Data, "切换服务器") { showServers = true }
                         }
                         Spacer(Modifier.width(10.dp))
                     }
@@ -258,7 +259,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 5) {
-                        TopBarCircle(MiuixIcons.Symbol.Computer, "终端") {
+                        TopBarCircle(MiuixIcons.Symbol.BlinkingPrompt, "终端") {
                             com.a2heng.androc.ui.TerminalActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
@@ -286,10 +287,10 @@ fun SessionsScreen(
                             "time" to MiuixIcons.Symbol.Timer,
                             "folder" to MiuixIcons.Symbol.Folder,
                             "search" to MiuixIcons.Symbol.Search,
-                            "server" to MiuixIcons.Symbol.Router,
+                            "server" to MiuixIcons.Symbol.Data,
                             "new" to MiuixIcons.Symbol.Add,
                             "files" to MiuixIcons.Symbol.Folder,
-                            "terminal" to MiuixIcons.Symbol.Computer,
+                            "terminal" to MiuixIcons.Symbol.BlinkingPrompt,
                             "settings" to MiuixIcons.Symbol.Settings,
                         )
                         Box {
@@ -303,6 +304,17 @@ fun SessionsScreen(
                                     moreItems.forEach { (value, label) ->
                                         top.yukonga.miuix.kmp.basic.BasicComponent(
                                             title = label,
+                                            modifier = Modifier.background(
+                                                if ((value == "folder" && grouped) || (value == "time" && !grouped)) {
+                                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                            ),
+                                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                                                horizontal = 16.dp,
+                                                vertical = 6.dp,
+                                            ),
                                             startAction = moreIcons[value]?.let { symbol ->
                                                 {
                                                     top.yukonga.miuix.kmp.symbol.Symbol(
@@ -359,15 +371,22 @@ fun SessionsScreen(
                 list.isEmpty() -> EmptyState("还没有会话", "点右上角 + 新建一个，或在电脑上先跑起来")
                 else -> {
                     // 非活动：按最后活动时间，旧的上、新的下。
-                    // 活动：按第一次活动时间，后来的在上、先活动的在下，避免两个会话互相换位。
-                    val ordered = remember(list, model.activeIds, model.activeSince, nowMs) {
+                    // 活动：严格按持久化的固定顺序（先进入置顶的在前），
+                    // 不再用 activeSince，否则两个会话会随着先后启动互相抢位。
+                    val ordered = remember(list, model.activeIds, model.activeOrder, model.activeSince, nowMs) {
+                        val pinIndex = model.activeOrder.withIndex().associate { it.value to it.index }
                         list.sortedWith { a, b ->
                             val aActive = model.isHot(a.id, nowMs)
                             val bActive = model.isHot(b.id, nowMs)
                             when {
                                 aActive != bActive -> if (aActive) 1 else -1
-                                aActive -> (model.activeSince[b.id] ?: 0L)
-                                    .compareTo(model.activeSince[a.id] ?: 0L)
+                                aActive -> {
+                                    val ai = pinIndex[a.id] ?: Int.MAX_VALUE
+                                    val bi = pinIndex[b.id] ?: Int.MAX_VALUE
+                                    if (ai != bi) ai.compareTo(bi)
+                                    else (model.activeSince[b.id] ?: 0L)
+                                        .compareTo(model.activeSince[a.id] ?: 0L)
+                                }
                                 else -> a.updated.compareTo(b.updated)
                             }
                         }
@@ -688,6 +707,10 @@ private fun SessionRow(
                         rowItems.forEach { (value, label) ->
                             top.yukonga.miuix.kmp.basic.BasicComponent(
                                 title = label,
+                                insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 16.dp,
+                                    vertical = 6.dp,
+                                ),
                                 startAction = rowIcons[value]?.let { symbol ->
                                     {
                                         Symbol(

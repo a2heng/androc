@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -152,7 +152,7 @@ private fun PtyList(model: AppModel) {
                         onClick = { model.attachPty(pty) },
                         startAction = {
                             Symbol(
-                                MiuixIcons.Symbol.Computer,
+                                MiuixIcons.Symbol.BlinkingPrompt,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                                 tint = if (pty.status == "running") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,

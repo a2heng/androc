@@ -1,5 +1,6 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,6 +67,17 @@ fun ServerMenu(
                 items.forEach { (value, label) ->
                     BasicComponent(
                         title = label,
+                        modifier = Modifier.background(
+                            if (value == model.serverUrl) {
+                                MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
+                            } else {
+                                androidx.compose.ui.graphics.Color.Transparent
+                            },
+                        ),
+                        insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = 6.dp,
+                        ),
                         startAction = icons[value]?.let { symbol ->
                             {
                                 Symbol(

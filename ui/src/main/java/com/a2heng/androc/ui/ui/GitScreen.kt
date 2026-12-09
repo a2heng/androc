@@ -33,7 +33,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Bookmark
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Merge
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
@@ -329,44 +331,26 @@ private fun GitHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (localGit) {
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "变更",
-                    onClick = {
-                    onSection("changes")
+            Box(Modifier.weight(1f)) {
+                top.yukonga.miuix.kmp.basic.TabRow(
+                    tabs = if (localGit) listOf("变更", "历史") else listOf("工作区", "上一次提交"),
+                    selectedTabIndex = if (localGit) {
+                        if (section == "history") 1 else 0
+                    } else {
+                        if (mode == "committed") 1 else 0
                     },
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "历史",
-                    onClick = {
-                    onSection("history")
+                    onTabSelected = { index ->
+                        if (localGit) {
+                            onSection(if (index == 0) "changes" else "history")
+                        } else if (!loading) {
+                            onMode(if (index == 0) "working" else "committed")
+                        }
                     },
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-            } else {
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "工作区",
-                    onClick = {
-
-                    if (!loading) onMode("working")
-                    },
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "上一次提交",
-                    onClick = {
-
-                    if (!loading) onMode("committed")
-                    },
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    minWidth = 0.dp,
+                    maxWidth = 0.dp,
+                    colors = appTabRowColors(),
                 )
             }
-            Spacer(Modifier.weight(1f))
             GitSummary(files)
         }
     }
@@ -462,7 +446,7 @@ private fun GitDiffPopup(
                     )
                 }
                 Symbol(
-                    MiuixIcons.Symbol.Computer,
+                    MiuixIcons.Symbol.Document,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
@@ -1007,7 +991,7 @@ private fun BranchesPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Symbol(
-                        MiuixIcons.Symbol.Computer,
+                        MiuixIcons.Symbol.Bookmark,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.secondary,
                         modifier = Modifier.size(14.dp),
@@ -1039,7 +1023,7 @@ private fun BranchRow(branch: LocalGit.BranchInfo) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol(
-            MiuixIcons.Symbol.Computer,
+            MiuixIcons.Symbol.Merge,
             contentDescription = null,
             tint = if (branch.current) MiuixTheme.colorScheme.primary
             else MiuixTheme.colorScheme.onSurfaceVariantSummary,

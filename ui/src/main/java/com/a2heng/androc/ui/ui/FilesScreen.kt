@@ -626,6 +626,10 @@ private fun FsRow(
                     listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
                         top.yukonga.miuix.kmp.basic.BasicComponent(
                             title = label,
+                            insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 16.dp,
+                                vertical = 6.dp,
+                            ),
                             onClick = {
                                 menu = false
                                 when (value) {

@@ -177,6 +177,8 @@ fun ModelPickerSheet(
                                             val variantLabels = listOf("默认") + entry.variants.map { variantLabel(it) }
                                             top.yukonga.miuix.kmp.basic.TabRow(
                                                 minWidth = 0.dp,
+                                                // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
+                                                maxWidth = 0.dp,
                                                 tabs = variantLabels,
                                                 selectedTabIndex = selected?.variant
                                                     ?.let { v -> entry.variants.indexOf(v) + 1 } ?: 0,
@@ -188,12 +190,7 @@ fun ModelPickerSheet(
                                                         ),
                                                     )
                                                 },
-                                                colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
-        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
-        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-        selectedContentColor = MiuixTheme.colorScheme.primary,
-    ),
+                                                colors = appTabRowColors(),
                                             )
                                         }
                                     }

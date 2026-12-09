@@ -74,9 +74,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
 import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Merge
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Send
@@ -1220,7 +1222,7 @@ private fun ChatComposer(
             .filter { it.name.contains(slashQuery, ignoreCase = true) }
             .take(6)
     }
-    Surface(color = MiuixTheme.colorScheme.surface) {
+    Surface(color = MiuixTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1328,7 +1330,7 @@ private fun ChatComposer(
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { actionsOpen = !actionsOpen },
                     modifier = Modifier.size(42.dp),
-                    backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
                     cornerRadius = 21.dp,
                     minHeight = 42.dp,
                     minWidth = 42.dp,
@@ -1367,8 +1369,8 @@ private fun ChatComposer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ComposerAction(MiuixIcons.Symbol.Image, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
-                        ComposerAction(MiuixIcons.Symbol.Edit, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
-                        ComposerAction(MiuixIcons.Symbol.Computer, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
+                        ComposerAction(MiuixIcons.Symbol.File, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
+                        ComposerAction(MiuixIcons.Symbol.BlinkingPrompt, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -1380,7 +1382,7 @@ private fun ChatComposer(
                 }
                 // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
                 Surface(
-                    color = MiuixTheme.colorScheme.surfaceVariant,
+                    color = MiuixTheme.colorScheme.surfaceContainerHighest,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
@@ -1555,7 +1557,8 @@ private fun InfoChip(
     Row(
         modifier = Modifier
             .heightIn(min = 34.dp)
-            .background(MiuixTheme.colorScheme.surfaceVariant, shape)
+            // 底栏胶囊要比正文背景亮一档，否则暗色下整个底栏糊成一块
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1602,9 +1605,9 @@ private fun ChatStatusBar(
         StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor)
         StatusChip2("命中", hitLabel, hitColor, onClick = onCache)
         StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = onToggleDetail)
-        StatusIcon(MiuixIcons.Symbol.Computer, "Git", onGit)
+        StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
         StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
-        StatusIcon(MiuixIcons.Symbol.Computer, "终端", onTerminal)
+        StatusIcon(MiuixIcons.Symbol.BlinkingPrompt, "终端", onTerminal)
         // 花费和 Go 是同一个位置：有花费就显示花费，否则 Go 模型显示额度。
         // 宽度固定：位数变化不挤动整排；0 花费显示 $0，不显示横杠。
         val goModel = resolvedModel(model)?.providerID == "opencode-go"
@@ -1727,7 +1730,7 @@ private fun StatusChip2(
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(MiuixTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1763,7 +1766,7 @@ private fun StatusIcon(
     Box(
         Modifier
             .size(32.dp)
-            .background(MiuixTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1978,7 +1981,7 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         items(model.queue, key = { it.id }) { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
-                color = MiuixTheme.colorScheme.surfaceVariant,
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MiuixTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, MiuixTheme.colorScheme.dividerLine),
@@ -2031,7 +2034,8 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
     top.yukonga.miuix.kmp.basic.IconButton(
         onClick = onClick,
         modifier = modifier.size(40.dp),
-        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+        // 实心强调色：原来的 surfaceVariant 在暗色下和正文背景几乎同色，箭头看不见
+        backgroundColor = MiuixTheme.colorScheme.primary,
         cornerRadius = 20.dp,
         minHeight = 40.dp,
         minWidth = 40.dp,
@@ -2040,7 +2044,7 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
             MiuixIcons.Symbol.ArrowDown,
             contentDescription = "回到底部",
             modifier = Modifier.size(22.dp),
-            tint = MiuixTheme.colorScheme.primary,
+            tint = MiuixTheme.colorScheme.onPrimary,
         )
     }
 }

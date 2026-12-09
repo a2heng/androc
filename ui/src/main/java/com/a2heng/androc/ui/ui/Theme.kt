@@ -90,6 +90,19 @@ fun themePresetLabel(key: String): String = when (key) {
     else -> key
 }
 
+/**
+ * 分段选择的统一配色：轨道透明，只有选中项有胶囊底色。
+ * Miuix 默认是「灰色轨道 + 白色选中块」，在白底上选中反而像没背景。
+ */
+@Composable
+fun appTabRowColors(): top.yukonga.miuix.kmp.basic.TabRowColors =
+    top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
+        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+    )
+
 /** 设置页色卡用：某个主题色在当前深浅模式下的实际 accent。 */
 fun themeAccentColor(key: String, dark: Boolean): Color = when (key) {
     "mono" -> if (dark) Color(0xFFE8EBEF) else Color(0xFF23272E)

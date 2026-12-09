@@ -197,6 +197,8 @@ fun ConnectScreen(model: AppModel) {
             // 模式切换：胶囊组合，内部滑块跟随选择移动。
             top.yukonga.miuix.kmp.basic.TabRow(
                 minWidth = 0.dp,
+                // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
+                maxWidth = 0.dp,
                 tabs = modes.map { it.label },
                 selectedTabIndex = modes.indexOf(selected),
                 onTabSelected = { index ->
@@ -205,12 +207,7 @@ fun ConnectScreen(model: AppModel) {
                     formError = null
                     if (model.connectionError != null) model.cancelConnect()
                 },
-                colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
-        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
-        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-        selectedContentColor = MiuixTheme.colorScheme.primary,
-    ),
+                colors = appTabRowColors(),
             )
             Spacer(Modifier.height(18.dp))
 
@@ -274,10 +271,13 @@ fun ConnectScreen(model: AppModel) {
                                     onDismissRequest = { lanSchemeOpen = false },
                                 ) {
                                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                                        listOf("http", "https").forEach { option ->
-                                            top.yukonga.miuix.kmp.basic.BasicComponent(
-                                                title = option,
-                                                onClick = {
+                                        listOf("http", "https").forEachIndexed { index, option ->
+                                            top.yukonga.miuix.kmp.basic.DropdownImpl(
+                                                text = option,
+                                                optionSize = 2,
+                                                isSelected = lanScheme == option,
+                                                index = index,
+                                                onSelectedIndexChange = {
                                                     lanSchemeOpen = false
                                                     if (model.connecting || model.connectionError != null) model.cancelConnect()
                                                     lanScheme = option
@@ -595,10 +595,13 @@ fun ConnectScreen(model: AppModel) {
                                         onDismissRequest = { remoteSchemeOpen = false },
                                     ) {
                                         top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                                            listOf("https", "http").forEach { option ->
-                                                top.yukonga.miuix.kmp.basic.BasicComponent(
-                                                    title = option,
-                                                    onClick = {
+                                            listOf("https", "http").forEachIndexed { index, option ->
+                                                top.yukonga.miuix.kmp.basic.DropdownImpl(
+                                                    text = option,
+                                                    optionSize = 2,
+                                                    isSelected = remoteScheme == option,
+                                                    index = index,
+                                                    onSelectedIndexChange = {
                                                         remoteSchemeOpen = false
                                                         remoteScheme = option
                                                     },
