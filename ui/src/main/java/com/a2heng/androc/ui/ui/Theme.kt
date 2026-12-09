@@ -106,8 +106,8 @@ fun Modifier.tabRowWidth(tabCount: Int): Modifier =
 @Composable
 fun appTabRowColors(): top.yukonga.miuix.kmp.basic.TabRowColors =
     top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
-        // 轨道要有一圈底色，否则控件像凭空浮在页面上
-        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+        // 轨道要有一圈底色，但必须和卡片背景（surfaceContainerHigh）拉开一档
+        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         // 选中态直接用强调色本身，而不是它 14% 的淡色：淡色叠在白底上会变成说不清的青绿
         selectedBackgroundColor = MiuixTheme.colorScheme.primary,
