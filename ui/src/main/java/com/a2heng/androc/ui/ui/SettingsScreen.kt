@@ -448,7 +448,13 @@ private fun SettingGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        top.yukonga.miuix.kmp.basic.Card(content = content)
+        // 默认卡片色和页面背景几乎一样，显式抬高一档才看得出卡片边界
+        top.yukonga.miuix.kmp.basic.Card(
+            colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            ),
+            content = content,
+        )
     }
 }
 

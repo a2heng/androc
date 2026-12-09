@@ -316,6 +316,9 @@ internal fun ToolDetailCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                        } else {
+                            // edit 没有路径那一段时，也要把百分比和复制推到右边
+                            Spacer(Modifier.weight(1f))
                         }
                         if (rate != null) {
                             Spacer(Modifier.width(6.dp))
@@ -389,7 +392,8 @@ internal fun ToolDetailCard(
                                 )
                             }
                         } else {
-                            if (part.input.isNotBlank()) {
+                            // edit 的路径已经在标题下方显示，正文不再重复一遍
+                            if (part.input.isNotBlank() && !isEditTool) {
                                 if (isShellTool) {
                                     ShellBlock(part.input, command = true, maxLines = Int.MAX_VALUE)
                                 } else {

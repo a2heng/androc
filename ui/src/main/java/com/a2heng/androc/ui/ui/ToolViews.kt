@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.symbol.Ai
-import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.EyeProtection
 import top.yukonga.miuix.kmp.icon.symbol.AiWriting
 import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import top.yukonga.miuix.kmp.icon.symbol.Install
@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.sp
 fun toolIcon(name: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when (name.lowercase()) {
     // 统一用 Miuix 官方符号：语义最接近的替代
     "shell", "bash", "sh", "terminal" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Install
-    // 读取 = 书（比文件图标更好认，也不跟「新建文件」混）
-    "read", "cat" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Book
+    // 读取 = 眼睛，正好表达「看内容」
+    "read", "cat" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.EyeProtection
     // 新建文件：用文件符号，不用「正在写」的编辑符号
     "write", "create" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.HtmlViewer
     "edit", "patch", "multiedit" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.AiWriting
