@@ -3869,7 +3869,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        super.onCleared()
         localTerminalReader?.cancel()
         localTerminalReader = null
         runCatching { localTerminalProcess?.destroy() }

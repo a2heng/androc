@@ -582,8 +582,12 @@ private fun ThemeColorDialog(
     val resources = androidx.compose.ui.platform.LocalResources.current
     // 系统强调色：点「跟随系统取色」直接把调色盘拨过去，所见即所得。
     val systemAccent = remember(resources) {
-        runCatching { Color(resources.getColor(android.R.color.system_accent1_500, null)) }
-            .getOrDefault(Color(0xFF7AA2F7))
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            runCatching { Color(resources.getColor(android.R.color.system_accent1_500, null)) }
+                .getOrDefault(Color(0xFF7AA2F7))
+        } else {
+            Color(0xFF7AA2F7)
+        }
     }
     AppDialog(
         onDismissRequest = onDismiss,

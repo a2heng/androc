@@ -149,11 +149,11 @@ fun NewSessionDialog(
                         .padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    sessionChip("HOME", path.trimEnd('/') == home) {
+                    SessionChip("HOME", path.trimEnd('/') == home) {
                         if (home.isNotBlank()) path = home
                     }
                     recents.forEach { dir ->
-                        sessionChip(
+                        SessionChip(
                             shortDir(dir, model.homeDir),
                             path.trimEnd('/') == dir.trimEnd('/'),
                         ) { path = dir }
@@ -309,7 +309,7 @@ fun NewSessionDialog(
 }
 
 @Composable
-private fun sessionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SessionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceVariant,
         contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,

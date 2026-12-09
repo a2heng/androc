@@ -340,7 +340,8 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
     }
 }
 
-fun goQuotaPercent(value: Double): String = String.format("%.1f%%", value)
+fun goQuotaPercent(value: Double): String =
+    String.format(java.util.Locale.getDefault(), "%.1f%%", value)
 
 fun goQuotaColor(percent: Double, dark: Boolean): Color = when {
     percent >= 100 -> if (dark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)

@@ -691,6 +691,13 @@ fun ChatScreen(
                                 }
                             },
                     ) {
+                        // 这些状态必须在 LazyColumn 外读取：LazyListScope 的 content 不是 @Composable 作用域。
+                        val liveText = frozenLive?.first ?: model.liveText
+                        val liveReasoning = frozenLive?.second ?: model.liveReasoning
+                        // 流式文本每个 token 都会重组，消息列表没变时不重复分组
+                        val runs = remember(model.messages) {
+                            buildRuns(model.messages.asReversed())
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = (if (simWidth > 0f) Modifier.width(simWidth.dp).fillMaxHeight()
@@ -701,8 +708,6 @@ fun ChatScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            val liveText = frozenLive?.first ?: model.liveText
-                            val liveReasoning = frozenLive?.second ?: model.liveReasoning
                             if (frozenLive != null || liveReasoning.isNotBlank() || liveText.isNotBlank() || model.sending) {
                                 item(key = "live") {
                                     LiveBubble(
@@ -731,7 +736,6 @@ fun ChatScreen(
                                     }
                                 }
                             }
-                            val runs = buildRuns(model.messages.asReversed())
                             items(
                                 items = runs,
                                 // key 用 run 里最老那条消息：run 往后长（新消息并进来）时 key 不变，

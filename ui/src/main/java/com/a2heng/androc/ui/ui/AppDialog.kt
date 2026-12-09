@@ -130,7 +130,7 @@ private fun rememberOverlayProgress(onDismiss: () -> Unit): Pair<Float, () -> Un
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     val close: () -> Unit = { if (!closing) closing = true }
-    keyboardHide()
+    KeyboardHide()
     LaunchedEffect(Unit) {
         progress.animateTo(
             1f,
@@ -157,7 +157,7 @@ private fun rememberOverlayProgress(onDismiss: () -> Unit): Pair<Float, () -> Un
 }
 
 @Composable
-private fun keyboardHide() {
+private fun KeyboardHide() {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
 }

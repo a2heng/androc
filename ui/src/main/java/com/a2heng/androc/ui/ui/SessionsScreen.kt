@@ -816,4 +816,4 @@ private fun SessionRow(
 }
 
 private fun rateLabelSafe(rate: Double): String =
-    if (rate <= 0.0) "—" else String.format("%.0f%%", rate)
+    if (rate <= 0.0) "—" else String.format(java.util.Locale.getDefault(), "%.0f%%", rate)

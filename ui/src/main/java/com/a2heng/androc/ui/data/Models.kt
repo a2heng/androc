@@ -838,18 +838,18 @@ fun parseConsoleCredential(entries: List<JsonElement>): ConsoleCredential? {
 }
 
 fun formatTokens(n: Long): String = when {
-    n >= 1_000_000 -> String.format("%.2fM", n / 1_000_000.0)
-    n >= 1_000 -> String.format("%.1fk", n / 1_000.0)
+    n >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.2fM", n / 1_000_000.0)
+    n >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fk", n / 1_000.0)
     else -> n.toString()
 }
 
 fun formatCost(c: Double): String = when {
     c <= 0.0 -> "$0"
-    c < 0.01 -> String.format("$%.4f", c)
-    else -> String.format("$%.2f", c)
+    c < 0.01 -> String.format(java.util.Locale.getDefault(), "$%.4f", c)
+    else -> String.format(java.util.Locale.getDefault(), "$%.2f", c)
 }
 
-fun rateLabel(rate: Double): String = String.format("%.1f%%", rate)
+fun rateLabel(rate: Double): String = String.format(java.util.Locale.getDefault(), "%.1f%%", rate)
 
 fun rateColorHint(rate: Double): String = when {
     rate >= 99.9 -> "极好"
