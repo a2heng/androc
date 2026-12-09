@@ -195,10 +195,11 @@ fun ConnectScreen(model: AppModel) {
             Spacer(Modifier.height(24.dp))
 
             // 模式切换：胶囊组合，内部滑块跟随选择移动。
-            top.yukonga.miuix.kmp.basic.TabRow(
+            top.yukonga.miuix.kmp.basic.TabRowWithContour(
                 minWidth = 0.dp,
                 // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                 maxWidth = 0.dp,
+                modifier = Modifier.tabRowWidth(modes.size),
                 tabs = modes.map { it.label },
                 selectedTabIndex = modes.indexOf(selected),
                 onTabSelected = { index ->

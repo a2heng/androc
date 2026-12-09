@@ -289,7 +289,7 @@ private fun GitHeader(
                 directory.ifBlank { "—" },
             ).filter { it.isNotBlank() }.joinToString(" · "),
             defaultWindowInsetsPadding = false,
-            color = MiuixTheme.colorScheme.background,
+            color = MiuixTheme.colorScheme.surfaceContainerHigh,
             navigationIcon = {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = onBack,
@@ -332,7 +332,8 @@ private fun GitHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.weight(1f)) {
-                top.yukonga.miuix.kmp.basic.TabRow(
+                top.yukonga.miuix.kmp.basic.TabRowWithContour(
+                    modifier = Modifier.tabRowWidth(2),
                     tabs = if (localGit) listOf("变更", "历史") else listOf("工作区", "上一次提交"),
                     selectedTabIndex = if (localGit) {
                         if (section == "history") 1 else 0

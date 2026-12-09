@@ -1223,7 +1223,7 @@ private fun ChatComposer(
             .filter { it.name.contains(slashQuery, ignoreCase = true) }
             .take(6)
     }
-    Surface(color = MiuixTheme.colorScheme.surfaceContainer) {
+    Surface(color = MiuixTheme.colorScheme.surfaceContainerHigh) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1982,10 +1982,11 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         items(model.queue, key = { it.id }) { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
-                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                // 排队气泡同样：主题色描边、正常底色、正常文字色
+                color = MiuixTheme.colorScheme.surface,
                 contentColor = MiuixTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MiuixTheme.colorScheme.dividerLine),
+                border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(

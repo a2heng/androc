@@ -438,33 +438,15 @@ private fun FsBreadcrumb(
     onJump: (String) -> Unit,
 ) {
     val segments = remember(dir, base) { breadcrumbOf(dir, base) }
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        segments.forEachIndexed { index, (label, path) ->
-            // 根目录 "/" 本身就是分隔符，后面不要再补一个，避免显示成 "//home"。
-            if (index > 0 && segments[index - 1].first != "/") {
-                Text(
-                    "/",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.5f),
-                )
-            } else if (index > 0) {
-                Spacer(Modifier.width(2.dp))
-            }
-            val last = index == segments.lastIndex
-            Text(
-                label,
-                style = MiuixTheme.textStyles.footnote2,
-                color = if (last) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.primary,
-                maxLines = 1,
-                modifier = if (last) Modifier
-                else Modifier.clickableNoRipple { onJump(path) },
-            )
-        }
-    }
+    // 官方 Miuix 面包屑：胶囊项 + 箭头分隔，超宽时自己横向滚动
+    top.yukonga.miuix.kmp.basic.BreadcrumbBar(
+        items = segments.map { (label, path) ->
+            top.yukonga.miuix.kmp.basic.BreadcrumbItem(path = path, text = label)
+        },
+        onItemClick = { index -> segments.getOrNull(index)?.let { onJump(it.second) } },
+        modifier = modifier,
+        highlightIndex = segments.lastIndex,
+    )
 }
 
 private fun fullPath(root: String, relative: String): String = FsNav.join(root, relative)

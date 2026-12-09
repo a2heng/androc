@@ -86,10 +86,11 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     val name = shells.first().command.trim().lineSequence().firstOrNull().orEmpty()
     val elapsed = pillElapsed(shells.minOf { it.started }, nowMs)
     Surface(
-        color = MiuixTheme.colorScheme.secondaryContainer,
-        contentColor = MiuixTheme.colorScheme.primary,
+        // 统一气泡：主题色描边、正常底色、正常文字色
+        color = MiuixTheme.colorScheme.surface,
+        contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -151,11 +152,11 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
 fun GoalPill(goal: GoalState, onClick: () -> Unit) {
     val dot = goalStatusColor(goal.status)
     Surface(
-        // 强调色淡底 + 正常前景：比 secondaryContainer 更有存在感，也不依赖默认的蓝色容器
-        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f),
+        // 统一气泡：主题色描边、正常底色、正常文字色
+        color = MiuixTheme.colorScheme.surface,
         contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {

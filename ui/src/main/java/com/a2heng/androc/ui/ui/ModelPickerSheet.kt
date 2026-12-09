@@ -176,9 +176,9 @@ fun ModelPickerSheet(
                                             )
                                             Spacer(Modifier.height(6.dp))
                                             val variantLabels = listOf("默认") + entry.variants.map { variantLabel(it) }
-                                            top.yukonga.miuix.kmp.basic.TabRow(
-                                                // 思考强度最多 4 档，不让它铺满整行
-                                                modifier = Modifier.widthIn(max = 260.dp),
+                                            top.yukonga.miuix.kmp.basic.TabRowWithContour(
+                                                // 思考强度最多几档，不让它铺满整行
+                                                modifier = Modifier.tabRowWidth(variantLabels.size),
                                                 minWidth = 0.dp,
                                                 // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                                                 maxWidth = 0.dp,

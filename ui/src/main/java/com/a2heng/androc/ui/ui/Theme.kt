@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
@@ -89,6 +91,13 @@ fun themePresetLabel(key: String): String = when (key) {
     "teal" -> "青绿"
     else -> key
 }
+
+/**
+ * 分段选择收窄到自然宽度：每个选项最多 84dp，加 5dp 间距。
+ * Miuix 在有空间时会把选项拉满整行，短选项列表会显得又宽又散。
+ */
+fun Modifier.tabRowWidth(tabCount: Int): Modifier =
+    this.widthIn(max = (tabCount * 84 + (tabCount - 1) * 5).dp)
 
 /**
  * 分段选择的统一配色：轨道透明，只有选中项有胶囊底色。

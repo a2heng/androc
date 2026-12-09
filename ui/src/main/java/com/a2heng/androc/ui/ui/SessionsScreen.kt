@@ -156,8 +156,8 @@ fun SessionsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    // 暗色下 surface 是纯黑，顶栏会比正文还黑；用容器色保持层次
-                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                    // 顶栏要比正文背景亮一档，但不能像 surface 那样纯黑
+                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -576,7 +576,7 @@ private fun SessionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = if (narrow) 3.dp else 8.dp, vertical = if (narrow) 1.dp else 2.dp)
+            .padding(horizontal = if (narrow) 3.dp else 8.dp, vertical = if (narrow) 1.dp else 4.dp)
             .then(
                 if (active) {
                     Modifier
@@ -590,8 +590,8 @@ private fun SessionRow(
             .padding(
                 start = if (narrow) 5.dp else 8.dp,
                 end = if (narrow) 1.dp else 2.dp,
-                top = if (narrow) 4.dp else 5.dp,
-                bottom = if (narrow) 4.dp else 5.dp,
+                top = if (narrow) 4.dp else 7.dp,
+                bottom = if (narrow) 4.dp else 7.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -617,7 +617,7 @@ private fun SessionRow(
                         .padding(vertical = 4.dp),
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -625,7 +625,7 @@ private fun SessionRow(
                 style = if (narrow) MiuixTheme.textStyles.footnote1
                 else MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                fontSize = if (narrow) 11.5.sp else 14.sp,
+                fontSize = if (narrow) 11.5.sp else 15.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -639,7 +639,7 @@ private fun SessionRow(
                     add(formatRelative(session.updated))
                 }.joinToString("  ·  "),
                 style = MiuixTheme.textStyles.footnote2,
-                fontSize = if (narrow) 9.sp else 11.sp,
+                fontSize = if (narrow) 9.sp else 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

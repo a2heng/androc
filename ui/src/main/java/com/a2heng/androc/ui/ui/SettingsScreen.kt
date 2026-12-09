@@ -213,8 +213,7 @@ fun SettingsScreen(model: AppModel) {
 
             // ------------------------------------------------------------ 聊天
             SettingGroup(title = "聊天") {
-                SettingLabel("运行中发送消息时")
-                top.yukonga.miuix.kmp.basic.TabRow(
+                top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                     maxWidth = 0.dp,
@@ -233,12 +232,11 @@ fun SettingsScreen(model: AppModel) {
                             },
                         )
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
                     colors = appTabRowColors(),
                 )
                 SettingsDivider()
-                SettingLabel("聊天显示")
-                top.yukonga.miuix.kmp.basic.TabRow(
+                top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                     maxWidth = 0.dp,
@@ -257,19 +255,18 @@ fun SettingsScreen(model: AppModel) {
                             },
                         )
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
                     colors = appTabRowColors(),
                 )
                 SettingsDivider()
-                SettingLabel("气泡位置")
-                top.yukonga.miuix.kmp.basic.TabRow(
+                top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                     maxWidth = 0.dp,
                     tabs = listOf("底部", "顶部"),
                     selectedTabIndex = if (model.bubblePosition == "top") 1 else 0,
                     onTabSelected = { model.updateBubblePosition(if (it == 1) "top" else "bottom") },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
                     colors = appTabRowColors(),
                 )
             }
@@ -322,28 +319,26 @@ fun SettingsScreen(model: AppModel) {
                 )
                 if (model.overlayBubble && overlayAllowed) {
                     SettingsDivider()
-                    SettingLabel("透明度")
                     val opacityKeys = listOf("very", "semi", "solid")
-                    top.yukonga.miuix.kmp.basic.TabRow(
+                    top.yukonga.miuix.kmp.basic.TabRowWithContour(
                         minWidth = 0.dp,
                         // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                         maxWidth = 0.dp,
                         tabs = listOf("极透明", "半透明", "不透明"),
                         selectedTabIndex = opacityKeys.indexOf(model.overlayOpacity).let { if (it < 0) 1 else it },
                         onTabSelected = { model.updateOverlayOpacity(opacityKeys[it]) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
                         colors = appTabRowColors(),
                     )
-                    SettingLabel("颜色")
                     val styleKeys = listOf("black", "white", "follow")
-                    top.yukonga.miuix.kmp.basic.TabRow(
+                    top.yukonga.miuix.kmp.basic.TabRowWithContour(
                         minWidth = 0.dp,
                         // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                         maxWidth = 0.dp,
                         tabs = listOf("黑色", "白色", "跟随主题"),
                         selectedTabIndex = styleKeys.indexOf(model.overlayStyle).let { if (it < 0) 2 else it },
                         onTabSelected = { model.updateOverlayStyle(styleKeys[it]) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
                         colors = appTabRowColors(),
                     )
                 }
@@ -465,17 +460,6 @@ private fun SettingGroup(
 @Composable
 private fun SettingsDivider() {
     top.yukonga.miuix.kmp.basic.HorizontalDivider()
-}
-
-/** 组内的小标题（例如「透明度」），缩进和行内容一致。 */
-@Composable
-private fun SettingLabel(text: String) {
-    Text(
-        text,
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-    )
 }
 
 @Composable
