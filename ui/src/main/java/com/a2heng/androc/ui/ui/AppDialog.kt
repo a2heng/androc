@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -235,10 +233,9 @@ fun SideDetailPane(
                 }
                 .clickableNoRipple { },
         ) {
-            Surface(
+            top.yukonga.miuix.kmp.basic.Surface(
                 color = MiuixTheme.colorScheme.surface,
                 shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-                tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
                 modifier = Modifier
                     .width(380.dp)
