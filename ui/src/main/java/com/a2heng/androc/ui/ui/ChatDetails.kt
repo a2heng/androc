@@ -185,15 +185,14 @@ internal fun ReasoningDetailCard(
                 Symbol(
                     icon,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(28.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     title,
-                    style = if (markdown) MiuixTheme.textStyles.subtitle
-                    else MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.Medium,
+                    style = MiuixTheme.textStyles.title3,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
                 Spacer(Modifier.width(6.dp))
@@ -295,27 +294,29 @@ internal fun ToolDetailCard(
                         Symbol(
                             toolIcon(part.name),
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(28.dp),
                             tint = statusColor,
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             part.name,
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
+                            style = MiuixTheme.textStyles.title3,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            part.input.lineSequence().firstOrNull()?.take(140).orEmpty(),
-                            style = MiuixTheme.textStyles.footnote2,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (!isEditTool) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                part.input.lineSequence().firstOrNull()?.take(140).orEmpty(),
+                                style = MiuixTheme.textStyles.footnote2,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         if (rate != null) {
                             Spacer(Modifier.width(6.dp))
                             val dark = MiuixTheme.colorScheme.background.luminanceIsDark()

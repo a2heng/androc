@@ -151,10 +151,11 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
 fun GoalPill(goal: GoalState, onClick: () -> Unit) {
     val dot = goalStatusColor(goal.status)
     Surface(
-        color = MiuixTheme.colorScheme.secondaryContainer,
-        contentColor = MiuixTheme.colorScheme.primary,
+        // 强调色淡底 + 正常前景：比 secondaryContainer 更有存在感，也不依赖默认的蓝色容器
+        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f),
+        contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.45f)),
         shadowElevation = 4.dp,
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
@@ -233,7 +234,8 @@ fun FloatingGoal(
     val dot = goalStatusColor(goal.status)
     DetailOverlay(onDismiss = { onExpandedChange(false) }) { close ->
         Surface(
-            color = MiuixTheme.colorScheme.surface,
+            // surface 在暗色下是纯黑，详情卡用容器色保持一层抬升
+            color = MiuixTheme.colorScheme.surfaceContainer,
             contentColor = MiuixTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
             shadowElevation = 8.dp,

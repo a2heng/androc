@@ -164,10 +164,11 @@ private fun CompactPartChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val lineStep = 16.dp
-    // 图标占两行高：宽高都放大，文字在前两行让开它
-    val iconSize = 28.dp
-    val textStart = 38.dp
+    // 行距放大：标题和正文都比原来大一号
+    val lineStep = 18.dp
+    // 图标占两行高，但视觉尺寸收紧一点，左右留白也更紧凑
+    val iconSize = 26.dp
+    val textStart = 34.dp
     // 头部行数由档位决定：即使内容还没到，也按约定行数留出位置并画横线，
     // 这样 shell/edit 卡片出现后不会再因为「命令/文件名到了」抖一下。
     val split = headLines > 0
@@ -253,6 +254,7 @@ private fun CompactPartChip(
                             // 图标占左侧两行，头部文字整体让开
                             startPad = textStart,
                             alpha = 0.95f,
+                            title = true,
                         )
                     }
                     if (split) {
@@ -311,15 +313,22 @@ private fun CompactPartChip(
                         }
                     }
                 }
-                // 命中率：右侧一条贴边框的色条，上下顶满
-                if (rateTint != null) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(rateTint))
-                }
+
             }
         }
-        // 图标占左侧两行：小卡正好占满，中/大卡站在左上角
-        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 4.dp).size(iconSize)) {
+        // 图标占左侧两行：小卡正好占满，中/大卡站在左上角；
+        // 命中率色点挂在图标右下角，和图标一起构成左侧的平衡。
+        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp).size(iconSize)) {
             Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+            if (rateTint != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(rateTint),
+                )
+            }
         }
         // 运行中的 shell：右下角一块角标（不是胶囊）。
         // 就是一个长方形，只有**对角**两个角是同样的圆角：左上 10dp、右下 10dp（跟卡片一致），
@@ -353,6 +362,7 @@ private fun ClipPreviewLine(
     startPad: androidx.compose.ui.unit.Dp,
     alpha: Float,
     diff: Boolean = false,
+    title: Boolean = false,
 ) {
     val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     val color = when {
@@ -369,8 +379,9 @@ private fun ClipPreviewLine(
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
             ),
             fontFamily = FontFamily.Monospace,
-            fontSize = 11.5.sp,
-            lineHeight = 15.sp,
+            fontSize = if (title) 14.sp else 12.5.sp,
+            fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
+            lineHeight = if (title) 17.sp else 16.sp,
             color = color,
             maxLines = 1,
             softWrap = false,
