@@ -43,6 +43,8 @@ import kotlinx.serialization.json.JsonObject
 fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
     var keyFor by remember { mutableStateOf<IntegrationInfo?>(null) }
     var oauth by remember { mutableStateOf<OAuthAttempt?>(null) }
+    // 先画常用的，全部列表按需展开：一次组合几十行会卡住打开动画
+    var showAllProviders by remember { mutableStateOf(false) }
     // 已连接优先；其余按常用程度（市占/上游常用）排序，最后按名字。
     val integrations = remember(model.integrations) {
         orderedIntegrations(model.integrations)
@@ -102,7 +104,8 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                     if (rest.isNotEmpty()) {
                         ProviderSection("全部")
                         top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                            rest.forEachIndexed { index, info ->
+                            val shown = if (showAllProviders) rest else rest.take(8)
+                            shown.forEachIndexed { index, info ->
                                 if (index > 0) ProviderDivider()
                                 ProviderRow(
                                     info,
@@ -110,6 +113,13 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                                     onKey = { keyFor = info },
                                     onOAuth = { startProviderOAuth(model, info) { oauth = it } },
                                     onDisconnect = { model.disconnectIntegration(info) },
+                                )
+                            }
+                            if (shown.size < rest.size) {
+                                ProviderDivider()
+                                CompactMenuRow(
+                                    label = "显示全部（${rest.size}）",
+                                    onClick = { showAllProviders = true },
                                 )
                             }
                         }

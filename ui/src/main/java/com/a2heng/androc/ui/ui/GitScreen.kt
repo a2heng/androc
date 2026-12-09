@@ -327,11 +327,13 @@ private fun GitHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
+                // 和上面的标题栏拉开距离，否则两块背景贴在一起
+                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.weight(1f)) {
+            // 固定宽度：右侧摘要文字变化时不会把两个按钮挤得来回抖
+            Box(Modifier.tabRowWidth(2)) {
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     modifier = Modifier.tabRowWidth(2),
                     tabs = if (localGit) listOf("变更", "历史") else listOf("工作区", "上一次提交"),
@@ -352,6 +354,7 @@ private fun GitHeader(
                     colors = appTabRowColors(),
                 )
             }
+            Spacer(Modifier.weight(1f))
             GitSummary(files)
         }
     }
