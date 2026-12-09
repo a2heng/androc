@@ -1331,7 +1331,7 @@ private fun ChatComposer(
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { actionsOpen = !actionsOpen },
                     modifier = Modifier.size(42.dp),
-                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest,
                     cornerRadius = 21.dp,
                     minHeight = 42.dp,
                     minWidth = 42.dp,
@@ -1559,7 +1559,7 @@ private fun InfoChip(
         modifier = Modifier
             .heightIn(min = 34.dp)
             // 底栏胶囊要比正文背景亮一档，否则暗色下整个底栏糊成一块
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
+            .background(MiuixTheme.colorScheme.surfaceContainerHighest, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1731,7 +1731,7 @@ private fun StatusChip2(
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1767,7 +1767,7 @@ private fun StatusIcon(
     Box(
         Modifier
             .size(32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
