@@ -1,5 +1,9 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.basic.Text
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +21,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Folder
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
@@ -108,17 +113,28 @@ fun NewSessionDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CouiIconButton(
-                    Icons.Rounded.ArrowUpward,
-                    tint = if (upTarget != null) CouiTheme.colors.onSurface else Coui.label().copy(alpha = 0.4f),
-                ) { upTarget?.let { path = it } }
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = { upTarget?.let { path = it } },
+                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    cornerRadius = 10.dp,
+                    minHeight = 36.dp,
+                    minWidth = 36.dp,
+                ) {
+                    top.yukonga.miuix.kmp.symbol.Symbol(
+                        MiuixIcons.Symbol.ChevronForward,
+                        contentDescription = "上一级",
+                        modifier = Modifier.size(18.dp).rotate(-90f),
+                        tint = if (upTarget != null) MiuixTheme.colorScheme.onSurface
+                        else MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f),
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
-                CouiText("新建会话", style = CouiTheme.type.title)
+                Text("新建会话", style = MiuixTheme.textStyles.title3)
                 Spacer(Modifier.weight(1f))
-                CouiText(
+                Text(
                     sessionPathLabel(path, home),
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     maxLines = 1,
                 )
             }
@@ -150,11 +166,11 @@ fun NewSessionDialog(
                             loading -> Box(
                                 Modifier.fillMaxWidth().fillMaxHeight(),
                                 contentAlignment = Alignment.Center,
-                            ) { CouiSpinner(size = 22) }
-                            error != null -> CouiText(
+                            ) { top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 22.dp) }
+                            error != null -> Text(
                                 error ?: "",
-                                style = CouiTheme.type.bodySmall,
-                                color = CouiTheme.colors.error,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.error,
                                 modifier = Modifier.padding(12.dp),
                             )
                             dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
@@ -169,16 +185,16 @@ fun NewSessionDialog(
                                             .padding(vertical = 8.dp, horizontal = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(
-                                            Icons.Rounded.Folder,
+                                        Symbol(
+                                            MiuixIcons.Symbol.Folder,
                                             contentDescription = null,
                                             modifier = Modifier.size(19.dp),
-                                            tint = Coui.accent(),
+                                            tint = MiuixTheme.colorScheme.primary,
                                         )
                                         Spacer(Modifier.width(10.dp))
-                                        CouiText(
+                                        Text(
                                             entry.name,
-                                            style = CouiTheme.type.bodySmall,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             maxLines = 1,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -201,28 +217,40 @@ fun NewSessionDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(4.dp))
-                        CouiActionButton(
-                            "创建",
-                            primary = true,
+                        top.yukonga.miuix.kmp.basic.Button(
+                            onClick = {
+                            val name = folderName.trim()
+                            val parent = path.ifBlank { baseRoot }
+                            model.createFolder(parent, name) {
+                            path = fullPath(parent, name)
+                            folderName = ""
+                            creatingFolder = false
+                            reload++
+                            }
+                            },
+                            modifier = Modifier,
                             enabled = folderName.isNotBlank(),
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Text(
+                                text = "创建",
+                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
+                        }
+                        top.yukonga.miuix.kmp.basic.Button(
                             onClick = {
-                                val name = folderName.trim()
-                                val parent = path.ifBlank { baseRoot }
-                                model.createFolder(parent, name) {
-                                    path = fullPath(parent, name)
-                                    folderName = ""
-                                    creatingFolder = false
-                                    reload++
-                                }
+                            creatingFolder = false
+                            folderName = ""
                             },
-                        )
-                        CouiActionButton(
-                            "取消",
-                            onClick = {
-                                creatingFolder = false
-                                folderName = ""
-                            },
-                        )
+                            modifier = Modifier,
+                            enabled = true,
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Text(
+                                text = "取消",
+                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
+                        }
                     }
                 } else {
                     Row(
@@ -230,14 +258,20 @@ fun NewSessionDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        CouiTextButton("新建文件夹") {
+                        top.yukonga.miuix.kmp.basic.TextButton(
+                            text = "新建文件夹",
+                            onClick = {
+
                             creatingFolder = true
                             folderName = ""
-                        }
-                        CouiText(
+                            },
+                            modifier = Modifier,
+                            textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                        )
+                        Text(
                             "会话将在此目录运行",
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.label(),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                     }
                 }
@@ -245,15 +279,30 @@ fun NewSessionDialog(
             }
         },
         confirmButton = {
-            CouiActionButton(
-                "在这里创建",
-                primary = true,
-                enabled = path.isNotBlank(),
+            top.yukonga.miuix.kmp.basic.Button(
                 onClick = { onCreate(model.expandSessionDir(path)) },
-            )
+                modifier = Modifier,
+                enabled = path.isNotBlank(),
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "在这里创建",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
         dismissButton = {
-            CouiActionButton("取消", onClick = onDismiss)
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onDismiss,
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "取消",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
     )
 }
@@ -261,14 +310,14 @@ fun NewSessionDialog(
 @Composable
 private fun sessionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) Coui.accent().copy(alpha = 0.14f) else CouiTheme.colors.surfaceVariant,
-        contentColor = if (selected) Coui.accent() else Coui.label(),
+        color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
-        CouiText(
+        Text(
             label,
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )

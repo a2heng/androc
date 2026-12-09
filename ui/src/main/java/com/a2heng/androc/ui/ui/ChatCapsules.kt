@@ -28,16 +28,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,7 +145,7 @@ private fun cardShareText(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactPartChip(
-    icon: ImageVector,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     preview: String,
     tint: Color,
     rate: Double? = null,
@@ -195,7 +194,7 @@ private fun CompactPartChip(
     // 外层锁死高度并裁剪：内容再多也只能在卡片内部，绝不画到下一张卡上
     Box(modifier.height(cardHeight).clipToBounds()) {
         Surface(
-            color = AndrocColor.Medium,
+            color = MiuixTheme.colorScheme.secondaryContainer,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
                 1.dp,
@@ -306,7 +305,7 @@ private fun CompactPartChip(
         }
         // 图标放在第一行左侧（不单独占一行）
         Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp).size(16.dp)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+            Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
         }
         // 运行中的 shell：右下角一块角标（不是胶囊）。
         // 就是一个长方形，只有**对角**两个角是同样的圆角：左上 10dp、右下 10dp（跟卡片一致），
@@ -433,7 +432,7 @@ internal fun ReasoningBlock(
     if (detail == "compact" || detail == "full" || detail == "expanded") {
         // 流式开始时（live）文字还没到也先占一张空白卡；已经落盘的空 part 不画卡
         CompactPartChip(
-            Icons.Outlined.Psychology,
+            MiuixIcons.Symbol.Ai,
             text.trim().take(1200),
             MiuixTheme.colorScheme.onSurfaceVariantSummary,
             rate = rate,
@@ -443,7 +442,7 @@ internal fun ReasoningBlock(
         ) { onOpenReasoning(text) }
     } else {
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -452,8 +451,8 @@ internal fun ReasoningBlock(
     ) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Psychology,
+                Symbol(
+                    MiuixIcons.Symbol.Ai,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -514,7 +513,7 @@ internal fun ShellBlock(
     onLines: ((Int) -> Unit)? = null,
 ) {
     val accent = if (command) Sky else MiuixTheme.colorScheme.outline
-    val bg = if (command) Sky.copy(alpha = 0.10f) else AndrocColor.Medium
+    val bg = if (command) Sky.copy(alpha = 0.10f) else MiuixTheme.colorScheme.secondaryContainer
     Row(
         Modifier
             .fillMaxWidth()
@@ -595,7 +594,7 @@ internal fun SubagentCard(
         .take(3)
         .joinToString("\n")
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(
             1.dp,
@@ -630,7 +629,7 @@ internal fun SubagentCard(
                     .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
+                    Symbol(
                         toolIcon(part.name),
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
@@ -657,8 +656,8 @@ internal fun SubagentCard(
                         )
                     }
                     Spacer(Modifier.width(2.dp))
-                    Icon(
-                        Icons.Rounded.KeyboardArrowRight,
+                    Symbol(
+                        MiuixIcons.Symbol.ChevronForward,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -749,7 +748,7 @@ internal fun ToolBlock(
             val total = capsuleLines(detail)
             val withHead = detail != "compact"
             CompactPartChip(
-                Icons.Outlined.Image,
+                MiuixIcons.Symbol.Image,
                 preview,
                 iconTint,
                 rate = rate,
@@ -850,7 +849,7 @@ internal fun ToolBlock(
         else -> ""
     }
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -868,7 +867,7 @@ internal fun ToolBlock(
                 else -> ""
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(15.dp), tint = statusColor)
+                Symbol(toolIcon(part.name), contentDescription = null, modifier = Modifier.size(15.dp), tint = statusColor)
                 Spacer(Modifier.width(6.dp))
                 Text(part.name, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(6.dp))
@@ -1000,7 +999,7 @@ internal fun ToolBlock(
                             .fillMaxWidth()
                             .padding(top = 4.dp)
                             .background(
-                                AndrocColor.Medium,
+                                MiuixTheme.colorScheme.secondaryContainer,
                                 RoundedCornerShape(6.dp),
                             )
                             .padding(6.dp),
@@ -1056,7 +1055,7 @@ internal fun ToolBlock(
                                 .fillMaxWidth()
                                 .padding(top = 5.dp)
                                 .background(
-                                    AndrocColor.Medium,
+                                    MiuixTheme.colorScheme.secondaryContainer,
                                     RoundedCornerShape(6.dp),
                                 )
                                 .padding(6.dp),
@@ -1074,7 +1073,7 @@ internal fun ToolBlock(
                                 .fillMaxWidth()
                                 .padding(top = 5.dp)
                                 .background(
-                                    AndrocColor.Medium,
+                                    MiuixTheme.colorScheme.secondaryContainer,
                                     RoundedCornerShape(6.dp),
                                 )
                                 .padding(8.dp),

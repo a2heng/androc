@@ -177,3 +177,17 @@ curl -G http://127.0.0.1:42010/shell --data-urlencode 'cmd=git status --short'
 - 真机调试台：`scripts/phone-lab.sh doctor|inventory [oc|apk]|shell <oc|apk> '<cmd>'|logs|push|pull|install`。
 - 仅 loopback，不监听局域网；不暴露服务端密码。
 - **release 必须没有它**：发版前确认 `usage.txt` 里 `DebugApi` 被移除，并实测 `42010` 连不上；开发结束后按 `AGENTS.md` 第 13 条删除。
+
+## 本地虚拟机测试（x86_64 模拟器）
+
+```sh
+scripts/vm-test.sh                    # ui 版：构建、安装、启动
+scripts/vm-test.sh ui --shot /tmp/opencode/shot.png
+scripts/vm-test.sh oc                 # oc 版（内置运行时见下方限制）
+```
+
+- 默认 AVD `pv34`（x86_64 / Android 14），可用 `AVD=` / `SERIAL=` 覆盖。
+- 构建自动带 `-PandrocAbis=arm64-v8a,x86_64`，否则 arm64-only 的 APK 装不进 x86_64 模拟器。
+- **限制**：`oc` 版的内置运行时是 arm64 二进制（proot + opencode），x86_64 模拟器执行不了，点「启动并连接」只会提示 `Failed to connect to /127.0.0.1:4098`；arm64 AVD 也不能在 x86_64 宿主上启动。
+- 要在虚拟机上查看完整界面：用 `ui` 版，在宿主机跑
+  `opencode serve --hostname 0.0.0.0 --port 4096`，App 里填 `10.0.2.2:4096`（模拟器访问宿主机的固定地址）。

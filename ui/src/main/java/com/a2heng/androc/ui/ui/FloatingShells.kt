@@ -23,19 +23,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Bookmark
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +86,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
     val name = shells.first().command.trim().lineSequence().firstOrNull().orEmpty()
     val elapsed = pillElapsed(shells.minOf { it.started }, nowMs)
     Surface(
-        color = AndrocColor.Pill,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
@@ -152,7 +151,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
 fun GoalPill(goal: GoalState, onClick: () -> Unit) {
     val dot = goalStatusColor(goal.status)
     Surface(
-        color = AndrocColor.Pill,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.primary,
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)),
@@ -237,7 +236,6 @@ fun FloatingGoal(
             color = MiuixTheme.colorScheme.surface,
             contentColor = MiuixTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
-            tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
                 .padding(horizontal = 8.dp, vertical = 12.dp)
@@ -254,8 +252,8 @@ fun FloatingGoal(
                             .size(8.dp)
                             .background(dot, CircleShape),
                     )
-                    Icon(
-                        Icons.Rounded.Flag,
+                    Symbol(
+                        MiuixIcons.Symbol.Bookmark,
                         contentDescription = null,
                         modifier = Modifier
                             .padding(start = 6.dp)
@@ -270,8 +268,8 @@ fun FloatingGoal(
                             .weight(1f),
                     )
                     IconButton(onClick = close, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Close,
+                        Symbol(
+                            MiuixIcons.Symbol.Close1,
                             contentDescription = "关闭（不会暂停目标）",
                             modifier = Modifier.size(18.dp),
                         )
@@ -286,7 +284,7 @@ fun FloatingGoal(
                 if (goal.reason.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
-                        color = AndrocColor.Medium,
+                        color = MiuixTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -309,12 +307,16 @@ fun FloatingGoal(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (goal.status) {
-                        "active" -> TextButton(onClick = { onCommand("pause") }) { Text("暂停") }
-                        "paused" -> TextButton(onClick = { onCommand("resume") }) { Text("恢复") }
+                        "active" -> top.yukonga.miuix.kmp.basic.TextButton(text = "暂停", onClick = { onCommand("pause") })
+                        "paused" -> top.yukonga.miuix.kmp.basic.TextButton(text = "恢复", onClick = { onCommand("resume") })
                     }
-                    TextButton(onClick = { confirmClear = true }) {
-                        Text("清除", color = MiuixTheme.colorScheme.error)
-                    }
+                    top.yukonga.miuix.kmp.basic.TextButton(
+                        text = "清除",
+                        onClick = { confirmClear = true },
+                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                            textColor = MiuixTheme.colorScheme.error,
+                        ),
+                    )
                 }
             }
         }
@@ -330,13 +332,36 @@ fun FloatingGoal(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+
                     confirmClear = false
                     onCommand("clear")
-                }) { Text("清除目标", color = MiuixTheme.colorScheme.error) }
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "清除目标",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                    confirmClear = false
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -420,13 +445,36 @@ fun FloatingShells(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+
                     model.stopShell(stopId)
                     confirmStopId = null
-                }) { Text("关闭", color = MiuixTheme.colorScheme.error) }
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "关闭",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmStopId = null }) { Text("取消") }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                    confirmStopId = null
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -436,7 +484,6 @@ fun FloatingShells(
             color = MiuixTheme.colorScheme.surface,
             contentColor = MiuixTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(18.dp),
-            tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
                 .padding(horizontal = 8.dp, vertical = 12.dp)
@@ -448,8 +495,8 @@ fun FloatingShells(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Rounded.PlaylistPlay,
+                    Symbol(
+                        MiuixIcons.Symbol.Playlist,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = MiuixTheme.colorScheme.primary,
@@ -462,8 +509,8 @@ fun FloatingShells(
                             .weight(1f),
                     )
                     IconButton(onClick = close, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Close,
+                        Symbol(
+                            MiuixIcons.Symbol.Close1,
                             contentDescription = "关闭窗口（不会停止命令）",
                             modifier = Modifier.size(18.dp),
                         )
@@ -533,8 +580,8 @@ private fun ShellBlock(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onStop, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Rounded.Stop,
+                    Symbol(
+                        MiuixIcons.Symbol.Pause,
                         contentDescription = "停止这个命令",
                         tint = MiuixTheme.colorScheme.error,
                         modifier = Modifier.size(16.dp),
@@ -543,7 +590,7 @@ private fun ShellBlock(
             }
             Spacer(Modifier.height(3.dp))
             Surface(
-                color = AndrocColor.Medium,
+                color = MiuixTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 2.dp),
             ) {

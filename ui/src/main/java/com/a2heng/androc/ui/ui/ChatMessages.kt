@@ -20,19 +20,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Compress
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.symbol.Symbol
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,7 +140,7 @@ internal fun ConversationCard(
     title: String,
     body: String,
     detail: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     isError: Boolean = false,
     markdown: Boolean = false,
     status: String? = null,
@@ -178,7 +176,7 @@ internal fun ConversationCard(
                 ),
             ) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Icon(
+                    Symbol(
                         icon,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp).padding(top = 1.dp),
@@ -187,21 +185,21 @@ internal fun ConversationCard(
                     Spacer(Modifier.width(7.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MiuixText(
+                            Text(
                                 text = title,
                                 style = MiuixTheme.textStyles.footnote1,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isError) tint else MiuixTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(6.dp))
-                            MiuixText(
+                            Text(
                                 text = statusText,
                                 style = MiuixTheme.textStyles.footnote2,
                                 color = statusColor,
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        MiuixText(
+                        Text(
                             text = body,
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurface,
@@ -221,21 +219,21 @@ internal fun ConversationCard(
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
+            Symbol(
                 icon,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(5.dp))
-            MiuixText(
+            Text(
                 text = title,
                 style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(6.dp))
-            MiuixText(
+            Text(
                 text = compactCount(body.length),
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
@@ -262,7 +260,7 @@ internal fun ConversationCard(
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                Symbol(
                     icon,
                     contentDescription = null,
                     modifier = Modifier.size(if (emphasis) 18.dp else 14.dp),
@@ -270,7 +268,7 @@ internal fun ConversationCard(
                     else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.width(if (emphasis) 8.dp else 6.dp))
-                MiuixText(
+                Text(
                     text = title,
                     style = if (emphasis) MiuixTheme.textStyles.subtitle
                     else MiuixTheme.textStyles.body2,
@@ -279,13 +277,13 @@ internal fun ConversationCard(
                     else MiuixTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.width(6.dp))
-                MiuixText(
+                Text(
                     text = statusText,
                     style = MiuixTheme.textStyles.footnote2,
                     color = statusColor,
                 )
                 Spacer(Modifier.width(6.dp))
-                MiuixText(
+                Text(
                     text = "${body.length} 字",
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -298,7 +296,7 @@ internal fun ConversationCard(
                 }
                 ActionChip("复制") { copyToClipboard(context, body) }
                 if (onClose != null) {
-                    MiuixText(
+                    Text(
                         text = "关闭",
                         style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
@@ -322,7 +320,7 @@ internal fun ConversationCard(
                             AssistantText(body, null)
                         }
                     } else {
-                        MiuixText(
+                        Text(
                             text = body,
                             style = if (emphasis) MiuixTheme.textStyles.body1
                             else MiuixTheme.textStyles.footnote1,
@@ -331,7 +329,7 @@ internal fun ConversationCard(
                         )
                     }
                 } else {
-                    MiuixText(
+                    Text(
                         text = body,
                         style = if (emphasis) MiuixTheme.textStyles.body1
                         else MiuixTheme.textStyles.footnote1,
@@ -369,7 +367,7 @@ internal fun MessageItem(
             title = "错误",
             body = friendlyError(msg.error ?: msg.text.ifBlank { "请求失败" }),
             detail = detail,
-            icon = Icons.Rounded.ErrorOutline,
+            icon = MiuixIcons.Symbol.Error1,
             isError = true,
             onOpen = { onOpenCard("错误", msg.error ?: msg.text, true) },
         )
@@ -381,7 +379,7 @@ internal fun MessageItem(
                 title = "上下文压缩失败",
                 body = msg.error,
                 detail = detail,
-                icon = Icons.Rounded.Compress,
+                icon = MiuixIcons.Symbol.Compress,
                 isError = true,
                 emphasis = true,
                 onOpen = { onOpenCard("上下文压缩失败", msg.error ?: "", true) },
@@ -391,7 +389,7 @@ internal fun MessageItem(
                 title = "上下文压缩",
                 body = msg.text,
                 detail = detail,
-                icon = Icons.Rounded.Compress,
+                icon = MiuixIcons.Symbol.Compress,
                 markdown = true,
                 emphasis = true,
                 previewLines = 5,
@@ -421,8 +419,8 @@ internal fun MessageItem(
                     vertical = if (detail == "compact") 6.dp else 9.dp,
                 ),
                 colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                    color = CouiTheme.colors.accent.copy(alpha = 0.14f),
-                    contentColor = CouiTheme.colors.onSurface,
+                    color = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    contentColor = MiuixTheme.colorScheme.onSurface,
                 ),
             ) {
                 if (msg.images.isNotEmpty()) {
@@ -430,10 +428,10 @@ internal fun MessageItem(
                     DataUriImageStrip(msg.images, thumb, "消息图片")
                     Spacer(Modifier.height(if (detail == "compact") 3.dp else 4.dp))
                 }
-                CouiText(
+                Text(
                     msg.text,
-                    style = CouiTheme.type.body,
-                    color = CouiTheme.colors.onSurface,
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -451,7 +449,7 @@ internal fun MessageItem(
                 title = "错误",
                 body = friendlyError(errText),
                 detail = detail,
-                icon = Icons.Rounded.ErrorOutline,
+                icon = MiuixIcons.Symbol.Error1,
                 isError = true,
                 onOpen = { onOpenCard("错误", errText, true) },
             )

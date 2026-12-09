@@ -16,20 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.NoteAdd
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Repair1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,21 +45,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** 不同工具用不同图标，一眼能分清 shell / 读文件 / 编辑 / 搜索 / 网络。 */
-fun toolIcon(name: String): ImageVector = when (name.lowercase()) {
-    // 统一用描边版：实心版在 16dp 下发闷、发重（终端尤其明显）
-    "shell", "bash", "sh", "terminal" -> Icons.Outlined.Terminal
+fun toolIcon(name: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when (name.lowercase()) {
+    // 统一用 Miuix 官方符号：语义最接近的替代
+    "shell", "bash", "sh", "terminal" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Computer
     // 读取 = 书（比文件图标更好认，也不跟「新建文件」混）
-    "read", "cat" -> Icons.Outlined.MenuBook
-    // 新建文件：加号落在页面右下角，不压页面中间
-    "write", "create" -> Icons.Outlined.NoteAdd
-    "edit", "patch", "multiedit" -> Icons.Outlined.Edit
-    "glob", "grep", "search", "find" -> Icons.Outlined.Search
-    "webfetch", "fetch", "websearch" -> Icons.Outlined.Language
-    // 子任务：尖括号 + 横线（原来的 AccountTree 跟 Git 按钮撞图形了）
-    "task", "agent", "subagent" -> Icons.Outlined.DataObject
-    "question", "ask" -> Icons.Outlined.HelpOutline
-    "todowrite", "todo", "todos" -> Icons.Outlined.Checklist
-    else -> Icons.Outlined.Build
+    "read", "cat" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Book
+    // 新建文件：用编辑符号
+    "write", "create" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Edit
+    "edit", "patch", "multiedit" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Edit
+    "glob", "grep", "search", "find" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Search
+    "webfetch", "fetch", "websearch" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Link
+    // 子任务
+    "task", "agent", "subagent" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Ai
+    "question", "ask" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Info
+    "todowrite", "todo", "todos" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Ok
+    else -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Repair1
 }
 
 /** 把 data:image/...;base64,... 解码成 Bitmap，限制最大边避免 OOM。 */
@@ -97,7 +94,7 @@ fun DataUriImage(
     Box(
         Modifier
             .size(thumbSize)
-            .background(AndrocColor.Medium, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
             .clickableNoRipple { open = true },
         contentAlignment = Alignment.Center,
@@ -142,7 +139,7 @@ fun DataUriImageStrip(
                 Box(
                     Modifier
                         .size(thumbSize)
-                        .background(AndrocColor.Medium, RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
                         .clip(RoundedCornerShape(10.dp))
                         .clickableNoRipple { viewerIndex = index },
                     contentAlignment = Alignment.Center,
@@ -183,7 +180,7 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
         Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)
-            .background(AndrocColor.Medium, RoundedCornerShape(8.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
             .padding(vertical = 4.dp),
     ) {
         lines.forEach { line ->

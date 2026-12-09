@@ -1,5 +1,8 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.More
+
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
@@ -37,33 +40,31 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AddFolder
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,7 +106,7 @@ fun FilesScreen(
         // 横屏：左边目录/文件列表，右边预览，选文件不再把列表顶掉
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight()) { FsListPane(model) }
-            androidx.compose.material3.VerticalDivider(
+            top.yukonga.miuix.kmp.basic.VerticalDivider(
                 Modifier.fillMaxHeight(),
                 color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
             )
@@ -193,9 +194,9 @@ private fun FsListPane(model: AppModel) {
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(4.dp))
-                TextButton(
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "创建",
                     enabled = folderName.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
                     onClick = {
                         val name = folderName.trim().trim('/')
                         creatingFolder = false
@@ -206,17 +207,17 @@ private fun FsListPane(model: AppModel) {
                             }
                         }
                     },
-                ) { Text("创建") }
-                TextButton(
-                    contentPadding = PaddingValues(horizontal = 10.dp),
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "取消",
                     onClick = {
                         creatingFolder = false
                         folderName = ""
                     },
-                ) { Text("取消") }
+                )
             } else {
                 Surface(
-                    color = AndrocColor.Pill,
+                    color = MiuixTheme.colorScheme.secondaryContainer,
                     contentColor = MiuixTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.clickableNoRipple {
@@ -228,8 +229,8 @@ private fun FsListPane(model: AppModel) {
                         Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.Rounded.CreateNewFolder,
+                        Symbol(
+                            MiuixIcons.Symbol.AddFolder,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -249,13 +250,13 @@ private fun FsListPane(model: AppModel) {
             Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CouiText("文件", style = CouiTheme.type.title)
+            Text("文件", style = MiuixTheme.textStyles.title3)
             Spacer(Modifier.width(8.dp))
             val up = parentDir(model.fsDir, rootBase)
-            val upColor = if (up != null) CouiTheme.colors.onSurface
-            else Coui.label().copy(alpha = 0.4f)
+            val upColor = if (up != null) MiuixTheme.colorScheme.onSurface
+            else MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
             Surface(
-                color = if (up != null) CouiTheme.colors.surfaceVariant else Color.Transparent,
+                color = if (up != null) MiuixTheme.colorScheme.surfaceVariant else Color.Transparent,
                 contentColor = upColor,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.clickableNoRipple {
@@ -269,14 +270,14 @@ private fun FsListPane(model: AppModel) {
                     Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Rounded.ArrowUpward,
+                    Symbol(
+                        MiuixIcons.Symbol.ChevronForward,
                         contentDescription = "上一级目录",
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(14.dp).rotate(-90f),
                         tint = upColor,
                     )
                     Spacer(Modifier.width(4.dp))
-                    CouiText("上一级", style = CouiTheme.type.labelSmall, color = upColor)
+                    Text("上一级", style = MiuixTheme.textStyles.footnote2, color = upColor)
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -336,29 +337,60 @@ private fun FsListPane(model: AppModel) {
         var newName by remember(full) { mutableStateOf(currentName) }
         AppDialog(
             onDismissRequest = { renameTarget = null },
-            title = { CouiText("重命名", style = CouiTheme.type.title) },
+            title = { Text("重命名", style = MiuixTheme.textStyles.title3) },
             text = {
-                CouiTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = "名称",
+                val nameState = androidx.compose.foundation.text.input.rememberTextFieldState(newName)
+                var nameLast by remember { mutableStateOf(newName) }
+                LaunchedEffect(newName) {
+                    if (newName != nameLast && nameState.text.toString() != newName) {
+                        nameState.setTextAndPlaceCursorAtEnd(newName)
+                    }
+                }
+                LaunchedEffect(nameState) {
+                    snapshotFlow { nameState.text.toString() }.collect { text ->
+                        if (text != newName) {
+                            nameLast = text
+                            newName = text
+                        }
+                    }
+                }
+                top.yukonga.miuix.kmp.basic.TextField(
+                    state = nameState,
                     modifier = Modifier.fillMaxWidth(),
+                    label = "名称",
+                    useLabelAsPlaceholder = true,
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
                 )
             },
             confirmButton = {
-                CouiActionButton(
-                    "重命名",
-                    primary = true,
-                    enabled = newName.isNotBlank() && newName.trim() != currentName,
+                top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
-                        val name = newName.trim()
-                        renameTarget = null
-                        model.renamePath(full, name) { model.loadDir(model.fsDir) }
+                    val name = newName.trim()
+                    renameTarget = null
+                    model.renamePath(full, name) { model.loadDir(model.fsDir) }
                     },
-                )
+                    modifier = Modifier,
+                    enabled = newName.isNotBlank() && newName.trim() != currentName,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "重命名",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                CouiActionButton("取消", onClick = { renameTarget = null })
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { renameTarget = null },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -414,19 +446,19 @@ private fun FsBreadcrumb(
         segments.forEachIndexed { index, (label, path) ->
             // 根目录 "/" 本身就是分隔符，后面不要再补一个，避免显示成 "//home"。
             if (index > 0 && segments[index - 1].first != "/") {
-                CouiText(
+                Text(
                     "/",
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label().copy(alpha = 0.5f),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.5f),
                 )
             } else if (index > 0) {
                 Spacer(Modifier.width(2.dp))
             }
             val last = index == segments.lastIndex
-            CouiText(
+            Text(
                 label,
-                style = CouiTheme.type.labelSmall,
-                color = if (last) CouiTheme.colors.onSurface else Coui.accent(),
+                style = MiuixTheme.textStyles.footnote2,
+                color = if (last) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.primary,
                 maxLines = 1,
                 modifier = if (last) Modifier
                 else Modifier.clickableNoRipple { onJump(path) },
@@ -474,20 +506,20 @@ private fun pathLabel(base: String, dir: String): String {
 @Composable
 private fun FsChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) Coui.accent().copy(alpha = 0.14f)
-        else CouiTheme.colors.surfaceVariant,
-        contentColor = if (selected) Coui.accent() else Coui.label(),
+        color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         shape = RoundedCornerShape(50),
         border = BorderStroke(
             1.dp,
-            if (selected) Coui.accent().copy(alpha = 0.55f)
-            else CouiTheme.colors.outlineVariant,
+            if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else MiuixTheme.colorScheme.dividerLine,
         ),
         modifier = Modifier.clickableNoRipple(onClick),
     ) {
-        CouiText(
+        Text(
             label,
-            style = CouiTheme.type.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 10.sp, lineHeight = 12.sp),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
@@ -557,30 +589,21 @@ private fun FsRow(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            if (entry.isDir) Icons.Rounded.Folder else Icons.Rounded.Description,
+        Symbol(
+            if (entry.isDir) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Document,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = if (entry.isDir) Coui.accent() else Coui.label(),
+            tint = if (entry.isDir) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         )
         Spacer(Modifier.size(12.dp))
-        CouiText(
+        Text(
             entry.path.trimEnd('/').substringAfterLast('/'),
-            style = CouiTheme.type.body,
+            style = MiuixTheme.textStyles.body1,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        CouiPopupMenu(
-            expanded = menu,
-            onDismiss = { menu = false },
-            items = listOf("rename" to "重命名", "share" to "分享"),
-            onSelect = { value ->
-                when (value) {
-                    "rename" -> onRename()
-                    "share" -> onLongClick()
-                }
-            },
-        ) {
+        var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        Box(Modifier.onGloballyPositioned { anchorSize = it.size }) {
             Box(
                 Modifier
                     .size(30.dp)
@@ -588,7 +611,34 @@ private fun FsRow(
                     .clickableNoRipple { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
-                CouiGlyph(CouiIcon.More, tint = Coui.label(), size = 18)
+                top.yukonga.miuix.kmp.symbol.Symbol(
+                    MiuixIcons.Symbol.More,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+            }
+            if (menu) {
+                androidx.compose.ui.window.Popup(
+                    onDismissRequest = { menu = false },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                    offset = androidx.compose.ui.unit.IntOffset(0, anchorSize.height),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
+                        listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
+                            top.yukonga.miuix.kmp.basic.BasicComponent(
+                                title = label,
+                                onClick = {
+                                    menu = false
+                                    when (value) {
+                                        "rename" -> onRename()
+                                        "share" -> onLongClick()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -601,22 +651,35 @@ private fun FileViewer(model: AppModel, path: String) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CouiIconButton(CouiIcon.Back) { model.closeFile() }
+            top.yukonga.miuix.kmp.basic.IconButton(
+                onClick = { model.closeFile() },
+                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                cornerRadius = 10.dp,
+                minHeight = 36.dp,
+                minWidth = 36.dp,
+            ) {
+                top.yukonga.miuix.kmp.symbol.Symbol(
+                    MiuixIcons.Symbol.Back,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.primary,
+                )
+            }
             Column(Modifier.weight(1f)) {
-                CouiText(
+                Text(
                     path.substringAfterLast('/'),
-                    style = CouiTheme.type.body,
+                    style = MiuixTheme.textStyles.body1,
                     maxLines = 1,
                 )
-                CouiText(
+                Text(
                     path.substringBeforeLast('/', ""),
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     maxLines = 1,
                 )
             }
             if (model.openFileLoading) {
-                CouiSpinner(size = 18)
+                top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 18.dp)
             }
         }
         Box(

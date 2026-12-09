@@ -2,8 +2,6 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,34 +24,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
@@ -64,10 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +56,24 @@ import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.SessionInfo
 import com.a2heng.androc.ui.data.formatTokens
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Pin
+import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -111,13 +109,15 @@ fun SessionsScreen(
             nowMs = System.currentTimeMillis()
         }
     }
-    val running = remember(list, model.activeIds, model.activeSince, nowMs) {
+    val running = remember(list, model.activeIds, model.activeOrder, nowMs) {
+        val order = model.activeOrder
         list.filter { model.isHot(it.id, nowMs) }
-            // 固定按「第一次变活跃的时间」排：服务端按 updated 排序，两个活跃会话会互相换位。
-            // 同一轮轮询里一起变活跃时时间戳相同，再用创建时间兜底，保证永远不再换位。
+            // 严格按模型里的固定置顶顺序；不在顺序里的（异常情况）排最后，再按创建时间。
             .sortedWith(
-                compareByDescending<SessionInfo> { model.activeSince[it.id] ?: 0L }
-                    .thenByDescending { it.created },
+                compareBy<SessionInfo> {
+                    val index = order.indexOf(it.id)
+                    if (index < 0) Int.MAX_VALUE else index
+                }.thenByDescending { it.created },
             )
     }
     val rest = remember(list, model.activeIds, nowMs) { list.filterNot { model.isHot(it.id, nowMs) } }
@@ -162,8 +162,8 @@ fun SessionsScreen(
             ) {
                 if (onToggleSplit != null) {
                     TopBarCircle(
-                        if (splitCollapsed) Icons.Rounded.KeyboardDoubleArrowRight
-                        else Icons.Rounded.KeyboardDoubleArrowLeft,
+                        if (splitCollapsed) MiuixIcons.Symbol.ChevronForward
+                        else MiuixIcons.Symbol.ChevronBackward,
                         if (splitCollapsed) "展开分栏" else "收起分栏",
                         onClick = onToggleSplit,
                     )
@@ -171,7 +171,7 @@ fun SessionsScreen(
                 }
                 if (searchOpen) {
                     Surface(
-                        color = AndrocColor.Pill,
+                        color = MiuixTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -179,8 +179,8 @@ fun SessionsScreen(
                             Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.Search,
+                            Symbol(
+                                MiuixIcons.Symbol.Search,
                                 contentDescription = null,
                                 modifier = Modifier.size(17.dp),
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -219,7 +219,7 @@ fun SessionsScreen(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    TopBarCircle(Icons.Rounded.Close, "关闭搜索") {
+                    TopBarCircle(MiuixIcons.Symbol.Close1, "关闭搜索") {
                         searchOpen = false
                         query = ""
                     }
@@ -228,14 +228,14 @@ fun SessionsScreen(
                     Spacer(Modifier.weight(1f))
                     if (firstVisible <= 0) {
                         TopBarCircle(
-                            if (grouped) Icons.Rounded.FolderOpen else Icons.Rounded.Schedule,
+                            if (grouped) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Timer,
                             if (grouped) "按文件夹排序" else "按时间排序",
                             onClick = { model.updateSessionsGroupByFolder(!grouped) },
                         )
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 1) {
-                        TopBarCircle(Icons.Rounded.Search, "搜索") { searchOpen = true }
+                        TopBarCircle(MiuixIcons.Symbol.Search, "搜索") { searchOpen = true }
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 2) {
@@ -244,28 +244,28 @@ fun SessionsScreen(
                             expanded = showServers,
                             onDismiss = { showServers = false },
                         ) {
-                            TopBarCircle(Icons.Rounded.Dns, "切换服务器") { showServers = true }
+                            TopBarCircle(MiuixIcons.Symbol.Router, "切换服务器") { showServers = true }
                         }
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 3) {
-                        TopBarCircle(Icons.Rounded.Add, "新建会话", accent = true, onClick = onNewSession)
+                        TopBarCircle(MiuixIcons.Symbol.Add, "新建会话", accent = true, onClick = onNewSession)
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 4) {
-                        TopBarCircle(Icons.Rounded.FolderOpen, "文件") {
+                        TopBarCircle(MiuixIcons.Symbol.Folder, "文件") {
                             com.a2heng.androc.ui.FilesActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 5) {
-                        TopBarCircle(Icons.Rounded.Terminal, "终端") {
+                        TopBarCircle(MiuixIcons.Symbol.Computer, "终端") {
                             com.a2heng.androc.ui.TerminalActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 6) {
-                        TopBarCircle(Icons.Rounded.Settings, "设置") {
+                        TopBarCircle(MiuixIcons.Symbol.Settings, "设置") {
                             com.a2heng.androc.ui.SettingsActivity.start(context)
                         }
                     }
@@ -283,35 +283,72 @@ fun SessionsScreen(
                             if (firstVisible > 5) add("terminal" to "终端")
                             if (firstVisible > 6) add("settings" to "设置")
                         }
-                        CouiPopupMenu(
-                            expanded = showMore,
-                            onDismiss = { showMore = false },
-                            items = moreItems,
-                            selected = if (grouped) "folder" else "time",
-                            icons = mapOf(
-                                "time" to Icons.Rounded.Schedule,
-                                "folder" to Icons.Rounded.FolderOpen,
-                                "search" to Icons.Rounded.Search,
-                                "server" to Icons.Rounded.Dns,
-                                "new" to Icons.Rounded.Add,
-                                "files" to Icons.Rounded.FolderOpen,
-                                "terminal" to Icons.Rounded.Terminal,
-                                "settings" to Icons.Rounded.Settings,
-                            ),
-                            onSelect = { value ->
-                                when (value) {
-                                    "time" -> model.updateSessionsGroupByFolder(false)
-                                    "folder" -> model.updateSessionsGroupByFolder(true)
-                                    "search" -> searchOpen = true
-                                    "server" -> showServers = true
-                                    "new" -> onNewSession()
-                                    "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
-                                    "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
-                                    "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                        val moreIcons = mapOf(
+                            "time" to MiuixIcons.Symbol.Timer,
+                            "folder" to MiuixIcons.Symbol.Folder,
+                            "search" to MiuixIcons.Symbol.Search,
+                            "server" to MiuixIcons.Symbol.Router,
+                            "new" to MiuixIcons.Symbol.Add,
+                            "files" to MiuixIcons.Symbol.Folder,
+                            "terminal" to MiuixIcons.Symbol.Computer,
+                            "settings" to MiuixIcons.Symbol.Settings,
+                        )
+                        var moreAnchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+                        Box(Modifier.onGloballyPositioned { moreAnchorSize = it.size }) {
+                            TopBarCircle(MiuixIcons.Symbol.More, "更多") { showMore = true }
+                            if (showMore) {
+                                androidx.compose.ui.window.Popup(
+                                    onDismissRequest = { showMore = false },
+                                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                                    offset = androidx.compose.ui.unit.IntOffset(0, moreAnchorSize.height),
+                                ) {
+                                    top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
+                                        moreItems.forEach { (value, label) ->
+                                            top.yukonga.miuix.kmp.basic.BasicComponent(
+                                                title = label,
+                                                startAction = moreIcons[value]?.let { symbol ->
+                                                    {
+                                                        top.yukonga.miuix.kmp.symbol.Symbol(
+                                                            symbol = symbol,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                                        )
+                                                    }
+                                                },
+                                                onClick = {
+                                                    showMore = false
+                                                    when (value) {
+                                                        "time" -> model.updateSessionsGroupByFolder(false)
+                                                        "folder" -> model.updateSessionsGroupByFolder(true)
+                                                        "search" -> searchOpen = true
+                                                        "server" -> showServers = true
+                                                        "new" -> onNewSession()
+                                                        "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
+                                                        "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                                        "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                                    }
+                                                },
+                                                endActions = if (
+                                                    (value == "folder" && grouped) ||
+                                                    (value == "time" && !grouped)
+                                                ) {
+                                                    {
+                                                        top.yukonga.miuix.kmp.symbol.Symbol(
+                                                            MiuixIcons.Symbol.Ok,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                            tint = MiuixTheme.colorScheme.primary,
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                        ) {
-                            TopBarCircle(Icons.Rounded.MoreVert, "更多") { showMore = true }
+                            }
                         }
                     }
                 }
@@ -391,17 +428,30 @@ fun SessionsScreen(
 
 @Composable
 private fun TopBarCircle(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     description: String,
     accent: Boolean = false,
     onClick: () -> Unit,
 ) {
-    CouiCircleButton(
-        icon = icon,
-        description = description,
-        accent = accent,
+    top.yukonga.miuix.kmp.basic.IconButton(
         onClick = onClick,
-    )
+        modifier = Modifier.size(40.dp),
+        backgroundColor = if (accent) {
+            MiuixTheme.colorScheme.primary
+        } else {
+            MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
+        },
+        cornerRadius = 20.dp,
+        minHeight = 40.dp,
+        minWidth = 40.dp,
+    ) {
+        top.yukonga.miuix.kmp.symbol.Symbol(
+            symbol = icon,
+            contentDescription = description,
+            tint = if (accent) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }
 
 @Composable
@@ -442,8 +492,8 @@ private fun RecentHeader() {
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Rounded.History,
+        Symbol(
+            MiuixIcons.Symbol.WorldClock,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -478,8 +528,8 @@ private fun FolderHeader(dir: String, count: Int, home: String) {
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Rounded.Folder,
+        Symbol(
+            MiuixIcons.Symbol.Folder,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
             tint = MiuixTheme.colorScheme.secondary,
@@ -607,58 +657,65 @@ private fun SessionRow(
         }
         // 右：三个点；极窄分栏时直接去掉，把宽度全给文字
         if (!narrow) {
-            Box {
-                IconButton(
+            val rowItems = buildList {
+                // 只有「活跃」（正在跑或刚结束还在宽限期内、且没被手动取消）时才提供取消置顶
+                if (hotActive) add("unpin" to "取消置顶")
+                add("rename" to "重命名")
+                add("delete" to "删除")
+            }
+            val rowIcons = buildMap {
+                if (hotActive) put("unpin", MiuixIcons.Symbol.Pin)
+                put("rename", MiuixIcons.Symbol.Edit)
+                put("delete", MiuixIcons.Symbol.Delete)
+            }
+            var rowAnchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            Box(Modifier.onGloballyPositioned { rowAnchorSize = it.size }) {
+                top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { menu = true },
                     modifier = Modifier.size(30.dp),
+                    backgroundColor = Color.Transparent,
+                    minHeight = 30.dp,
+                    minWidth = 30.dp,
                 ) {
-                    Icon(
-                        Icons.Rounded.MoreVert,
+                    Symbol(
+                        MiuixIcons.Symbol.More,
                         contentDescription = "更多",
                         modifier = Modifier.size(17.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    // 只有「活跃」（正在跑或刚结束还在宽限期内、且没被手动取消）时才提供取消置顶
-                    if (hotActive) {
-                        DropdownMenuItem(
-                            text = { Text("取消置顶") },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.PushPin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                if (menu) {
+                    androidx.compose.ui.window.Popup(
+                        onDismissRequest = { menu = false },
+                        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                        offset = androidx.compose.ui.unit.IntOffset(0, rowAnchorSize.height),
+                    ) {
+                        top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
+                            rowItems.forEach { (value, label) ->
+                                top.yukonga.miuix.kmp.basic.BasicComponent(
+                                    title = label,
+                                    startAction = rowIcons[value]?.let { symbol ->
+                                        {
+                                            Symbol(
+                                                symbol = symbol,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        menu = false
+                                        when (value) {
+                                            "unpin" -> model.cancelHot(session.id)
+                                            "rename" -> rename = true
+                                            "delete" -> confirmDelete = true
+                                        }
+                                    },
                                 )
-                            },
-                            onClick = {
-                                menu = false
-                                model.cancelHot(session.id)
-                            },
-                        )
+                            }
+                        }
                     }
-                    DropdownMenuItem(
-                        text = { Text("重命名") },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        onClick = {
-                            menu = false
-                            rename = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("删除", color = MiuixTheme.colorScheme.error) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menu = false
-                            confirmDelete = true
-                        },
-                    )
                 }
             }
         }
@@ -668,19 +725,35 @@ private fun SessionRow(
     if (confirmDelete) {
         AppDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { CouiText("删除会话？", style = CouiTheme.type.title) },
-            text = { CouiText(session.shortTitle, style = CouiTheme.type.body, color = Coui.label()) },
+            title = { Text("删除会话？", style = MiuixTheme.textStyles.title3) },
+            text = { Text(session.shortTitle, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurfaceSecondary) },
             confirmButton = {
-                CouiActionButton(
-                    "删除",
-                    destructive = true,
+                top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
-                        confirmDelete = false
-                        model.deleteSession(session.id)
+                    confirmDelete = false
+                    model.deleteSession(session.id)
                     },
-                )
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "删除",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
-            dismissButton = { CouiActionButton("取消", onClick = { confirmDelete = false }) },
+            dismissButton = { top.yukonga.miuix.kmp.basic.Button(
+                onClick = { confirmDelete = false },
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "取消",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            } },
         )
     }
 
@@ -688,26 +761,56 @@ private fun SessionRow(
         var title by remember { mutableStateOf(session.shortTitle) }
         AppDialog(
             onDismissRequest = { rename = false },
-            title = { CouiText("重命名会话", style = CouiTheme.type.title) },
+            title = { Text("重命名会话", style = MiuixTheme.textStyles.title3) },
             text = {
-                CouiTextField(
-                    value = title,
-                    onValueChange = { title = it },
+                val titleState = androidx.compose.foundation.text.input.rememberTextFieldState(title)
+                var titleLast by remember { mutableStateOf(title) }
+                LaunchedEffect(title) {
+                    if (title != titleLast && titleState.text.toString() != title) {
+                        titleState.setTextAndPlaceCursorAtEnd(title)
+                    }
+                }
+                LaunchedEffect(titleState) {
+                    snapshotFlow { titleState.text.toString() }.collect { text ->
+                        if (text != title) {
+                            titleLast = text
+                            title = text
+                        }
+                    }
+                }
+                top.yukonga.miuix.kmp.basic.TextField(
+                    state = titleState,
                     modifier = Modifier.fillMaxWidth(),
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
                 )
             },
             confirmButton = {
-                CouiActionButton(
-                    "保存",
-                    primary = true,
-                    enabled = title.isNotBlank(),
+                top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
-                        rename = false
-                        if (title.isNotBlank()) model.renameSession(session.id, title)
+                    rename = false
+                    if (title.isNotBlank()) model.renameSession(session.id, title)
                     },
-                )
+                    modifier = Modifier,
+                    enabled = title.isNotBlank(),
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "保存",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
-            dismissButton = { CouiActionButton("取消", onClick = { rename = false }) },
+            dismissButton = { top.yukonga.miuix.kmp.basic.Button(
+                onClick = { rename = false },
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "取消",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            } },
         )
     }
 }

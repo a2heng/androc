@@ -26,11 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -58,10 +56,9 @@ import android.widget.VideoView
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.basic.Icon
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -143,10 +140,10 @@ fun StatCard(
     valueColor: Color = MiuixTheme.colorScheme.onSurface,
     hint: String? = null,
 ) {
-    Card(
+    top.yukonga.miuix.kmp.basic.Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = AndrocColor.Medium),
-        shape = RoundedCornerShape(12.dp),
+        cornerRadius = 12.dp,
+        colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
@@ -285,11 +282,11 @@ fun MediaPreview(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(AndrocColor.Medium, RoundedCornerShape(12.dp))
+                    .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
                     .padding(14.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Audiotrack,
+                Symbol(
+                    MiuixIcons.Symbol.Music1,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp),

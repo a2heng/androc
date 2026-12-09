@@ -1,5 +1,9 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.basic.Text
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -10,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +52,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { CouiText("连接 Provider", style = CouiTheme.type.title) },
+        title = { Text("连接 Provider", style = MiuixTheme.textStyles.title3) },
         text = {
             val connected = remember(integrations) { integrations.filter { it.connected } }
             val recommended = remember(integrations) {
@@ -58,14 +64,14 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 if (integrations.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CouiSpinner(size = 16)
+                        top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
-                        CouiText("正在读取 Provider…", style = CouiTheme.type.bodySmall, color = Coui.label())
+                        Text("正在读取 Provider…", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary)
                     }
                 } else {
                     if (connected.isNotEmpty()) {
                         ProviderSection("已连接")
-                        CouiGroup {
+                        top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                             connected.forEachIndexed { index, info ->
                                 if (index > 0) ProviderDivider()
                                 ProviderRow(
@@ -80,7 +86,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                     }
                     if (recommended.isNotEmpty()) {
                         ProviderSection("常用")
-                        CouiGroup {
+                        top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                             recommended.forEachIndexed { index, info ->
                                 if (index > 0) ProviderDivider()
                                 ProviderRow(
@@ -95,7 +101,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                     }
                     if (rest.isNotEmpty()) {
                         ProviderSection("全部")
-                        CouiGroup {
+                        top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                             rest.forEachIndexed { index, info ->
                                 if (index > 0) ProviderDivider()
                                 ProviderRow(
@@ -112,10 +118,30 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            CouiActionButton("刷新", onClick = { model.loadIntegrations() })
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = { model.loadIntegrations() },
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "刷新",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
         dismissButton = {
-            CouiActionButton("关闭", primary = true, onClick = onDismiss)
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onDismiss,
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "关闭",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
         contentHeight = 420.dp,
     )
@@ -124,36 +150,70 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
         var key by remember(info.id) { mutableStateOf("") }
         AppDialog(
             onDismissRequest = { keyFor = null },
-            title = { CouiText("${info.name} · API Key", style = CouiTheme.type.title) },
+            title = { Text("${info.name} · API Key", style = MiuixTheme.textStyles.title3) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CouiText(
+                    Text(
                         "Key 只提交给当前连接的服务器，由服务器保存。",
-                        style = CouiTheme.type.bodySmall,
-                        color = Coui.label(),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     )
-                    CouiTextField(
-                        key,
-                        { key = it },
+                    val keyState = androidx.compose.foundation.text.input.rememberTextFieldState(key)
+                    var keyLast by remember { mutableStateOf(key) }
+                    LaunchedEffect(key) {
+                        if (key != keyLast && keyState.text.toString() != key) {
+                            keyState.setTextAndPlaceCursorAtEnd(key)
+                        }
+                    }
+                    LaunchedEffect(keyState) {
+                        snapshotFlow { keyState.text.toString() }.collect { text ->
+                            if (text != key) {
+                                keyLast = text
+                                key = text
+                            }
+                        }
+                    }
+                    top.yukonga.miuix.kmp.basic.TextField(
+                        state = keyState,
+                        modifier = Modifier.fillMaxWidth(),
                         label = "API Key",
-                        password = true,
+                        useLabelAsPlaceholder = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                        outputTransformation = androidx.compose.foundation.text.input.OutputTransformation {
+                            if (length > 0) replace(0, length, "•".repeat(length))
+                        },
                     )
                 }
             },
             confirmButton = {
-                CouiActionButton(
-                    "连接",
-                    primary = true,
-                    enabled = key.isNotBlank() && model.integrationBusy == null,
+                top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
-                        model.connectIntegrationKey(info, key.trim())
-                        keyFor = null
+                    model.connectIntegrationKey(info, key.trim())
+                    keyFor = null
                     },
-                )
+                    modifier = Modifier,
+                    enabled = key.isNotBlank() && model.integrationBusy == null,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "连接",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                CouiActionButton("取消", onClick = { keyFor = null })
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { keyFor = null },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -169,26 +229,43 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                 model.cancelOAuth(state.info, state.attemptID)
                 oauth = null
             },
-            title = { CouiText("${state.info.name} · OAuth", style = CouiTheme.type.title) },
+            title = { Text("${state.info.name} · OAuth", style = MiuixTheme.textStyles.title3) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CouiText(
+                    Text(
                         instructions.ifBlank { "在浏览器完成授权，然后回到这里。" },
-                        style = CouiTheme.type.bodySmall,
+                        style = MiuixTheme.textStyles.footnote1,
                     )
                     if (url.isNotBlank()) {
-                        CouiText(
+                        Text(
                             url,
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.accent(),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.primary,
                             maxLines = 3,
                         )
                     }
                     if (paste) {
-                        CouiTextField(
-                            code,
-                            { code = it },
+                        val codeState = androidx.compose.foundation.text.input.rememberTextFieldState(code)
+                        var codeLast by remember { mutableStateOf(code) }
+                        LaunchedEffect(code) {
+                            if (code != codeLast && codeState.text.toString() != code) {
+                                codeState.setTextAndPlaceCursorAtEnd(code)
+                            }
+                        }
+                        LaunchedEffect(codeState) {
+                            snapshotFlow { codeState.text.toString() }.collect { text ->
+                                if (text != code) {
+                                    codeLast = text
+                                    code = text
+                                }
+                            }
+                        }
+                        top.yukonga.miuix.kmp.basic.TextField(
+                            state = codeState,
+                            modifier = Modifier.fillMaxWidth(),
                             label = "授权码 / 回调 URL",
+                            useLabelAsPlaceholder = true,
+                            lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
                         )
                     }
                 }
@@ -196,36 +273,55 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (paste) {
-                        CouiActionButton(
-                            "提交",
-                            primary = true,
-                            enabled = code.isNotBlank(),
+                        top.yukonga.miuix.kmp.basic.Button(
                             onClick = {
-                                model.completeOAuth(state.info, state.attemptID, code.trim())
-                                oauth = null
+                            model.completeOAuth(state.info, state.attemptID, code.trim())
+                            oauth = null
                             },
+                            modifier = Modifier,
+                            enabled = code.isNotBlank(),
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Text(
+                                text = "提交",
+                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
+                        }
+                    }
+                    top.yukonga.miuix.kmp.basic.Button(
+                        onClick = {
+                        if (url.isNotBlank()) {
+                        runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                        }
+                        },
+                        modifier = Modifier,
+                        enabled = true,
+                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                    ) {
+                        top.yukonga.miuix.kmp.basic.Text(
+                            text = "打开浏览器",
+                            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                         )
                     }
-                    CouiActionButton(
-                        "打开浏览器",
-                        onClick = {
-                            if (url.isNotBlank()) {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                }
-                            }
-                        },
-                    )
                 }
             },
             dismissButton = {
-                CouiActionButton(
-                    "取消",
+                top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
-                        model.cancelOAuth(state.info, state.attemptID)
-                        oauth = null
+                    model.cancelOAuth(state.info, state.attemptID)
+                    oauth = null
                     },
-                )
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -239,10 +335,10 @@ private data class OAuthAttempt(
 
 @Composable
 private fun ProviderSection(title: String) {
-    CouiText(
+    Text(
         title,
-        style = CouiTheme.type.labelSmall,
-        color = Coui.label(),
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceSecondary,
         modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 2.dp),
     )
 }
@@ -251,8 +347,8 @@ private fun ProviderSection(title: String) {
 private fun ProviderDivider() {
     HorizontalDivider(
         Modifier.padding(horizontal = 14.dp),
-        color = CouiTheme.colors.outlineVariant.copy(
-            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+        color = MiuixTheme.colorScheme.dividerLine.copy(
+            alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.35f else 0.6f,
         ),
     )
 }
@@ -265,24 +361,39 @@ private fun ProviderRow(
     onOAuth: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    CouiListItem(
-        providerLabel(info),
-        subtitle = methodSummary(info),
-        trailing = {
+    top.yukonga.miuix.kmp.basic.BasicComponent(
+        title = providerLabel(info),
+        summary = methodSummary(info),
+        endActions = {
             when {
-                busy -> CouiSpinner(size = 16)
-                info.connected -> CouiTextButton("断开", onClick = onDisconnect)
-                info.keyMethod != null -> CouiTextButton("API Key", onClick = onKey)
-                info.oauthMethod != null -> CouiTextButton("OAuth", onClick = onOAuth)
-                info.envMethod != null -> CouiText(
-                    "环境变量",
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
+                busy -> top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 16.dp)
+                info.connected -> top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "断开",
+                    onClick = onDisconnect,
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                 )
-                else -> CouiText(
+                info.keyMethod != null -> top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "API Key",
+                    onClick = onKey,
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+                info.oauthMethod != null -> top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "OAuth",
+                    onClick = onOAuth,
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+                info.envMethod != null -> Text(
+                    "环境变量",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+                else -> Text(
                     "服务器端",
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
                 )
             }
         },

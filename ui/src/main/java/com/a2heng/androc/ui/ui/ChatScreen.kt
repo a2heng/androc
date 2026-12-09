@@ -65,41 +65,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -158,7 +144,6 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     model: AppModel,
@@ -373,7 +358,6 @@ fun ChatScreen(
         topBar = {
             Surface(
                 color = MiuixTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
             ) {
                 Row(
                     Modifier
@@ -395,15 +379,15 @@ fun ChatScreen(
                             }
                         },
                         modifier = Modifier.size(40.dp),
-                        backgroundColor = CouiTheme.colors.surfaceVariant,
+                        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
                         cornerRadius = 20.dp,
                         minHeight = 40.dp,
                         minWidth = 40.dp,
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
+                        Symbol(
+                            MiuixIcons.Symbol.Back,
                             contentDescription = "返回",
-                            tint = CouiTheme.colors.onSurface,
+                            tint = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -622,14 +606,49 @@ fun ChatScreen(
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { model.replyPermission(req, "once") }) { Text("允许一次") }
+                        top.yukonga.miuix.kmp.basic.Button(
+                            onClick = {
+                            model.replyPermission(req, "once")
+                            },
+                            modifier = Modifier,
+                            enabled = true,
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Text(
+                                text = "允许一次",
+                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
+                        }
                     },
                     dismissButton = {
                         Row {
-                            TextButton(onClick = { model.replyPermission(req, "reject") }) {
-                                Text("拒绝", color = MiuixTheme.colorScheme.error)
+                            top.yukonga.miuix.kmp.basic.Button(
+                                onClick = {
+
+                                model.replyPermission(req, "reject")
+                                },
+                                modifier = Modifier,
+                                enabled = true,
+                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                            ) {
+                                top.yukonga.miuix.kmp.basic.Text(
+                                    text = "拒绝",
+                                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                                )
                             }
-                            TextButton(onClick = { model.replyPermission(req, "always") }) { Text("总是允许") }
+                            top.yukonga.miuix.kmp.basic.Button(
+                                onClick = {
+                                model.replyPermission(req, "always")
+                                },
+                                modifier = Modifier,
+                                enabled = true,
+                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                            ) {
+                                top.yukonga.miuix.kmp.basic.Text(
+                                    text = "总是允许",
+                                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                                )
+                            }
                         }
                     },
                 )
@@ -637,7 +656,7 @@ fun ChatScreen(
 
             if (model.messagesLoading && model.messages.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(strokeWidth = 2.dp)
+                    top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 16.dp)
                 }
             } else {
                 // 瀑布流和 Pending 分开：Pending 固定在输入框上方，不参与消息列表滚动
@@ -704,7 +723,7 @@ fun ChatScreen(
                                         title = if (notice.contains("重试")) "重试中" else "状态",
                                         body = notice,
                                         detail = model.detailLevel,
-                                        icon = Icons.Rounded.Sync,
+                                        icon = MiuixIcons.Symbol.AccountsSync,
                                         emphasis = true,
                                         onClose = { model.clearNotice() },
                                         onOpen = { cardView = CardView("状态", notice) },
@@ -780,8 +799,9 @@ fun ChatScreen(
                                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        CircularProgressIndicator(
+                                        top.yukonga.miuix.kmp.basic.CircularProgressIndicator(
                                             modifier = Modifier.size(16.dp),
+                                            progress = null,
                                             strokeWidth = 2.dp,
                                         )
                                     }
@@ -791,7 +811,7 @@ fun ChatScreen(
                         // 调试滑块：DEBUG_WIDTH_SLIDER 打开时显示，拖动调整内容宽度（dp）
                         if (DEBUG_WIDTH_SLIDER) {
                             Surface(
-                                color = AndrocColor.Medium,
+                                color = MiuixTheme.colorScheme.secondaryContainer,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                             ) {
@@ -802,15 +822,17 @@ fun ChatScreen(
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        androidx.compose.material3.Slider(
+                                        top.yukonga.miuix.kmp.basic.Slider(
                                             value = if (simWidth > 0f) simWidth else 340f,
                                             onValueChange = { simWidth = it },
                                             valueRange = 180f..800f,
                                             modifier = Modifier.width(150.dp),
                                         )
-                                        TextButton(onClick = { simWidth = 0f }) {
-                                            Text("自适应", style = MiuixTheme.textStyles.footnote2)
-                                        }
+                                        top.yukonga.miuix.kmp.basic.TextButton(
+                                            text = "自适应",
+                                            onClick = { simWidth = 0f },
+                                            textStyle = MiuixTheme.textStyles.footnote2,
+                                        )
                                     }
                                 }
                             }
@@ -976,7 +998,19 @@ fun ChatScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { revertTarget = null }) { Text("取消") }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                    revertTarget = null
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -992,13 +1026,36 @@ fun ChatScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+
                     confirmStop = false
                     model.interrupt()
-                }) { Text("停止", color = MiuixTheme.colorScheme.error) }
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "停止",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmStop = false }) { Text("继续") }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                    confirmStop = false
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "继续",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -1159,7 +1216,7 @@ private fun ChatComposer(
             .filter { it.name.contains(slashQuery, ignoreCase = true) }
             .take(6)
     }
-    Surface(color = MiuixTheme.colorScheme.surface, tonalElevation = 3.dp) {
+    Surface(color = MiuixTheme.colorScheme.surface) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1168,7 +1225,7 @@ private fun ChatComposer(
             if (showInput) {
             if (suggestions.isNotEmpty()) {
                 Surface(
-                    color = AndrocColor.Medium,
+                    color = MiuixTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1218,7 +1275,7 @@ private fun ChatComposer(
                                 Box(
                                     Modifier
                                         .size(58.dp)
-                                        .background(AndrocColor.Medium, RoundedCornerShape(8.dp))
+                                        .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickableNoRipple { attachmentPreview = index },
                                     contentAlignment = Alignment.Center,
@@ -1239,8 +1296,8 @@ private fun ChatComposer(
                                     .clickableNoRipple { onRemoveAttachment(index) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    Icons.Rounded.Close,
+                                Symbol(
+                                    MiuixIcons.Symbol.Close1,
                                     contentDescription = "移除",
                                     tint = Color.White,
                                     modifier = Modifier.size(12.dp),
@@ -1266,15 +1323,15 @@ private fun ChatComposer(
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { actionsOpen = !actionsOpen },
                     modifier = Modifier.size(42.dp),
-                    backgroundColor = CouiTheme.colors.surfaceVariant,
+                    backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
                     cornerRadius = 21.dp,
                     minHeight = 42.dp,
                     minWidth = 42.dp,
                 ) {
-                    Icon(
-                        Icons.Rounded.Add,
+                    Symbol(
+                        MiuixIcons.Symbol.Add,
                         contentDescription = if (actionsOpen) "收起" else "添加",
-                        tint = CouiTheme.colors.onSurface,
+                        tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp).rotate(rotation),
                     )
                 }
@@ -1304,9 +1361,9 @@ private fun ChatComposer(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ComposerAction(Icons.Rounded.AddPhotoAlternate, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
-                        ComposerAction(Icons.Rounded.NoteAdd, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
-                        ComposerAction(Icons.Rounded.Terminal, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
+                        ComposerAction(MiuixIcons.Symbol.Image, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
+                        ComposerAction(MiuixIcons.Symbol.Edit, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
+                        ComposerAction(MiuixIcons.Symbol.Computer, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
                     }
                 }
                 Spacer(Modifier.width(6.dp))
@@ -1318,11 +1375,11 @@ private fun ChatComposer(
                 }
                 // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
                 Surface(
-                    color = CouiTheme.colors.surfaceVariant,
+                    color = MiuixTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
-                        CouiTheme.colors.outlineVariant,
+                        MiuixTheme.colorScheme.dividerLine,
                     ),
                     modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                 ) {
@@ -1333,10 +1390,10 @@ private fun ChatComposer(
                         BasicTextField(
                             value = value,
                             onValueChange = onChange,
-                            textStyle = CouiTheme.type.body.copy(
-                                color = CouiTheme.colors.onSurface,
+                            textStyle = MiuixTheme.textStyles.body1.copy(
+                                color = MiuixTheme.colorScheme.onSurface,
                             ),
-                            cursorBrush = SolidColor(Coui.accent()),
+                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                             maxLines = 5,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                             modifier = Modifier
@@ -1346,10 +1403,10 @@ private fun ChatComposer(
                             decorationBox = { inner ->
                                 Box {
                                     if (value.isEmpty() && !actionsOpen) {
-                                        CouiText(
+                                        Text(
                                             hint,
-                                            style = CouiTheme.type.body,
-                                            color = Coui.label().copy(alpha = 0.65f),
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.65f),
                                             maxLines = 1,
                                         )
                                     }
@@ -1367,8 +1424,8 @@ private fun ChatComposer(
                                     .clickableNoRipple { confirmClear = true },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    Icons.Rounded.Close,
+                                Symbol(
+                                    MiuixIcons.Symbol.Close1,
                                     contentDescription = "清空输入",
                                     modifier = Modifier.size(14.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -1392,21 +1449,21 @@ private fun ChatComposer(
                         .alpha(if (hasContent || stopMode) 1f else 0.45f),
                     enabled = hasContent || stopMode,
                     backgroundColor = when {
-                        hasContent -> Coui.accent()
+                        hasContent -> MiuixTheme.colorScheme.primary
                         stopMode -> MiuixTheme.colorScheme.error
-                        else -> CouiTheme.colors.container
+                        else -> MiuixTheme.colorScheme.surfaceContainer
                     },
                     cornerRadius = 21.dp,
                     minHeight = 42.dp,
                     minWidth = 42.dp,
                 ) {
-                    Icon(
-                        if (stopMode) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                    Symbol(
+                        if (stopMode) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Send,
                         contentDescription = if (stopMode) "停止" else "发送",
                         tint = when {
-                            hasContent -> Coui.onAccent()
+                            hasContent -> MiuixTheme.colorScheme.onPrimary
                             stopMode -> MiuixTheme.colorScheme.onError
-                            else -> Coui.label()
+                            else -> MiuixTheme.colorScheme.onSurfaceSecondary
                         },
                         modifier = Modifier.size(20.dp),
                     )
@@ -1428,13 +1485,36 @@ private fun ChatComposer(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+
                     confirmClear = false
                     onChange("")
-                }) { Text("清空", color = MiuixTheme.colorScheme.error) }
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(contentColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.error),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "清空",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                    confirmClear = false
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
             },
         )
     }
@@ -1442,18 +1522,19 @@ private fun ChatComposer(
 
 @Composable
 internal fun DialogBackButton(onClick: () -> Unit) {
-    FilledTonalIconButton(
+    top.yukonga.miuix.kmp.basic.IconButton(
         onClick = onClick,
         modifier = Modifier.size(32.dp),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = CouiTheme.colors.surfaceVariant,
-            contentColor = CouiTheme.colors.onSurface,
-        ),
+        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+        cornerRadius = 16.dp,
+        minHeight = 32.dp,
+        minWidth = 32.dp,
     ) {
-        Icon(
-            Icons.AutoMirrored.Rounded.ArrowBack,
+        top.yukonga.miuix.kmp.symbol.Symbol(
+            MiuixIcons.Symbol.Back,
             contentDescription = "返回",
             modifier = Modifier.size(18.dp),
+            tint = MiuixTheme.colorScheme.onSurface,
         )
     }
 }
@@ -1462,23 +1543,23 @@ internal fun DialogBackButton(onClick: () -> Unit) {
 private fun InfoChip(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = CouiTheme.colors.onSurface,
+    valueColor: androidx.compose.ui.graphics.Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .height(34.dp)
-            .background(CouiTheme.colors.surfaceVariant, shape)
+            .background(MiuixTheme.colorScheme.surfaceVariant, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        CouiText(label, style = CouiTheme.type.labelSmall, color = Coui.label())
-        CouiText(
+        Text(label, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        Text(
             value,
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = valueColor,
             maxLines = 1,
         )
@@ -1516,9 +1597,9 @@ private fun ChatStatusBar(
         StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor)
         StatusChip2("命中", hitLabel, hitColor, onClick = onCache)
         StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = onToggleDetail)
-        StatusIcon(Icons.Outlined.AccountTree, "Git", onGit)
-        StatusIcon(Icons.Rounded.FolderOpen, "文件", onFiles)
-        StatusIcon(Icons.Rounded.Terminal, "终端", onTerminal)
+        StatusIcon(MiuixIcons.Symbol.Computer, "Git", onGit)
+        StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
+        StatusIcon(MiuixIcons.Symbol.Computer, "终端", onTerminal)
         // 花费和 Go 是同一个位置：有花费就显示花费，否则 Go 模型显示额度。
         // 宽度固定：位数变化不挤动整排；0 花费显示 $0，不显示横杠。
         val goModel = resolvedModel(model)?.providerID == "opencode-go"
@@ -1634,14 +1715,14 @@ private fun TokenInline(tokens: Tokens?, onClick: (() -> Unit)? = null) {
 private fun StatusChip2(
     title: String,
     value: String,
-    valueColor: Color = CouiTheme.colors.onSurface,
+    valueColor: Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
     valueWidth: androidx.compose.ui.unit.Dp? = null,
 ) {
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1651,7 +1732,7 @@ private fun StatusChip2(
             title,
             fontSize = 8.sp,
             lineHeight = 9.sp,
-            color = Coui.label(),
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,
             softWrap = false,
         )
@@ -1670,22 +1751,22 @@ private fun StatusChip2(
 
 @Composable
 private fun StatusIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     label: String,
     onClick: () -> Unit,
 ) {
     Box(
         Modifier
             .size(32.dp)
-            .background(CouiTheme.colors.surfaceVariant, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        Symbol(
             icon,
             contentDescription = label,
             modifier = Modifier.size(18.dp),
-            tint = Coui.label(),
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
         )
     }
 }
@@ -1701,8 +1782,8 @@ private fun StatusChip(
 ) {
     val shape = RoundedCornerShape(10.dp)
     // 全部胶囊共用同一个中强调底；强调项只把文字换成深主题色。
-    val bg = AndrocColor.Medium
-    val fg = if (emphasized) AndrocColor.Deep else valueColor
+    val bg = MiuixTheme.colorScheme.secondaryContainer
+    val fg = if (emphasized) MiuixTheme.colorScheme.primary else valueColor
     Row(
         modifier
             .height(24.dp)
@@ -1741,7 +1822,7 @@ private fun TokenStack(tokens: Tokens?, onClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(AndrocColor.Medium)
+            .background(MiuixTheme.colorScheme.secondaryContainer)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.Start,
@@ -1800,14 +1881,14 @@ private const val DEBUG_WIDTH_SLIDER = false
 
 @Composable
 private fun ComposerAction(
-    icon: ImageVector,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     label: String,
     size: Int,
     tint: Color,
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size.dp))
+        Symbol(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size.dp))
     }
 }
 
@@ -1822,7 +1903,7 @@ private fun RevertOptionRow(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -1854,7 +1935,7 @@ private fun RevertOptionRow(
 @Composable
 private fun RevertNoticeBar(onUndo: () -> Unit) {
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1868,13 +1949,13 @@ private fun RevertNoticeBar(onUndo: () -> Unit) {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = "撤销回退",
                 onClick = onUndo,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.height(30.dp),
-            ) {
-                Text("撤销回退", style = MiuixTheme.textStyles.footnote2)
-            }
+                minHeight = 30.dp,
+                textStyle = MiuixTheme.textStyles.footnote2,
+            )
         }
     }
 }
@@ -1893,10 +1974,10 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
         model.queue.forEach { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
-                color = CouiTheme.colors.surfaceVariant,
-                contentColor = CouiTheme.colors.onSurface,
+                color = MiuixTheme.colorScheme.surfaceVariant,
+                contentColor = MiuixTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, CouiTheme.colors.outlineVariant),
+                border = BorderStroke(1.dp, MiuixTheme.colorScheme.dividerLine),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1910,17 +1991,17 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                         onClick = { model.withdrawQueued(item.id) { restored -> onWithdraw(restored) } },
                         modifier = Modifier.size(24.dp),
                     ) {
-                        Icon(
+                        top.yukonga.miuix.kmp.basic.Icon(
                             androidx.compose.ui.res.painterResource(com.a2heng.androc.ui.R.drawable.ic_return_horizontal),
                             contentDescription = "撤回编辑",
-                            tint = Coui.accent(),
+                            tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.size(13.dp),
                         )
                     }
-                    CouiText(
+                    Text(
                         item.text,
-                        style = CouiTheme.type.labelSmall,
-                        color = CouiTheme.colors.onSurface,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
@@ -1928,8 +2009,8 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                         onClick = { model.cancelQueued(item.id) },
                         modifier = Modifier.size(24.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.Close,
+                        Symbol(
+                            MiuixIcons.Symbol.Close1,
                             contentDescription = "移除",
                             tint = MiuixTheme.colorScheme.error,
                             modifier = Modifier.size(13.dp),
@@ -1943,14 +2024,20 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
 
 @Composable
 private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FloatingActionButton(
+    top.yukonga.miuix.kmp.basic.IconButton(
         onClick = onClick,
         modifier = modifier.size(40.dp),
-        containerColor = CouiTheme.colors.surfaceVariant,
-        contentColor = Coui.accent(),
-        shape = CircleShape,
+        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+        cornerRadius = 20.dp,
+        minHeight = 40.dp,
+        minWidth = 40.dp,
     ) {
-        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "回到底部", modifier = Modifier.size(22.dp))
+        top.yukonga.miuix.kmp.symbol.Symbol(
+            MiuixIcons.Symbol.ArrowDown,
+            contentDescription = "回到底部",
+            modifier = Modifier.size(22.dp),
+            tint = MiuixTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -1993,23 +2080,6 @@ private fun allCommands(model: AppModel): List<CommandInfo> =
         model.commands.none { it.name == extra.name }
     }
 
-@Composable
-private fun SendModeItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        trailingIcon = {
-            if (selected) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = "当前",
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        },
-        onClick = onClick,
-    )
-}
 
 // ---------------------------------------------------------------------------
 // 表单（opencode 的 question / 结构化输入）
@@ -2033,7 +2103,8 @@ private fun FormDialog(form: FormInfo, onDismiss: () -> Unit, onSubmit: (JsonObj
             }
         },
         confirmButton = {
-            Button(onClick = {
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = {
                 val answer = buildJsonObject {
                     form.fields.forEach { f ->
                         when (f.type) {
@@ -2055,9 +2126,21 @@ private fun FormDialog(form: FormInfo, onDismiss: () -> Unit, onSubmit: (JsonObj
                     }
                 }
                 onSubmit(answer)
-            }) { Text("提交") }
+            }, colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()) { Text("提交") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { top.yukonga.miuix.kmp.basic.Button(
+            onClick = {
+            onDismiss()
+            },
+            modifier = Modifier,
+            enabled = true,
+            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+        ) {
+            top.yukonga.miuix.kmp.basic.Text(
+                text = "取消",
+                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+            )
+        } },
     )
 }
 
@@ -2082,11 +2165,12 @@ private fun FieldEditor(
         }
         when (field.type) {
             "boolean" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    bools[field.key] = !(bools[field.key] ?: field.defaultBool ?: false)
-                }) {
-                    Text(if (bools[field.key] ?: field.defaultBool ?: false) "是" else "否")
-                }
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = if (bools[field.key] ?: field.defaultBool ?: false) "是" else "否",
+                    onClick = {
+                        bools[field.key] = !(bools[field.key] ?: field.defaultBool ?: false)
+                    },
+                )
             }
             "string" -> {
                 val focusManager = LocalFocusManager.current
@@ -2116,33 +2200,68 @@ private fun FieldEditor(
                 val singleChosen = field.options.isNotEmpty() &&
                     field.type != "multiselect" &&
                     !multis[field.key].isNullOrEmpty()
-                CouiTextField(
-                    value = values[field.key] ?: field.defaultText ?: "",
-                    onValueChange = {
-                        values[field.key] = it
-                        // 自己输入时，上面的单选选项自动取消
-                        if (field.type != "multiselect") multis[field.key] = emptySet()
-                    },
-                    placeholder = field.placeholder.ifBlank {
+                val answerState = androidx.compose.foundation.text.input.rememberTextFieldState(
+                    values[field.key] ?: field.defaultText ?: "",
+                )
+                val answerValue = values[field.key] ?: field.defaultText ?: ""
+                var answerLast by remember { mutableStateOf(answerValue) }
+                LaunchedEffect(answerValue) {
+                    if (answerValue != answerLast && answerState.text.toString() != answerValue) {
+                        answerState.setTextAndPlaceCursorAtEnd(answerValue)
+                    }
+                }
+                LaunchedEffect(answerState) {
+                    snapshotFlow { answerState.text.toString() }.collect { text ->
+                        if (text != answerValue) {
+                            answerLast = text
+                            values[field.key] = text
+                            // 自己输入时，上面的单选选项自动取消
+                            if (field.type != "multiselect") multis[field.key] = emptySet()
+                        }
+                    }
+                }
+                top.yukonga.miuix.kmp.basic.TextField(
+                    state = answerState,
+                    label = field.placeholder.ifBlank {
                         when {
                             singleChosen -> "点这里输入自定义回答（会取消上面的选择）"
                             field.options.isNotEmpty() -> "或者直接输入…"
                             else -> ""
                         }
                     },
-                    singleLine = false,
-                    maxLines = 4,
+                    useLabelAsPlaceholder = true,
                     interactionSource = interaction,
                     modifier = Modifier.fillMaxWidth(),
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(
+                        maxHeightInLines = 4,
+                    ),
                 )
             }
             "multiselect" -> OptionChips(field, multis, values)
-            else -> CouiTextField(
-                value = values[field.key] ?: field.defaultText ?: "",
-                onValueChange = { values[field.key] = it },
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            else -> {
+                val numberValue = values[field.key] ?: field.defaultText ?: ""
+                val numberState = androidx.compose.foundation.text.input.rememberTextFieldState(numberValue)
+                var numberLast by remember { mutableStateOf(numberValue) }
+                LaunchedEffect(numberValue) {
+                    if (numberValue != numberLast && numberState.text.toString() != numberValue) {
+                        numberState.setTextAndPlaceCursorAtEnd(numberValue)
+                    }
+                }
+                LaunchedEffect(numberState) {
+                    snapshotFlow { numberState.text.toString() }.collect { text ->
+                        if (text != numberValue) {
+                            numberLast = text
+                            values[field.key] = text
+                        }
+                    }
+                }
+                top.yukonga.miuix.kmp.basic.TextField(
+                    state = numberState,
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                )
+            }
         }
     }
 }
@@ -2162,8 +2281,8 @@ private fun OptionChips(
         field.options.forEach { option ->
             val isSelected = option.value in selected
             Surface(
-                color = if (isSelected) AndrocColor.MediumStrong
-                else AndrocColor.Medium,
+                color = if (isSelected) MiuixTheme.colorScheme.secondaryContainerVariant
+                else MiuixTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     1.dp,
@@ -2210,7 +2329,7 @@ private fun OptionChips(
                             option.label,
                             style = MiuixTheme.textStyles.footnote1,
                             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                            color = if (isSelected) AndrocColor.OnMedium
+                            color = if (isSelected) MiuixTheme.colorScheme.onSecondaryContainer
                             else MiuixTheme.colorScheme.onSurface,
                         )
                         if (option.description.isNotBlank()) {

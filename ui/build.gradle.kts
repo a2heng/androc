@@ -9,7 +9,7 @@ plugins {
 android {
     namespace = "com.a2heng.androc.ui"
     compileSdk = 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -57,11 +57,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
 
     // Miuix：整套 UI 组件库（Android 产物）。
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc05")
 
     implementation("org.connectbot:termlib:0.3.16")
 

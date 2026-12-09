@@ -4,6 +4,10 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -18,12 +22,19 @@ fun FolderNameInput(
     modifier: Modifier = Modifier,
 ) {
     val state = rememberTextFieldState(value)
+    // 自己回传出去的值不再反向重置输入框，避免最后一个字符被旧值覆盖。
+    var lastEmitted by remember { mutableStateOf(value) }
     LaunchedEffect(value) {
-        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        if (value != lastEmitted && state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
     }
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect { text ->
-            if (text != value) onValueChange(text)
+            if (text != value) {
+                lastEmitted = text
+                onValueChange(text)
+            }
         }
     }
     top.yukonga.miuix.kmp.basic.TextField(

@@ -2,9 +2,6 @@ package com.a2heng.androc.ui.ui
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -19,6 +16,9 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.symbol.Symbol
 
 // ---------------------------------------------------------------------------
 // Agent / 模式选择：弹出的底部卡片（不是全屏页），聊天顶栏和设置页共用。
@@ -82,8 +82,8 @@ fun AgentPickerSheet(
                             onClick = { onPick(item.id) },
                             endActions = if (selected) {
                                 {
-                                    Icon(
-                                        Icons.Rounded.Check,
+                                    Symbol(
+                                        MiuixIcons.Symbol.Ok,
                                         contentDescription = null,
                                         tint = MiuixTheme.colorScheme.primary,
                                     )

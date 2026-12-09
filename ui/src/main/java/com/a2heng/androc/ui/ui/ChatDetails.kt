@@ -27,21 +27,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.Compress
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -155,7 +154,7 @@ internal fun ReasoningDetailCard(
     live: Boolean,
     onClose: () -> Unit,
     title: String = "思考",
-    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Psychology,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol = MiuixIcons.Symbol.Ai,
     detail: String = "expanded",
     rate: Double? = null,
     /** 正文可能是 Markdown（上下文压缩摘要等）：无论当前显示档位都按 Markdown 渲染。 */
@@ -169,7 +168,7 @@ internal fun ReasoningDetailCard(
         if (live && scroll.maxValue - scroll.value < 120) scroll.scrollTo(scroll.maxValue)
     }
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
@@ -181,7 +180,7 @@ internal fun ReasoningDetailCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DialogBackButton(onClick = onClose)
                 Spacer(Modifier.width(6.dp))
-                Icon(
+                Symbol(
                     icon,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
@@ -279,7 +278,7 @@ internal fun ToolDetailCard(
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Surface(
-                color = AndrocColor.Medium,
+                color = MiuixTheme.colorScheme.secondaryContainer,
                 contentColor = MiuixTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -291,7 +290,7 @@ internal fun ToolDetailCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DialogBackButton(onClick = onClose)
                         Spacer(Modifier.width(6.dp))
-                        Icon(
+                        Symbol(
                             toolIcon(part.name),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
@@ -449,7 +448,6 @@ internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit)
     Surface(
         color = MiuixTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
-        tonalElevation = 6.dp,
         modifier = Modifier
             .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
             .fillMaxWidth()
@@ -515,7 +513,7 @@ internal fun toolCopyText(part: Part.Tool): String = buildString {
 @Composable
 private fun InnerTab(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) AndrocColor.MediumStrong else AndrocColor.Medium,
+        color = if (selected) MiuixTheme.colorScheme.secondaryContainerVariant else MiuixTheme.colorScheme.secondaryContainer,
         contentColor = if (selected) MiuixTheme.colorScheme.onSurface
         else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(50),
@@ -530,17 +528,17 @@ private fun InnerTab(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun cardIcon(title: String): androidx.compose.ui.graphics.vector.ImageVector = when {
-    title.startsWith("上下文压缩") -> Icons.Rounded.Compress
-    title == "错误" -> Icons.Rounded.ErrorOutline
-    title == "状态" -> Icons.Rounded.Sync
-    else -> Icons.Rounded.Info
+internal fun cardIcon(title: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when {
+    title.startsWith("上下文压缩") -> MiuixIcons.Symbol.Compress
+    title == "错误" -> MiuixIcons.Symbol.Error1
+    title == "状态" -> MiuixIcons.Symbol.AccountsSync
+    else -> MiuixIcons.Symbol.Info
 }
 
 @Composable
 internal fun ActionChip(text: String, onClick: () -> Unit) {
     Surface(
-        color = AndrocColor.MediumStrong,
+        color = MiuixTheme.colorScheme.secondaryContainerVariant,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(6.dp),
         modifier = Modifier.clickableNoRipple(onClick),
@@ -628,8 +626,8 @@ fun SubagentScreen(
                     .clickableNoRipple(onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Rounded.KeyboardArrowDown,
+                Symbol(
+                    MiuixIcons.Symbol.ArrowDown,
                     contentDescription = "返回",
                     modifier = Modifier.size(20.dp).rotate(90f),
                     tint = MiuixTheme.colorScheme.onSurface,
@@ -660,7 +658,7 @@ fun SubagentScreen(
                 )
             }
         }
-        androidx.compose.material3.HorizontalDivider(
+        top.yukonga.miuix.kmp.basic.HorizontalDivider(
             color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
         )
         if (loading && messages.isEmpty()) {

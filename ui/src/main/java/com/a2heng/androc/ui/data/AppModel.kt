@@ -449,6 +449,38 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /**
+     * 置顶会话的固定展示顺序（最早进入置顶的在最前）。
+     * 只要置顶还在有效期内，顺序就永远不变：切屏、刷新、退出 App 都保持。
+     */
+    var activeOrder by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** 上次运行保存的置顶顺序与最后活跃时间：重启后按原顺序恢复，过期的丢掉。 */
+    private val savedPinOrder: List<String> =
+        prefs.getString("pin_order", "").orEmpty().split(",").filter { it.isNotBlank() }
+    private val savedPinLastSeen: Map<String, Long> =
+        prefs.getString("pin_last_seen", "").orEmpty().split(",")
+            .mapNotNull { item ->
+                val id = item.substringBefore(':')
+                val at = item.substringAfter(':', "").toLongOrNull()
+                if (id.isBlank() || at == null) null else id to at
+            }
+            .toMap()
+
+    /** 把当前置顶顺序与最后活跃时间写回磁盘。 */
+    private var lastPinPersist = 0L
+
+    private fun persistPins() {
+        prefs.edit()
+            .putString("pin_order", activeOrder.joinToString(","))
+            .putString(
+                "pin_last_seen",
+                activeOrder.joinToString(",") { "$it:${lastSeenActive[it] ?: 0L}" },
+            )
+            .apply()
+    }
+
+    /**
      * 会话结束后不会立刻变成「不活跃」：最后一次观察到它 active 之后的一个宽限期内
      * 仍算活跃（只影响列表分组/排序，不影响真正的 busy 判断）。
      * 这样刚聊完的会话不会马上掉到下面，两个会话也不会因为其中一个结束而互换位置。
@@ -459,6 +491,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var hiddenHot by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    init {
+        // 恢复上次的置顶顺序：只在有效期内的保留，顺序原样不动。
+        val now = System.currentTimeMillis()
+        savedPinLastSeen.forEach { (id, at) -> lastSeenActive[id] = at }
+        activeOrder = savedPinOrder.filter { id ->
+            now - (savedPinLastSeen[id] ?: 0L) < ACTIVE_GRACE_MS
+        }
+        if (activeOrder != savedPinOrder) persistPins()
+    }
+
     /** 仍然算「活跃」：正在跑，或者刚结束不到 [ACTIVE_GRACE_MS]。 */
     fun isHot(sessionID: String, now: Long = System.currentTimeMillis()): Boolean =
         sessionID !in hiddenHot && (sessionID in activeIds || now - (lastSeenActive[sessionID] ?: 0L) < ACTIVE_GRACE_MS)
@@ -468,6 +510,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         hiddenHot = hiddenHot + sessionID
         lastSeenActive.remove(sessionID)
         if (sessionID in activeSince) activeSince = activeSince - sessionID
+        if (sessionID in activeOrder) {
+            activeOrder = activeOrder - sessionID
+            persistPins()
+        }
     }
 
     private fun applyActiveIds(next: Set<String>) {
@@ -478,6 +524,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (hiddenHot.isNotEmpty()) {
             val back = next.filter { it in hiddenHot }
             if (back.isNotEmpty()) hiddenHot = hiddenHot - back.toSet()
+        }
+        // 固定展示顺序：后加入置顶的排在后面；仍在有效期内的保持原位，绝不重排。
+        // 同一轮一起变活跃时按 id 排序，保证结果确定、不会来回颠倒。
+        val order = activeOrder.toMutableList()
+        next.filter { it !in order && it !in hiddenHot }
+            .sorted()
+            .forEach { order.add(it) }
+        order.removeAll { id -> id !in next && now - (lastSeenActive[id] ?: 0L) >= ACTIVE_GRACE_MS }
+        if (order != activeOrder) {
+            activeOrder = order
+            persistPins()
+        } else if (next.isNotEmpty() && now - lastPinPersist >= 30_000L) {
+            // 顺序没变，但最后活跃时间在走：定期落盘，重启后置顶不会因为时间戳太旧被误删。
+            lastPinPersist = now
+            persistPins()
         }
         if (next == activeIds) return
         // 活动集合没变时不要新建 map，避免会话列表因为 activeSince 引用变化整表重组。

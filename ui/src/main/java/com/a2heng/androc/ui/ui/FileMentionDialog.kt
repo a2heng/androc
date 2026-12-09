@@ -12,19 +12,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Folder
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Folder
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
@@ -49,7 +50,7 @@ import com.a2heng.androc.ui.data.normPath
 @Composable
 private fun QuickDir(text: String, onClick: () -> Unit) {
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         shape = RoundedCornerShape(50),
         modifier = Modifier.clickableNoRipple(onClick),
@@ -119,10 +120,10 @@ fun FileMentionPage(
                 },
                 enabled = path.trimEnd('/').isNotEmpty() && path.trimEnd('/') != root.trimEnd('/'),
             ) {
-                Icon(
-                    Icons.Rounded.ArrowUpward,
+                Symbol(
+                    MiuixIcons.Symbol.ChevronForward,
                     contentDescription = "上一级",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).rotate(-90f),
                 )
             }
             Text(
@@ -175,8 +176,8 @@ fun FileMentionPage(
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            if (entry.isDir) Icons.Rounded.Folder else Icons.Rounded.Description,
+                        Symbol(
+                            if (entry.isDir) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Document,
                             contentDescription = null,
                             modifier = Modifier.size(19.dp),
                             tint = if (entry.isDir) MiuixTheme.colorScheme.secondary

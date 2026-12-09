@@ -22,13 +22,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Forward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -160,7 +161,7 @@ fun ZoomableImageDialog(
                         .size(38.dp)
                         .background(Color.White.copy(alpha = 0.14f), CircleShape),
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+                    Symbol(MiuixIcons.Symbol.Close1, contentDescription = "关闭", tint = Color.White)
                 }
             }
             Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
@@ -327,8 +328,8 @@ fun ZoomableImagePagerDialog(
                 verticalAlignment = Alignment.Top,
             ) {
                 IconButton(onClick = onClose) {
-                    Icon(
-                        Icons.Rounded.Close,
+                    Symbol(
+                        MiuixIcons.Symbol.Close1,
                         contentDescription = "关闭",
                         tint = Color.White,
                     )
@@ -377,8 +378,8 @@ fun ZoomableImagePagerDialog(
                         enabled = pager.currentPage > 0,
                         modifier = Modifier.size(30.dp),
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
+                        Symbol(
+                            MiuixIcons.Symbol.Back,
                             contentDescription = "上一张",
                             tint = if (pager.currentPage > 0) Color.White
                             else Color.White.copy(alpha = 0.25f),
@@ -404,8 +405,8 @@ fun ZoomableImagePagerDialog(
                         enabled = pager.currentPage < uris.lastIndex,
                         modifier = Modifier.size(30.dp),
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
+                        Symbol(
+                            MiuixIcons.Symbol.Forward,
                             contentDescription = "下一张",
                             tint = if (pager.currentPage < uris.lastIndex) Color.White
                             else Color.White.copy(alpha = 0.25f),

@@ -26,11 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -411,8 +410,8 @@ private fun MarkdownTable(
     } else {
         Color(0xFF9E9E9E).copy(alpha = 0.65f)
     }
-    val headerBg = AndrocColor.MediumStrong
-    val stripeBg = AndrocColor.Medium
+    val headerBg = MiuixTheme.colorScheme.secondaryContainerVariant
+    val stripeBg = MiuixTheme.colorScheme.secondaryContainer
     val padH = if (compact) 6.dp else 8.dp
     val padV = if (compact) 4.dp else 6.dp
     val fontSize = if (compact) 10.5.sp else 12.sp
@@ -664,7 +663,7 @@ private fun MarkdownImageCard(
         Modifier
             .fillMaxWidth()
             .padding(vertical = if (compact) 3.dp else 5.dp)
-            .background(AndrocColor.Medium, shape)
+            .background(MiuixTheme.colorScheme.secondaryContainer, shape)
             .border(1.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.20f), shape)
             .clip(shape)
             // 图片是异步解码的：加载完成时高度会从占位长到图片高度，平滑过去而不是跳一下
@@ -766,7 +765,7 @@ fun MarkdownText(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .background(
-                                AndrocColor.Medium,
+                                MiuixTheme.colorScheme.secondaryContainer,
                                 RoundedCornerShape(8.dp),
                             ),
                     ) {

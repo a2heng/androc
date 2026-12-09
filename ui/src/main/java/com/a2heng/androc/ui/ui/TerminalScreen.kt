@@ -1,5 +1,7 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,16 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -71,9 +71,9 @@ fun TerminalScreen(
         // 这样终端只需要维护「上下」一种布局，平板只是多一列。
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight()) { PtyList(model) }
-            androidx.compose.material3.VerticalDivider(
+            top.yukonga.miuix.kmp.basic.VerticalDivider(
                 Modifier.fillMaxHeight(),
-                color = CouiTheme.colors.outlineVariant,
+                color = MiuixTheme.colorScheme.dividerLine,
             )
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val active = model.ptyActive
@@ -82,10 +82,10 @@ fun TerminalScreen(
                     TerminalView(model, active, forceCompactControls = true)
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CouiText(
+                        Text(
                             "选一个终端在这里操作",
-                            style = CouiTheme.type.bodySmall,
-                            color = Coui.label(),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                     }
                 }
@@ -114,22 +114,29 @@ private fun PtyList(model: AppModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                CouiText("终端会话", style = CouiTheme.type.label)
-                CouiText(
+                Text("终端会话", style = MiuixTheme.textStyles.body2)
+                Text(
                     "电脑上开一个 PTY，手机直接敲命令",
-                    style = CouiTheme.type.labelSmall,
-                    color = Coui.label(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     maxLines = 1,
                 )
             }
-            CouiTextButton("新建") { model.createPty() }
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = "新建",
+                onClick = {
+                model.createPty()
+                },
+                modifier = Modifier,
+                textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+            )
         }
 
         model.ptyError?.let {
-            CouiText(
+            Text(
                 it,
-                style = CouiTheme.type.bodySmall,
-                color = CouiTheme.colors.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
@@ -139,27 +146,38 @@ private fun PtyList(model: AppModel) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(model.ptys, key = { it.id }) { pty ->
-                    CouiListItem(
-                        pty.title,
-                        subtitle = "${pty.command} · pid ${pty.pid} · ${pty.cwd}",
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        title = pty.title,
+                        summary = "${pty.command} · pid ${pty.pid} · ${pty.cwd}",
                         onClick = { model.attachPty(pty) },
-                        leading = {
-                            Icon(
-                                Icons.Rounded.Terminal,
+                        startAction = {
+                            Symbol(
+                                MiuixIcons.Symbol.Computer,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = if (pty.status == "running") Coui.accent() else Coui.label(),
+                                tint = if (pty.status == "running") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
                             )
                         },
-                        trailing = {
+                        endActions = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CouiText(
+                                Text(
                                     pty.status,
-                                    style = CouiTheme.type.labelSmall,
-                                    color = if (pty.status == "running") Coui.accent() else Coui.label(),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (pty.status == "running") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
                                 )
-                                CouiIconButton(Icons.Rounded.DeleteOutline) {
-                                    model.removePty(pty.id)
+                                top.yukonga.miuix.kmp.basic.IconButton(
+                                    onClick = { model.removePty(pty.id) },
+                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                    cornerRadius = 10.dp,
+                                    minHeight = 36.dp,
+                                    minWidth = 36.dp,
+                                ) {
+                                    top.yukonga.miuix.kmp.symbol.Symbol(
+                                        MiuixIcons.Symbol.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
                                 }
                             }
                         },
@@ -247,7 +265,7 @@ internal fun TerminalPane(
         if (wide) {
             // 横屏：按钮在右侧留白区的顶部
             Surface(
-                color = CouiTheme.colors.background,
+                color = MiuixTheme.colorScheme.background,
                 shape = RoundedCornerShape(bottomStart = 10.dp),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -261,7 +279,7 @@ internal fun TerminalPane(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(CouiTheme.colors.outlineVariant),
+                            .background(MiuixTheme.colorScheme.dividerLine),
                     )
                     Box(Modifier.padding(top = 6.dp)) { controls(true) }
                 }
@@ -279,7 +297,7 @@ internal fun TerminalPane(
                     Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(CouiTheme.colors.outlineVariant),
+                        .background(MiuixTheme.colorScheme.dividerLine),
                 )
                 Box(Modifier.padding(top = 4.dp), contentAlignment = Alignment.Center) { controls(false) }
             }
@@ -296,13 +314,13 @@ private fun TerminalBox(
     placeholder: String,
     modifier: Modifier,
 ) {
-    Surface(color = CouiTheme.colors.surface, modifier = modifier) {
+    Surface(color = MiuixTheme.colorScheme.surface, modifier = modifier) {
         if (emulator == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CouiText(
+                Text(
                     placeholder,
-                    style = CouiTheme.type.bodySmall,
-                    color = Coui.label(),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
                 )
             }
         } else {
@@ -314,8 +332,8 @@ private fun TerminalBox(
                     minFontSize = 5.sp,
                     maxFontSize = 28.sp,
                     typeface = typeface,
-                    backgroundColor = CouiTheme.colors.surface,
-                    foregroundColor = CouiTheme.colors.onSurface,
+                    backgroundColor = MiuixTheme.colorScheme.surface,
+                    foregroundColor = MiuixTheme.colorScheme.onSurface,
                     keyboardEnabled = true,
                     showSoftKeyboard = true,
                     focusRequester = focus,
@@ -397,8 +415,8 @@ private fun KeyChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = CouiTheme.colors.surfaceVariant,
-        contentColor = CouiTheme.colors.onSurface,
+        color = MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = MiuixTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
             .size(w, h)
@@ -426,11 +444,11 @@ private fun ToggleChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = if (on) Coui.accent().copy(alpha = 0.14f) else CouiTheme.colors.surfaceVariant,
-        contentColor = if (on) Coui.accent() else Coui.label(),
+        color = if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         border = BorderStroke(
             1.dp,
-            if (on) Coui.accent() else CouiTheme.colors.outlineVariant,
+            if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.dividerLine,
         ),
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
@@ -460,8 +478,8 @@ private fun EnterChip(
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Surface(
-        color = Coui.accent(),
-        contentColor = Coui.onAccent(),
+        color = MiuixTheme.colorScheme.primary,
+        contentColor = MiuixTheme.colorScheme.onPrimary,
         shape = RoundedCornerShape(7.dp),
         modifier = Modifier
             .size(w, h)

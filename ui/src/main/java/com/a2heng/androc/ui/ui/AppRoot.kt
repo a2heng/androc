@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +140,7 @@ fun MainScreen(
                                             onToggleSplit = { model.updateSidebarCollapsed(true) },
                                         )
                                     }
-                                    androidx.compose.material3.VerticalDivider(
+                                    top.yukonga.miuix.kmp.basic.VerticalDivider(
                                         Modifier.fillMaxHeight(),
                                         color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
                                     )
@@ -252,7 +250,7 @@ fun NoticeBanner(model: AppModel) {
             color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { model.clearNotice() }) { Text("关闭") }
+        top.yukonga.miuix.kmp.basic.TextButton(text = "关闭", onClick = { model.clearNotice() })
     }
 }
 
@@ -275,10 +273,10 @@ fun ErrorBanner(model: AppModel) {
             // 连接错误且确实没连上：给「重连」和「断开」；
             // 已经连上（陈旧错误）或普通操作错误：只给「关闭」，不能一点就把连接断开。
             if (!model.connected && model.connectionError != null) {
-                TextButton(onClick = { model.retryNow() }) { Text("重连") }
-                TextButton(onClick = { model.disconnect() }) { Text("断开") }
+                top.yukonga.miuix.kmp.basic.TextButton(text = "重连", onClick = { model.retryNow() })
+                top.yukonga.miuix.kmp.basic.TextButton(text = "断开", onClick = { model.disconnect() })
             } else {
-                TextButton(onClick = { model.clearError() }) { Text("关闭") }
+                top.yukonga.miuix.kmp.basic.TextButton(text = "关闭", onClick = { model.clearError() })
             }
         }
     }

@@ -1,5 +1,14 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.TakePhoto
+
+import top.yukonga.miuix.kmp.basic.Text
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -82,19 +92,32 @@ fun QrScanDialog(
                 .fillMaxWidth()
                 .padding(20.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(CouiTheme.colors.surface)
+                .background(MiuixTheme.colorScheme.surface)
                 .padding(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    CouiText("扫描配对二维码", style = CouiTheme.type.title)
-                    CouiText(
+                    Text("扫描配对二维码", style = MiuixTheme.textStyles.title3)
+                    Text(
                         "对准电脑上 opencode pair 的二维码",
-                        style = CouiTheme.type.bodySmall,
-                        color = CouiTheme.colors.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     )
                 }
-                CouiIconButton(CouiIcon.Close) { onDismiss() }
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = onDismiss,
+                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    cornerRadius = 10.dp,
+                    minHeight = 36.dp,
+                    minWidth = 36.dp,
+                ) {
+                    top.yukonga.miuix.kmp.symbol.Symbol(
+                        MiuixIcons.Symbol.Close1,
+                        contentDescription = "关闭",
+                        modifier = Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.primary,
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
             Box(
@@ -102,7 +125,7 @@ fun QrScanDialog(
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(CouiTheme.colors.surfaceVariant),
+                    .background(MiuixTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 if (granted) {
@@ -111,7 +134,7 @@ fun QrScanDialog(
                         onError = { message -> error = message },
                     )
                     // 取景框
-                    val accent = CouiTheme.colors.accent
+                    val accent = MiuixTheme.colorScheme.primary
                     Box(
                         Modifier
                             .fillMaxWidth(0.62f)
@@ -157,25 +180,37 @@ fun QrScanDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CouiGlyph(CouiIcon.Camera, tint = CouiTheme.colors.onSurfaceVariant, size = 34)
-                        CouiText(
-                            "需要相机权限才能扫码",
-                            style = CouiTheme.type.bodySmall,
-                            color = CouiTheme.colors.onSurfaceVariant,
+                        top.yukonga.miuix.kmp.symbol.Symbol(
+                            MiuixIcons.Symbol.TakePhoto,
+                            contentDescription = null,
+                            modifier = Modifier.size(34.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
-                        CouiTextButton("授权相机") { launcher.launch(Manifest.permission.CAMERA) }
+                        Text(
+                            "需要相机权限才能扫码",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        )
+                        top.yukonga.miuix.kmp.basic.TextButton(
+                            text = "授权相机",
+                            onClick = {
+                            launcher.launch(Manifest.permission.CAMERA)
+                            },
+                            modifier = Modifier,
+                            textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                        )
                     }
                 }
             }
             if (error != null) {
                 Spacer(Modifier.height(10.dp))
-                CouiText(error ?: "", style = CouiTheme.type.bodySmall, color = CouiTheme.colors.error)
+                Text(error ?: "", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error)
             }
             Spacer(Modifier.height(8.dp))
-            CouiText(
+            Text(
                 "二维码只在设备上解析；兑换成功后只保存地址和会话令牌。",
-                style = CouiTheme.type.labelSmall,
-                color = CouiTheme.colors.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
             )
         }
     }

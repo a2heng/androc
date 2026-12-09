@@ -20,23 +20,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +60,6 @@ import com.a2heng.androc.ui.data.rateLabel
  * 单个会话的「最近缓存状态」。从会话列表点命中率进入，不占底部标签。
  * 重新设计：大号命中率 + 关键指标 + 趋势 + 逐步明细。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionCacheScreen(
     model: AppModel,
@@ -122,30 +115,29 @@ fun SessionCacheScreen(
         },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            top.yukonga.miuix.kmp.basic.TopAppBar(
+                title = session.shortTitle,
+                subtitle = "最近缓存状态",
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = {
-                    Column {
-                        Text(session.shortTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "最近缓存状态",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                    top.yukonga.miuix.kmp.basic.IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(40.dp),
+                        minHeight = 40.dp,
+                        minWidth = 40.dp,
+                    ) {
+                        Symbol(MiuixIcons.Symbol.Back, contentDescription = "返回")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onOpenChat(session) }) {
-                        Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "打开会话")
+                    top.yukonga.miuix.kmp.basic.IconButton(
+                        onClick = { onOpenChat(session) },
+                        minHeight = 40.dp,
+                        minWidth = 40.dp,
+                    ) {
+                        Symbol(MiuixIcons.Symbol.Messages, contentDescription = "打开会话")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MiuixTheme.colorScheme.background,
-                ),
+                color = MiuixTheme.colorScheme.background,
             )
         },
         containerColor = MiuixTheme.colorScheme.background,
@@ -154,7 +146,7 @@ fun SessionCacheScreen(
             detail == null && model.cacheDetailLoading -> Box(
                 Modifier.padding(padding).fillMaxSize(),
                 contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator(strokeWidth = 2.dp) }
+            ) { top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, strokeWidth = 2.dp) }
 
             detail == null -> Column(
                 Modifier.padding(padding).fillMaxSize().padding(24.dp),
@@ -220,12 +212,14 @@ private fun CacheDetailBody(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { (detail.rate / 100.0).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                        color = color,
-                        trackColor = AndrocColor.Medium,
-                        strokeCap = StrokeCap.Round,
+                    top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                        progress = (detail.rate / 100.0).toFloat().coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 6.dp,
+                        colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                            foregroundColor = color,
+                            backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                        ),
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -273,7 +267,7 @@ private fun CacheDetailBody(
 private fun CacheTrend(steps: List<CacheStep>, dark: Boolean) {
     if (steps.isEmpty()) return
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -329,6 +323,6 @@ private fun StepRow(step: CacheStep, dark: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HorizontalDivider(Modifier.padding(top = 6.dp), color = AndrocColor.Medium)
+        HorizontalDivider(Modifier.padding(top = 6.dp), color = MiuixTheme.colorScheme.secondaryContainer)
     }
 }

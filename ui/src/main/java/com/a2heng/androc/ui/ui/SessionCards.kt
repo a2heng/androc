@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +107,7 @@ private fun ControlCard(
         Row(
             modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(AndrocColor.Medium)
+                .background(MiuixTheme.colorScheme.secondaryContainer)
                 .clickableNoRipple(onClick)
                 .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -119,15 +119,15 @@ private fun ControlCard(
                 fontSize = 10.5.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = AndrocColor.Deep,
+                color = MiuixTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
-            Icon(
-                Icons.Rounded.KeyboardArrowRight,
+            Symbol(
+                MiuixIcons.Symbol.ChevronForward,
                 contentDescription = null,
-                tint = AndrocColor.Deep.copy(alpha = 0.65f),
+                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.65f),
                 modifier = Modifier.size(14.dp),
             )
         }
@@ -136,7 +136,7 @@ private fun ControlCard(
     Row(
         modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(AndrocColor.Medium)
+            .background(MiuixTheme.colorScheme.secondaryContainer)
             .clickableNoRipple(onClick)
             .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,15 +170,15 @@ private fun ControlCard(
                 fontSize = 10.5.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = AndrocColor.Deep,
+                color = MiuixTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(
-            Icons.Rounded.KeyboardArrowRight,
+        Symbol(
+            MiuixIcons.Symbol.ChevronForward,
             contentDescription = null,
-            tint = AndrocColor.Deep.copy(alpha = 0.65f),
+            tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.65f),
             modifier = Modifier.size(16.dp),
         )
     }

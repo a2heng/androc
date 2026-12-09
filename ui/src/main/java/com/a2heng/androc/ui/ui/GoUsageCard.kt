@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -56,7 +54,7 @@ fun GoUsageCard(
     val activity = model.goActivity
     val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -66,7 +64,7 @@ fun GoUsageCard(
                     "OpenCode Go 额度",
                     style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
-                    color = AndrocColor.Deep,
+                    color = MiuixTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -129,10 +127,20 @@ fun GoUsageCard(
 fun GoUsageSheet(model: AppModel, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { CouiText("OpenCode Go", style = CouiTheme.type.title) },
+        title = { Text("OpenCode Go", style = MiuixTheme.textStyles.title3) },
         text = { GoUsageCard(model) },
         confirmButton = {
-            CouiActionButton("关闭", primary = true, onClick = onDismiss)
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onDismiss,
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "关闭",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
         contentHeight = 380.dp,
     )
@@ -161,12 +169,14 @@ private fun MeterTile(label: String, meter: GoMeter, dark: Boolean, modifier: Mo
             )
         }
         Spacer(Modifier.height(3.dp))
-        LinearProgressIndicator(
-            progress = { (meter.percent / 100.0).toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(4.dp),
-            color = color,
-            trackColor = MiuixTheme.colorScheme.surfaceVariant,
-            strokeCap = StrokeCap.Round,
+        top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+            progress = (meter.percent / 100.0).toFloat().coerceIn(0f, 1f),
+            modifier = Modifier.fillMaxWidth(),
+            height = 4.dp,
+            colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                foregroundColor = color,
+                backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+            ),
         )
         Spacer(Modifier.height(2.dp))
         Text(

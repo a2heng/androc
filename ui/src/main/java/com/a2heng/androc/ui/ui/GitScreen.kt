@@ -26,20 +26,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,16 +114,23 @@ fun GitScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CouiTheme.colors.error.copy(alpha = 0.12f))
+                        .background(MiuixTheme.colorScheme.error.copy(alpha = 0.12f))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    CouiText(
+                    Text(
                         err,
-                        style = CouiTheme.type.bodySmall,
-                        color = CouiTheme.colors.error,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.error,
                     )
-                    CouiTextButton("刷新") { model.loadGit(model.gitMode) }
+                    top.yukonga.miuix.kmp.basic.TextButton(
+                        text = "刷新",
+                        onClick = {
+                        model.loadGit(model.gitMode)
+                        },
+                        modifier = Modifier,
+                        textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
                 }
             }
 
@@ -154,8 +159,22 @@ fun GitScreen(
                             Modifier.padding(bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CouiTextButton("初始化 Git 仓库") { model.initGit() }
-                            CouiTextButton("重新检测") { model.reloadGit() }
+                            top.yukonga.miuix.kmp.basic.TextButton(
+                                text = "初始化 Git 仓库",
+                                onClick = {
+                                model.initGit()
+                                },
+                                modifier = Modifier,
+                                textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
+                            top.yukonga.miuix.kmp.basic.TextButton(
+                                text = "重新检测",
+                                onClick = {
+                                model.reloadGit()
+                                },
+                                modifier = Modifier,
+                                textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
                         }
                         model.gitDiagnostic?.let { diagnostic ->
                             Text(
@@ -168,7 +187,7 @@ fun GitScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                                     .background(
-                                        AndrocColor.Medium,
+                                        MiuixTheme.colorScheme.secondaryContainer,
                                         RoundedCornerShape(8.dp),
                                     )
                                     .heightIn(max = 260.dp)
@@ -268,26 +287,39 @@ private fun GitHeader(
                 directory.ifBlank { "—" },
             ).filter { it.isNotBlank() }.joinToString(" · "),
             defaultWindowInsetsPadding = false,
-            color = CouiTheme.colors.background,
+            color = MiuixTheme.colorScheme.background,
             navigationIcon = {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = onBack,
                     minHeight = 40.dp,
                     minWidth = 40.dp,
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                    Symbol(
+                        MiuixIcons.Symbol.Back,
                         contentDescription = "返回",
-                        tint = CouiTheme.colors.onSurface,
+                        tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
             },
             actions = {
                 if (loading) {
-                    CouiSpinner(size = 18)
+                    top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 18.dp)
                     Spacer(Modifier.width(4.dp))
                 }
-                CouiIconButton(Icons.Rounded.Refresh, onClick = onRefresh)
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = onRefresh,
+                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    cornerRadius = 10.dp,
+                    minHeight = 36.dp,
+                    minWidth = 36.dp,
+                ) {
+                    top.yukonga.miuix.kmp.symbol.Symbol(
+                        MiuixIcons.Symbol.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.primary,
+                    )
+                }
             },
         )
         Row(
@@ -298,15 +330,41 @@ private fun GitHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (localGit) {
-                CouiTextButton("变更", filled = section == "changes") { onSection("changes") }
-                CouiTextButton("历史", filled = section == "history") { onSection("history") }
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "变更",
+                    onClick = {
+                    onSection("changes")
+                    },
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "历史",
+                    onClick = {
+                    onSection("history")
+                    },
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
             } else {
-                CouiTextButton("工作区", filled = mode == "working") {
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "工作区",
+                    onClick = {
+
                     if (!loading) onMode("working")
-                }
-                CouiTextButton("上一次提交", filled = mode == "committed") {
+                    },
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "上一次提交",
+                    onClick = {
+
                     if (!loading) onMode("committed")
-                }
+                    },
+                    modifier = Modifier,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
             }
             Spacer(Modifier.weight(1f))
             GitSummary(files)
@@ -339,21 +397,21 @@ private fun GitSummary(files: List<GitRowItem>) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CouiText(
+        Text(
             "${files.size}",
-            style = CouiTheme.type.labelSmall,
-            color = Coui.label(),
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,
         )
-        if (add > 0) CouiText(
+        if (add > 0) Text(
             "+$add",
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = colors.plus,
             maxLines = 1,
         )
-        if (del > 0) CouiText(
+        if (del > 0) Text(
             "-$del",
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = colors.minus,
             maxLines = 1,
         )
@@ -387,7 +445,7 @@ private fun GitDiffPopup(
     val (contentMin, contentMax) = rememberDialogContentHeight()
     val colors = rememberDiffColors()
     Surface(
-        color = AndrocColor.Medium,
+        color = MiuixTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
@@ -397,14 +455,14 @@ private fun GitDiffPopup(
         Column(Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                    Symbol(
+                        MiuixIcons.Symbol.Back,
                         contentDescription = "返回",
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Icon(
-                    Icons.Rounded.AccountTree,
+                Symbol(
+                    MiuixIcons.Symbol.Computer,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
@@ -475,41 +533,41 @@ private fun GitFileRow(item: GitRowItem, selected: Boolean, onClick: () -> Unit)
         Modifier
             .fillMaxWidth()
             .background(
-                if (selected) Coui.accent().copy(alpha = 0.12f) else Color.Transparent,
+                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CouiText(
+        Text(
             statusLabel,
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = statusColor,
             modifier = Modifier.width(18.dp),
         )
         val segments = item.path.split('/').filter { it.isNotEmpty() }
         val pathLabel = if (segments.size <= 3) item.path
         else "…/" + segments.takeLast(2).joinToString("/")
-        CouiText(
+        Text(
             pathLabel,
-            style = CouiTheme.type.bodySmall,
+            style = MiuixTheme.textStyles.footnote1,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         if (item.additions > 0) {
             Spacer(Modifier.width(6.dp))
-            CouiText(
+            Text(
                 "+${item.additions}",
-                style = CouiTheme.type.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = colors.plus,
                 maxLines = 1,
             )
         }
         if (item.deletions > 0) {
             Spacer(Modifier.width(6.dp))
-            CouiText(
+            Text(
                 "-${item.deletions}",
-                style = CouiTheme.type.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = colors.minus,
                 maxLines = 1,
             )
@@ -526,7 +584,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
         Modifier
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
-            .background(AndrocColor.Medium, RoundedCornerShape(8.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
             .padding(vertical = 4.dp),
     ) {
         if (diff.more) {
@@ -680,8 +738,18 @@ private fun HistoryPane(
                         },
                     )
                     if (parentRepo != null) {
-                        TextButton(onClick = { onRepoChange(parentRepo) }) {
-                            Text("查看上级仓库")
+                        top.yukonga.miuix.kmp.basic.Button(
+                            onClick = {
+                            onRepoChange(parentRepo)
+                            },
+                            modifier = Modifier,
+                            enabled = true,
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Text(
+                                text = "查看上级仓库",
+                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                            )
                         }
                     }
                 }
@@ -761,14 +829,14 @@ private fun HistoryPane(
 @Composable
 private fun BranchChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color = if (selected) Coui.accent().copy(alpha = 0.15f) else CouiTheme.colors.surfaceVariant,
-        contentColor = if (selected) Coui.accent() else Coui.label(),
+        color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f) else MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         shape = RoundedCornerShape(50),
         modifier = Modifier.clickable(onClick = onClick),
     ) {
-        CouiText(
+        Text(
             label,
-            style = CouiTheme.type.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )
@@ -938,8 +1006,8 @@ private fun BranchesPane(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Rounded.AccountTree,
+                    Symbol(
+                        MiuixIcons.Symbol.Computer,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.secondary,
                         modifier = Modifier.size(14.dp),
@@ -970,8 +1038,8 @@ private fun BranchRow(branch: LocalGit.BranchInfo) {
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.Rounded.AccountTree,
+        Symbol(
+            MiuixIcons.Symbol.Computer,
             contentDescription = null,
             tint = if (branch.current) MiuixTheme.colorScheme.primary
             else MiuixTheme.colorScheme.onSurfaceVariantSummary,

@@ -1,5 +1,14 @@
 package com.a2heng.androc.ui.ui
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+
+import top.yukonga.miuix.kmp.basic.Text
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,10 +19,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,19 +62,24 @@ fun ModelPickerSheet(
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { CouiText(title, style = CouiTheme.type.title) },
+        title = { Text(title, style = MiuixTheme.textStyles.title3) },
         text = {
             Column {
                 if (allowNone) {
-                    CouiGroup {
-                        CouiListItem(
-                            noneLabel,
+                    top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        top.yukonga.miuix.kmp.basic.BasicComponent(
+                            title = noneLabel,
                             onClick = {
                                 onPick(null)
                                 onDismiss()
                             },
-                            trailing = {
-                                CouiGlyph(CouiIcon.ChevronRight, tint = Coui.label(), size = 16)
+                            endActions = {
+                                top.yukonga.miuix.kmp.symbol.Symbol(
+                                    MiuixIcons.Symbol.ChevronForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                )
                             },
                         )
                     }
@@ -80,33 +95,33 @@ fun ModelPickerSheet(
                             .padding(horizontal = 2.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CouiText(
+                        Text(
                             modelGroupTitle(group),
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.label(),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                         Spacer(Modifier.weight(1f))
-                        CouiText(
+                        Text(
                             groupEntries.size.toString(),
-                            style = CouiTheme.type.labelSmall,
-                            color = Coui.label(),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                         Spacer(Modifier.width(4.dp))
-                        CouiGlyph(
-                            CouiIcon.ChevronRight,
-                            tint = Coui.label(),
-                            size = 14,
-                            modifier = Modifier.rotate(if (expanded == group) 90f else 0f),
+                        top.yukonga.miuix.kmp.symbol.Symbol(
+                            MiuixIcons.Symbol.ChevronForward,
+                            contentDescription = null,
+                            modifier = Modifier.rotate(if (expanded == group) 90f else 0f).size(14.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                     }
                     if (expanded == group) {
-                        CouiGroup {
+                        top.yukonga.miuix.kmp.basic.Card(insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                             groupEntries.forEachIndexed { index, entry ->
                                 if (index > 0) {
                                     HorizontalDivider(
                                         Modifier.padding(horizontal = 14.dp),
-                                        color = CouiTheme.colors.outlineVariant.copy(
-                                            alpha = if (CouiTheme.colors.dark) 0.35f else 0.6f,
+                                        color = MiuixTheme.colorScheme.dividerLine.copy(
+                                            alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.35f else 0.6f,
                                         ),
                                     )
                                 }
@@ -127,39 +142,45 @@ fun ModelPickerSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            CouiText(
+                                            Text(
                                                 entry.name,
-                                                color = if (isCurrent) Coui.accent() else CouiTheme.colors.onSurface,
+                                                color = if (isCurrent) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                             )
-                                            CouiText(
+                                            Text(
                                                 buildString {
                                                     append(entry.providerID).append(" · ").append(entry.ref.id)
                                                     if (isCurrent) append(" · ").append(variantLabel(selected?.variant))
                                                 },
-                                                style = CouiTheme.type.bodySmall,
-                                                color = Coui.label(),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                                 maxLines = 1,
                                             )
                                         }
                                         if (isCurrent) {
-                                            CouiGlyph(CouiIcon.Check, tint = Coui.accent(), size = 16)
+                                            top.yukonga.miuix.kmp.symbol.Symbol(
+                                                MiuixIcons.Symbol.Ok,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MiuixTheme.colorScheme.primary,
+                                            )
                                         }
                                     }
                                     if (isCurrent && entry.variants.isNotEmpty()) {
                                         Column(Modifier.padding(start = 2.dp, end = 2.dp, bottom = 10.dp)) {
-                                            CouiText(
+                                            Text(
                                                 "思考强度 · ${variantLabel(selected?.variant)}",
-                                                style = CouiTheme.type.labelSmall,
-                                                color = Coui.label(),
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                             )
                                             Spacer(Modifier.height(6.dp))
                                             val variantLabels = listOf("默认") + entry.variants.map { variantLabel(it) }
-                                            CouiSegmented(
-                                                labels = variantLabels,
-                                                selectedIndex = selected?.variant
+                                            top.yukonga.miuix.kmp.basic.TabRow(
+                                                minWidth = 0.dp,
+                                                tabs = variantLabels,
+                                                selectedTabIndex = selected?.variant
                                                     ?.let { v -> entry.variants.indexOf(v) + 1 } ?: 0,
-                                                onSelected = { index ->
+                                                onTabSelected = { index ->
                                                     onPick(
                                                         entry.ref.copy(
                                                             variant = if (index == 0) null
@@ -167,6 +188,12 @@ fun ModelPickerSheet(
                                                         ),
                                                     )
                                                 },
+                                                colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
+        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+    ),
                                             )
                                         }
                                     }
@@ -178,7 +205,17 @@ fun ModelPickerSheet(
             }
         },
         confirmButton = {
-            CouiActionButton("关闭", onClick = onDismiss)
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onDismiss,
+                modifier = Modifier,
+                enabled = true,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "关闭",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
         },
         contentHeight = 420.dp,
     )
