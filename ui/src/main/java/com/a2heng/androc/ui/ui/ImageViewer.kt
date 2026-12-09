@@ -76,8 +76,11 @@ private val imageCache: LruCache<String, Bitmap> =
 
 private val imageHttp by lazy { OkHttpClient() }
 
+/** 缓存按「解码尺寸 + 来源」区分，避免缩略图的小图污染全屏大图。 */
+private fun imageCacheKey(src: String, maxSide: Int): String = "$maxSide:$src"
+
 /** 已解码的图（只查缓存，不触发加载）。 */
-fun cachedImage(src: String): Bitmap? = imageCache.get(src)
+fun cachedImage(src: String, maxSide: Int = 1600): Bitmap? = imageCache.get(imageCacheKey(src, maxSide))
 
 /** 一张图的加载状态：还在解码、失败、或已就绪。 */
 data class ImageBitmapState(val bitmap: Bitmap?, val loading: Boolean) {
@@ -90,8 +93,8 @@ data class ImageBitmapState(val bitmap: Bitmap?, val loading: Boolean) {
  */
 @Composable
 fun rememberImageBitmapState(src: String?, maxSide: Int = 1600): ImageBitmapState {
-    val cached = remember(src) { src?.let(::cachedImage) }
-    var state by remember(src) {
+    val cached = remember(src, maxSide) { src?.let { cachedImage(it, maxSide) } }
+    var state by remember(src, maxSide) {
         mutableStateOf(ImageBitmapState(cached, loading = src != null && cached == null))
     }
     LaunchedEffect(src, maxSide) {
@@ -120,7 +123,7 @@ fun decodeBitmapBytes(bytes: ByteArray, maxSide: Int = 1600): Bitmap? {
 
 /** 读一张图：支持 data: / http(s) / file:// / 本地路径。失败返回 null。 */
 suspend fun loadImageBitmap(src: String, maxSide: Int = 1600): Bitmap? {
-    cachedImage(src)?.let { return it }
+    cachedImage(src, maxSide)?.let { return it }
     val bitmap = withContext(Dispatchers.IO) {
         runCatching {
             val bytes = when {
@@ -145,7 +148,7 @@ suspend fun loadImageBitmap(src: String, maxSide: Int = 1600): Bitmap? {
             bytes?.let { decodeBitmapBytes(it, maxSide) }
         }.getOrNull()
     }
-    if (bitmap != null) imageCache.put(src, bitmap)
+    if (bitmap != null) imageCache.put(imageCacheKey(src, maxSide), bitmap)
     return bitmap
 }
 

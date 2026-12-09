@@ -167,7 +167,7 @@ private data class PdfPageSize(val index: Int, val width: Int, val height: Int)
  */
 @Composable
 private fun PdfPreview(file: File, modifier: Modifier) {
-    val pages by produceState<List<PdfPageSize>>(initialValue = emptyList(), file) {
+    val pages by produceState<List<PdfPageSize>?>(initialValue = null, file) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
@@ -184,12 +184,19 @@ private fun PdfPreview(file: File, modifier: Modifier) {
             }.getOrDefault(emptyList())
         }
     }
-    if (pages.isEmpty()) {
+    val loaded = pages
+    if (loaded == null) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 16.dp)
+        }
+        return
+    }
+    if (loaded.isEmpty()) {
         Text("PDF 无法渲染", style = MiuixTheme.textStyles.footnote1, modifier = modifier)
         return
     }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(pages, key = { it.index }) { page ->
+        items(loaded, key = { it.index }) { page ->
             PdfPage(file, page)
         }
     }
