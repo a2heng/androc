@@ -1,11 +1,13 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.agentDescription
 import com.a2heng.androc.ui.data.agentLabel
 import com.a2heng.androc.ui.data.str
@@ -49,61 +51,46 @@ fun agentOptions(agents: List<JsonObject>): List<AgentOption> = agents.mapNotNul
 /** 一个 Agent id 的展示名（已汉化）。 */
 fun agentTitle(id: String): String = agentLabel(id)
 
+/** 模式下拉：和服务器切换同一个弹层，锚在触发控件下方。 */
 @Composable
-fun AgentPickerSheet(
-    agents: List<AgentOption>,
-    selectedId: String,
-    onPick: (String) -> Unit,
+fun AgentMenu(
+    model: AppModel,
+    expanded: Boolean,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    trigger: @Composable () -> Unit,
 ) {
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "选择模式",
-                style = MiuixTheme.textStyles.title3,
-            )
-        },
-        text = {
-            if (agents.isEmpty()) {
-                Text(
-                    text = "没有可用的模式",
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            } else {
-                // 就是一张下拉列表：不加卡片，只用分隔线和选中底色
-                Column {
-                    agents.forEachIndexed { index, item ->
-                        if (index > 0) {
-                            top.yukonga.miuix.kmp.basic.HorizontalDivider(
-                                Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
+    val agents = agentOptions(model.agents)
+    val selectedId = resolvedAgentId(model)
+    Box(modifier) {
+        trigger()
+        top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+            show = expanded,
+            alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+            onDismissRequest = onDismiss,
+            maxHeight = 320.dp,
+        ) {
+            top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                if (agents.isEmpty()) {
+                    CompactMenuRow(label = "没有可用的模式", onClick = onDismiss)
+                } else {
+                    agents.forEach { item ->
                         CompactMenuRow(
                             label = item.title,
                             summary = item.description.ifBlank { null },
                             selected = item.id == selectedId,
-                            // 模式选择不需要对勾，选中行本身有底色
+                            // 选中行本身有底色，不再画对勾
                             showCheck = false,
-                            onClick = { onPick(item.id) },
+                            onClick = {
+                                model.chooseAgent(item.id)
+                                onDismiss()
+                            },
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(),
-            ) {
-                Text(
-                    text = "关闭",
-                    style = MiuixTheme.textStyles.button,
-                )
-            }
-        },
-        contentHeight = 220.dp,
-    )
+        }
+    }
 }
+
+

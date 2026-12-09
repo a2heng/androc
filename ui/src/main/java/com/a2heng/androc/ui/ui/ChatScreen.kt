@@ -360,7 +360,8 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Surface(
-                color = MiuixTheme.colorScheme.surface,
+                // 和会话列表顶栏同一档
+                color = MiuixTheme.colorScheme.surfaceContainerHighest,
             ) {
                 Row(
                     Modifier
@@ -369,6 +370,8 @@ fun ChatScreen(
                             if (wide) Modifier
                             else Modifier.windowInsetsPadding(WindowInsets.statusBars),
                         )
+                        // 和列表顶栏同高，底下那条线才能对齐
+                        .heightIn(min = 56.dp)
                         .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -382,7 +385,7 @@ fun ChatScreen(
                             }
                         },
                         modifier = Modifier.size(40.dp),
-                        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
                         cornerRadius = 20.dp,
                         minHeight = 40.dp,
                         minWidth = 40.dp,
@@ -428,16 +431,22 @@ fun ChatScreen(
                                 modifier = Modifier.weight(1f),
                                 compact = true,
                             )
-                            AgentControlCard(
+                            AgentMenu(
                                 model = model,
-                                session = session,
-                                fill = false,
-                                compact = true,
-                                onClick = {
-                                    model.loadMeta(session.directory)
-                                    pickAgent = true
-                                },
-                            )
+                                expanded = pickAgent,
+                                onDismiss = { pickAgent = false },
+                            ) {
+                                AgentControlCard(
+                                    model = model,
+                                    session = session,
+                                    fill = false,
+                                    compact = true,
+                                    onClick = {
+                                        model.loadMeta(session.directory)
+                                        pickAgent = true
+                                    },
+                                )
+                            }
                         }
                     } else {
                         Column(
@@ -466,21 +475,29 @@ fun ChatScreen(
                                     modifier = Modifier.weight(1f),
                                     compact = true,
                                 )
-                                AgentControlCard(
+                                AgentMenu(
                                     model = model,
-                                    session = session,
-                                    fill = false,
-                                    compact = true,
-                                    onClick = {
-                                        model.loadMeta(session.directory)
-                                        pickAgent = true
-                                    },
-                                )
+                                    expanded = pickAgent,
+                                    onDismiss = { pickAgent = false },
+                                ) {
+                                    AgentControlCard(
+                                        model = model,
+                                        session = session,
+                                        fill = false,
+                                        compact = true,
+                                        onClick = {
+                                            model.loadMeta(session.directory)
+                                            pickAgent = true
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+            // 和列表顶栏一样，底下有一条分界线
+            top.yukonga.miuix.kmp.basic.HorizontalDivider(color = MiuixTheme.colorScheme.outline)
         },
         bottomBar = {
             Column {
@@ -942,18 +959,6 @@ fun ChatScreen(
         )
     }
 
-    if (pickAgent) {
-        AgentPickerSheet(
-            agents = agentOptions(model.agents),
-            selectedId = resolvedAgentId(model, session),
-            onPick = { id ->
-                model.chooseAgent(id)
-                pickAgent = false
-            },
-            onDismiss = { pickAgent = false },
-        )
-    }
-
     if (showUsage) {
         GoUsageSheet(model = model, onDismiss = { showUsage = false })
     }
@@ -1223,7 +1228,8 @@ private fun ChatComposer(
             .filter { it.name.contains(slashQuery, ignoreCase = true) }
             .take(6)
     }
-    Surface(color = MiuixTheme.colorScheme.surfaceContainerHigh) {
+    // 外层（输入栏）对比更强，里面嵌套的控件弱一档
+    Surface(color = MiuixTheme.colorScheme.surfaceContainerHighest) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1333,7 +1339,7 @@ private fun ChatComposer(
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { actionsOpen = !actionsOpen },
                     modifier = Modifier.size(42.dp),
-                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
                     cornerRadius = 21.dp,
                     minHeight = 42.dp,
                     minWidth = 42.dp,
@@ -1385,7 +1391,7 @@ private fun ChatComposer(
                 }
                 // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
                 Surface(
-                    color = MiuixTheme.colorScheme.surfaceContainerHighest,
+                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
@@ -1535,7 +1541,7 @@ internal fun DialogBackButton(onClick: () -> Unit) {
     top.yukonga.miuix.kmp.basic.IconButton(
         onClick = onClick,
         modifier = Modifier.size(32.dp),
-        backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
         cornerRadius = 16.dp,
         minHeight = 32.dp,
         minWidth = 32.dp,
@@ -1561,7 +1567,7 @@ private fun InfoChip(
         modifier = Modifier
             .heightIn(min = 34.dp)
             // 底栏胶囊要比正文背景亮一档，再加一圈描边，暗色下也有轮廓
-            .background(MiuixTheme.colorScheme.surfaceContainerHighest, shape)
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
             .border(1.dp, MiuixTheme.colorScheme.outline, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
@@ -1734,7 +1740,7 @@ private fun StatusChip2(
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
             .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1771,7 +1777,7 @@ private fun StatusIcon(
     Box(
         Modifier
             .size(32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
             .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,

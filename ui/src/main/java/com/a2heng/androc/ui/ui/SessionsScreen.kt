@@ -156,8 +156,8 @@ fun SessionsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    // 顶栏要比正文背景亮一档，但不能像 surface 那样纯黑
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    // 顶栏是最外层表面：用最强的一档，和正文背景拉开
+                    .background(MiuixTheme.colorScheme.surfaceContainerHighest)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

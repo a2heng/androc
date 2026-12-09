@@ -110,7 +110,7 @@ fun MainScreen(
                         Modifier
                             .fillMaxWidth()
                             .windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                            .background(MiuixTheme.colorScheme.surfaceContainerHighest),
                     )
                     ErrorBanner(model)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -199,7 +199,7 @@ fun MainScreen(
                     Modifier
                         .fillMaxWidth()
                         .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                        .background(MiuixTheme.colorScheme.surfaceContainerHighest),
                 )
                 ErrorBanner(model)
                 content()

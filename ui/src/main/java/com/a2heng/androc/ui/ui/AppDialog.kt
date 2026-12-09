@@ -78,8 +78,8 @@ fun AppDialog(
             if (short) 16.dp else contentPadding,
         ),
         maxWidth = 520.dp,
-        // 对话框要比页面背景高一档，否则暗色下和背景同色
-        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+        // 对话框是最外层表面，用最强的一档
+        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column(Modifier.fillMaxWidth()) {
             title()

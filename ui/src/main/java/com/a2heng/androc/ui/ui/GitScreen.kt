@@ -289,7 +289,7 @@ private fun GitHeader(
                 directory.ifBlank { "—" },
             ).filter { it.isNotBlank() }.joinToString(" · "),
             defaultWindowInsetsPadding = false,
-            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            color = MiuixTheme.colorScheme.surfaceContainerHighest,
             navigationIcon = {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = onBack,

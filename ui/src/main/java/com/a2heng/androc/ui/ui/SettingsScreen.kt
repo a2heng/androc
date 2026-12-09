@@ -161,15 +161,21 @@ fun SettingsScreen(model: AppModel) {
                     endActions = { Chevron() },
                 )
                 SettingsDivider()
-                top.yukonga.miuix.kmp.basic.BasicComponent(
-                    title = "模式",
-                    summary = agentTitle(resolvedAgentId(model)),
-                    onClick = {
-                        model.loadMeta()
-                        showAgentPicker = true
-                    },
-                    endActions = { Chevron() },
-                )
+                AgentMenu(
+                    model = model,
+                    expanded = showAgentPicker,
+                    onDismiss = { showAgentPicker = false },
+                ) {
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        title = "模式",
+                        summary = agentTitle(resolvedAgentId(model)),
+                        onClick = {
+                            model.loadMeta()
+                            showAgentPicker = true
+                        },
+                        endActions = { Chevron() },
+                    )
+                }
             }
             if (goModel) {
                 GoUsageCard(model, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -415,17 +421,6 @@ fun SettingsScreen(model: AppModel) {
                 onDismiss = { showModelPicker = false },
             )
         }
-        if (showAgentPicker) {
-            AgentPickerSheet(
-                agents = agentOptions(model.agents),
-                selectedId = resolvedAgentId(model, model.current),
-                onPick = { id ->
-                    model.chooseAgent(id)
-                    showAgentPicker = false
-                },
-                onDismiss = { showAgentPicker = false },
-            )
-        }
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
         }
@@ -451,7 +446,7 @@ private fun SettingGroup(
         // 默认卡片色和页面背景几乎一样，显式抬高一档才看得出卡片边界
         top.yukonga.miuix.kmp.basic.Card(
             colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                color = MiuixTheme.colorScheme.surfaceContainerHighest,
             ),
             content = content,
         )
