@@ -33,6 +33,7 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,30 @@ private val imageHttp by lazy { OkHttpClient() }
 
 /** 已解码的图（只查缓存，不触发加载）。 */
 fun cachedImage(src: String): Bitmap? = imageCache.get(src)
+
+/** 一张图的加载状态：还在解码、失败、或已就绪。 */
+data class ImageBitmapState(val bitmap: Bitmap?, val loading: Boolean) {
+    val failed: Boolean get() = !loading && bitmap == null
+}
+
+/**
+ * 异步解码一张图，组合阶段只查缓存。
+ * data: URI 的 base64 解码和 BitmapFactory 解码都是毫秒级以上的工作，不能放在组合里同步做。
+ */
+@Composable
+fun rememberImageBitmapState(src: String?, maxSide: Int = 1600): ImageBitmapState {
+    val cached = remember(src) { src?.let(::cachedImage) }
+    var state by remember(src) {
+        mutableStateOf(ImageBitmapState(cached, loading = src != null && cached == null))
+    }
+    LaunchedEffect(src, maxSide) {
+        val url = src
+        if (url != null && state.bitmap == null) {
+            state = ImageBitmapState(loadImageBitmap(url, maxSide), loading = false)
+        }
+    }
+    return state
+}
 
 /** 把字节流解码成 Bitmap，最长边不超过 maxSide。 */
 fun decodeBitmapBytes(bytes: ByteArray, maxSide: Int = 1600): Bitmap? {
@@ -293,7 +318,8 @@ fun ZoomableImagePagerDialog(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val uri = uris[page]
-                val bitmap = remember(uri) { decodeDataUri(uri, 1600) }
+                val state = rememberImageBitmapState(uri)
+                val bitmap = state.bitmap
                 if (bitmap != null) {
                     key(bitmap) {
                         val zoomState = rememberZoomableState()
@@ -308,7 +334,10 @@ fun ZoomableImagePagerDialog(
                     }
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("图片无法解码", color = Color.White.copy(alpha = 0.8f))
+                        Text(
+                            if (state.loading) "加载中…" else "图片无法解码",
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
                     }
                 }
             }

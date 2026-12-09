@@ -8,6 +8,7 @@ import android.util.Base64
 import android.webkit.WebView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -158,9 +159,15 @@ private fun formatSize(bytes: Long): String = when {
     else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
 }
 
+private data class PdfPageSize(val index: Int, val width: Int, val height: Int)
+
+/**
+ * 只先读每页尺寸，渲染按可见页惰性进行。
+ * 旧实现一次把最多 30 页全解码成整宽位图（每页约 10 MB），打开大 PDF 会直接 OOM。
+ */
 @Composable
 private fun PdfPreview(file: File, modifier: Modifier) {
-    val pages by produceState<List<Bitmap>>(initialValue = emptyList(), file) {
+    val pages by produceState<List<PdfPageSize>>(initialValue = emptyList(), file) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
@@ -168,13 +175,7 @@ private fun PdfPreview(file: File, modifier: Modifier) {
                         (0 until minOf(renderer.pageCount, 30)).mapNotNull { index ->
                             runCatching {
                                 renderer.openPage(index).use { page ->
-                                    val scale = 1400f / page.width.coerceAtLeast(1)
-                                    val w = (page.width * scale).toInt().coerceAtLeast(1)
-                                    val h = (page.height * scale).toInt().coerceAtLeast(1)
-                                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                                        it.eraseColor(android.graphics.Color.WHITE)
-                                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    }
+                                    PdfPageSize(index, page.width.coerceAtLeast(1), page.height.coerceAtLeast(1))
                                 }
                             }.getOrNull()
                         }
@@ -183,20 +184,49 @@ private fun PdfPreview(file: File, modifier: Modifier) {
             }.getOrDefault(emptyList())
         }
     }
-    Column(
-        modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (pages.isEmpty()) {
+        Text("PDF 无法渲染", style = MiuixTheme.textStyles.footnote1, modifier = modifier)
+        return
+    }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(pages, key = { it.index }) { page ->
+            PdfPage(file, page)
+        }
+    }
+}
+
+@Composable
+private fun PdfPage(file: File, page: PdfPageSize) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, file, page.index) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        renderer.openPage(page.index).use { p ->
+                            val scale = 1400f / p.width.coerceAtLeast(1)
+                            val w = (p.width * scale).toInt().coerceAtLeast(1)
+                            val h = (p.height * scale).toInt().coerceAtLeast(1)
+                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                                it.eraseColor(android.graphics.Color.WHITE)
+                                p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            }
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(page.width.toFloat() / page.height.toFloat()),
     ) {
-        if (pages.isEmpty()) {
-            Text("PDF 无法渲染", style = MiuixTheme.textStyles.footnote1)
-        } else {
-            pages.forEach { bmp ->
-                Image(
-                    bmp.asImageBitmap(),
-                    contentDescription = "PDF 页",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+        bitmap?.let {
+            Image(
+                it.asImageBitmap(),
+                contentDescription = "PDF 页",
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

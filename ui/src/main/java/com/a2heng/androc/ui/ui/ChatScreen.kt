@@ -1268,9 +1268,10 @@ private fun ChatComposer(
                 ) {
                     attachments.forEachIndexed { index, att ->
                         Box {
-                            val bmp = remember(att.base64) {
-                                decodeDataUri("data:${att.mime};base64,${att.base64}", 240)
+                            val dataUri = remember(att.base64, att.mime) {
+                                "data:${att.mime};base64,${att.base64}"
                             }
+                            val bmp = rememberImageBitmapState(dataUri, 240).bitmap
                             if (bmp != null) {
                                 Box(
                                     Modifier
@@ -1549,7 +1550,7 @@ private fun InfoChip(
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .background(MiuixTheme.colorScheme.surfaceVariant, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
@@ -1786,7 +1787,7 @@ private fun StatusChip(
     val fg = if (emphasized) MiuixTheme.colorScheme.primary else valueColor
     Row(
         modifier
-            .height(24.dp)
+            .heightIn(min = 24.dp)
             .background(bg, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp),
@@ -1952,7 +1953,7 @@ private fun RevertNoticeBar(onUndo: () -> Unit) {
             top.yukonga.miuix.kmp.basic.TextButton(
                 text = "撤销回退",
                 onClick = onUndo,
-                modifier = Modifier.height(30.dp),
+                modifier = Modifier.heightIn(min = 30.dp),
                 minHeight = 30.dp,
                 textStyle = MiuixTheme.textStyles.footnote2,
             )
@@ -1962,16 +1963,15 @@ private fun RevertNoticeBar(onUndo: () -> Unit) {
 
 @Composable
 private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
-    Column(
+    LazyColumn(
         Modifier
             .fillMaxWidth()
             .heightIn(max = 150.dp)
             .animateContentSize(tween(durationMillis = 100))
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        model.queue.forEach { item ->
+        items(model.queue, key = { it.id }) { item ->
             // 胶囊行：比整张卡片更紧凑，多条时也不会把输入栏顶得很高
             Surface(
                 color = MiuixTheme.colorScheme.surfaceVariant,
@@ -1983,8 +1983,8 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(26.dp)
-                        .padding(start = 3.dp, end = 3.dp),
+                        .heightIn(min = 26.dp)
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(

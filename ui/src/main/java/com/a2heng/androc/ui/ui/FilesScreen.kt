@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,7 +184,7 @@ private fun FsListPane(model: AppModel) {
         // 固定一行：平时右侧是「新建文件夹」，点开后原地变成输入框和创建/取消，
         // 行高不变，下面的列表不会跳。
         Row(
-            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End,
         ) {
@@ -247,7 +248,7 @@ private fun FsListPane(model: AppModel) {
         // 第一个「此电脑」列出所有盘；后面跟各会话的目录。
         // 第三级：文件标题 + 上一级胶囊 + 可点击的路径面包屑。
         Row(
-            Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("文件", style = MiuixTheme.textStyles.title3)

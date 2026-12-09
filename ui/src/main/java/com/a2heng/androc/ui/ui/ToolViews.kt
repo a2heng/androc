@@ -81,8 +81,9 @@ fun DataUriImage(
     thumbSize: Dp = 112.dp,
     title: String = "图片",
 ) {
-    val bitmap = remember(uri) { decodeDataUri(uri) }
-    if (bitmap == null) {
+    val state = rememberImageBitmapState(uri)
+    val bitmap = state.bitmap
+    if (state.failed) {
         Text(
             "[图片无法解码]",
             style = MiuixTheme.textStyles.footnote2,
@@ -96,18 +97,20 @@ fun DataUriImage(
             .size(thumbSize)
             .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
-            .clickableNoRipple { open = true },
+            .then(if (bitmap != null) Modifier.clickableNoRipple { open = true } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = title,
-            // 缩略图显示完整图片，不裁中间
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = title,
+                // 缩略图显示完整图片，不裁中间
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
-    if (open) {
+    if (open && bitmap != null) {
         ZoomableImageDialog(bitmap, title) { open = false }
     }
 }
@@ -121,22 +124,27 @@ fun DataUriImageStrip(
     modifier: Modifier = Modifier,
 ) {
     if (uris.isEmpty()) return
-    val thumbs = remember(uris) { uris.map { decodeDataUri(it) } }
+    val thumbs = uris.map { rememberImageBitmapState(it) }
     var viewerIndex by remember(uris) { mutableStateOf<Int?>(null) }
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         uris.forEachIndexed { index, _ ->
-            val bitmap = thumbs[index]
-            if (bitmap == null) {
-                Text(
+            val state = thumbs[index]
+            val bitmap = state.bitmap
+            when {
+                state.failed -> Text(
                     "[图片无法解码]",
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-            } else {
-                Box(
+                bitmap == null -> Box(
+                    Modifier
+                        .size(thumbSize)
+                        .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp)),
+                )
+                else -> Box(
                     Modifier
                         .size(thumbSize)
                         .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))

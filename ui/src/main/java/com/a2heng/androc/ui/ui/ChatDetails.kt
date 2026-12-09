@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -606,7 +608,6 @@ fun SubagentScreen(
     }
     val info = model.sessionById(sessionID)
     val context = LocalContext.current
-    val scroll = rememberScrollState()
     Column(
         Modifier
             .fillMaxSize()
@@ -675,13 +676,12 @@ fun SubagentScreen(
                 )
             }
         } else {
-            Column(
+            LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(scroll)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
-                messages.forEach { msg ->
+                items(messages, key = { it.id }) { msg ->
                     MessageItem(
                         msg = model.displayMessage(msg),
                         detail = "compact",

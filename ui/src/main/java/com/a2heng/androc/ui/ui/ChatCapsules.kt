@@ -175,12 +175,12 @@ private fun CompactPartChip(
     val rateTint = rate?.let { rateColor(it, MiuixTheme.colorScheme.background.luminanceIsDark()) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    // 图片只解码一次：显示和长按分享共用
-    val imageBitmap = remember(image) { image?.let { decodeDataUri(it) } }
+    // 图片异步解码：显示和长按分享共用；分享时若还没解码完再同步兜底
+    val imageBitmap = rememberImageBitmapState(image).bitmap
     // 长按分享：图片分享图片，其它分享格式化后的输入/输出（大中小三档都走这一个）
     val doShare: () -> Unit = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        val bmp = imageBitmap
+        val bmp = imageBitmap ?: image?.let { decodeDataUri(it) }
         if (bmp != null) {
             shareImage(context, bmp, shareName)
         } else {
