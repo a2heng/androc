@@ -95,7 +95,7 @@ fun SettingsScreen(model: AppModel) {
                 modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 4.dp),
             )
             // ------------------------------------------------------------ 连接
-            SettingGroup(title = "连接") {
+            SettingGroup {
                 ServerMenu(
                     model = model,
                     expanded = showServers,
@@ -150,7 +150,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // -------------------------------------------------- 模型与模式
-            SettingGroup(title = "模型与模式") {
+            SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(
                     title = "模型",
                     summary = resolvedModelLabel(model) + " · " + resolvedModelSource(model),
@@ -176,7 +176,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 外观
-            SettingGroup(title = "外观") {
+            SettingGroup {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -212,7 +212,8 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 聊天
-            SettingGroup(title = "聊天") {
+            SettingGroup {
+                SettingLabel("运行中发送消息时")
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
@@ -236,6 +237,7 @@ fun SettingsScreen(model: AppModel) {
                     colors = appTabRowColors(),
                 )
                 SettingsDivider()
+                SettingLabel("聊天显示")
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
@@ -259,6 +261,7 @@ fun SettingsScreen(model: AppModel) {
                     colors = appTabRowColors(),
                 )
                 SettingsDivider()
+                SettingLabel("气泡位置")
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
@@ -272,7 +275,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 界面
-            SettingGroup(title = "界面") {
+            SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(
                     title = "平板模式（分栏）",
                     summary = "横屏时启用分栏：左侧列表 + 右侧聊天",
@@ -320,6 +323,7 @@ fun SettingsScreen(model: AppModel) {
                 if (model.overlayBubble && overlayAllowed) {
                     SettingsDivider()
                     val opacityKeys = listOf("very", "semi", "solid")
+                    SettingLabel("透明度")
                     top.yukonga.miuix.kmp.basic.TabRowWithContour(
                         minWidth = 0.dp,
                         // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
@@ -331,6 +335,7 @@ fun SettingsScreen(model: AppModel) {
                         colors = appTabRowColors(),
                     )
                     val styleKeys = listOf("black", "white", "follow")
+                    SettingLabel("颜色")
                     top.yukonga.miuix.kmp.basic.TabRowWithContour(
                         minWidth = 0.dp,
                         // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
@@ -345,7 +350,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 更新
-            SettingGroup(title = "更新") {
+            SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(
                     title = "检查更新",
                     summary = model.updateMessage ?: "当前 v${model.appVersion}",
@@ -387,7 +392,7 @@ fun SettingsScreen(model: AppModel) {
             }
 
             // ------------------------------------------------------------ 关于
-            SettingGroup(title = "关于") {
+            SettingGroup {
                 Text(
                     "Androc v${model.appVersion}（内置 Androc UI，MIT）\n" +
                         "数据全部来自局域网 opencode 服务，App 只在内存里做聚合。",
@@ -440,20 +445,22 @@ fun SettingsScreen(model: AppModel) {
 /** 一组设置：Miuix Card + 可选的小标题。 */
 @Composable
 private fun SettingGroup(
-    title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        if (title != null) {
-            // Miuix 默认左边距 28dp，比卡片正文的 16dp 多缩进一截；
-            // 这里改成和 BasicComponent 正文同一条左对齐线。
-            top.yukonga.miuix.kmp.basic.SmallTitle(
-                title,
-                insideMargin = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp),
-            )
-        }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         top.yukonga.miuix.kmp.basic.Card(content = content)
     }
+}
+
+/** 组内的小标签，缩进和行内容一致。 */
+@Composable
+private fun SettingLabel(text: String) {
+    Text(
+        text,
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+    )
 }
 
 /** 组内的行分隔线。 */

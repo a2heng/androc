@@ -73,16 +73,22 @@ fun AgentPickerSheet(
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             } else {
-                Column {
-                    agents.forEach { item ->
-                        CompactMenuRow(
-                            label = item.title,
-                            summary = item.description.ifBlank { null },
-                            selected = item.id == selectedId,
-                            // 模式选择不需要对勾，选中行本身有底色
-                            showCheck = false,
-                            onClick = { onPick(item.id) },
-                        )
+                // 列表要有自己的一层底色，否则每行直接贴在对话框背景上，看起来融成一片
+                top.yukonga.miuix.kmp.basic.Surface(
+                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                ) {
+                    Column {
+                        agents.forEach { item ->
+                            CompactMenuRow(
+                                label = item.title,
+                                summary = item.description.ifBlank { null },
+                                selected = item.id == selectedId,
+                                // 模式选择不需要对勾，选中行本身有底色
+                                showCheck = false,
+                                onClick = { onPick(item.id) },
+                            )
+                        }
                     }
                 }
             }
