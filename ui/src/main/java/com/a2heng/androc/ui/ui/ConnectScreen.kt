@@ -204,7 +204,7 @@ fun ConnectScreen(model: AppModel) {
                                 lanScheme = it
                             },
                             label = "协议",
-                            modifier = Modifier.width(84.dp),
+                            modifier = Modifier.width(80.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         CouiField(
@@ -231,7 +231,7 @@ fun ConnectScreen(model: AppModel) {
                             label = "端口",
                             placeholder = "4096",
                             keyboardType = KeyboardType.Number,
-                            modifier = Modifier.width(70.dp),
+                            modifier = Modifier.width(64.dp),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -381,14 +381,14 @@ fun ConnectScreen(model: AppModel) {
                                 options = listOf("https", "http"),
                                 onSelect = { remoteScheme = it },
                                 label = "协议",
-                                modifier = Modifier.width(84.dp),
+                                modifier = Modifier.width(80.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             CouiField(
                                 value = remoteHost,
                                 onValueChange = { remoteHost = it },
                                 label = "主机 / 域名",
-                                placeholder = "abc.opencode.tunnel",
+                                placeholder = "主机或域名",
                                 keyboardType = KeyboardType.Uri,
                                 modifier = Modifier.weight(1f),
                             )
@@ -399,7 +399,7 @@ fun ConnectScreen(model: AppModel) {
                                 label = "端口",
                                 placeholder = "4096",
                                 keyboardType = KeyboardType.Number,
-                                modifier = Modifier.width(70.dp),
+                                modifier = Modifier.width(64.dp),
                             )
                         }
                         Spacer(Modifier.height(10.dp))

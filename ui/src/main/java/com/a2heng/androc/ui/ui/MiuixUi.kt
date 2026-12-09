@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -659,12 +660,18 @@ fun CouiSegmented(
     modifier: Modifier = Modifier,
 ) {
     if (labels.isEmpty()) return
-    // 完全使用 Miuix 默认几何与配色（胶囊轨道 + 内部滑块）。
+    // 轨道用 surfaceVariant、选中态用强调色：浅色主题下也能看出选中与未选中。
     top.yukonga.miuix.kmp.basic.TabRow(
         tabs = labels,
         selectedTabIndex = selectedIndex.coerceIn(labels.indices),
         onTabSelected = onSelected,
         modifier = modifier,
+        colors = top.yukonga.miuix.kmp.basic.TabRowDefaults.tabRowColors(
+            backgroundColor = MiuixTheme.colorScheme.surfaceVariant,
+            contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            selectedBackgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+            selectedContentColor = MiuixTheme.colorScheme.primary,
+        ),
     )
 }
 
