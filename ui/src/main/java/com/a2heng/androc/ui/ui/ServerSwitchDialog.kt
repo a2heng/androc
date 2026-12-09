@@ -56,6 +56,8 @@ fun ServerMenu(
             show = expanded,
             alignment = PopupPositionProvider.Align.TopEnd,
             onDismissRequest = onDismiss,
+            // 菜单按内容自适应，但不能无限长：超过一屏的一半就在菜单内滚动
+            maxHeight = 320.dp,
         ) {
             ListPopupColumn {
                 Text(

@@ -269,6 +269,7 @@ fun ConnectScreen(model: AppModel) {
                                     show = lanSchemeOpen,
                                     alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopStart,
                                     onDismissRequest = { lanSchemeOpen = false },
+                                    maxHeight = 320.dp,
                                 ) {
                                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
                                         listOf("http", "https").forEachIndexed { index, option ->
@@ -593,6 +594,7 @@ fun ConnectScreen(model: AppModel) {
                                         show = remoteSchemeOpen,
                                         alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopStart,
                                         onDismissRequest = { remoteSchemeOpen = false },
+                                        maxHeight = 320.dp,
                                     ) {
                                         top.yukonga.miuix.kmp.basic.ListPopupColumn {
                                             listOf("https", "http").forEachIndexed { index, option ->

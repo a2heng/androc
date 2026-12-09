@@ -75,6 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
+import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
@@ -1607,7 +1608,7 @@ private fun ChatStatusBar(
         StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = onToggleDetail)
         StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
         StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
-        StatusIcon(MiuixIcons.Symbol.BlinkingPrompt, "终端", onTerminal)
+        StatusIcon(MiuixIcons.Symbol.Computer, "终端", onTerminal)
         // 花费和 Go 是同一个位置：有花费就显示花费，否则 Go 模型显示额度。
         // 宽度固定：位数变化不挤动整排；0 花费显示 $0，不显示横杠。
         val goModel = resolvedModel(model)?.providerID == "opencode-go"

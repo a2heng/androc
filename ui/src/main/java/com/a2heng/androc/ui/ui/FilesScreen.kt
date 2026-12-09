@@ -621,6 +621,8 @@ private fun FsRow(
                 show = menu,
                 alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
                 onDismissRequest = { menu = false },
+                // 菜单按内容自适应，但不能无限长：超过一屏的一半就在菜单内滚动
+                maxHeight = 320.dp,
             ) {
                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
                     listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->

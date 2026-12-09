@@ -63,7 +63,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
+import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -259,7 +259,7 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 5) {
-                        TopBarCircle(MiuixIcons.Symbol.BlinkingPrompt, "终端") {
+                        TopBarCircle(MiuixIcons.Symbol.Computer, "终端") {
                             com.a2heng.androc.ui.TerminalActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
@@ -290,7 +290,7 @@ fun SessionsScreen(
                             "server" to MiuixIcons.Symbol.Data,
                             "new" to MiuixIcons.Symbol.Add,
                             "files" to MiuixIcons.Symbol.Folder,
-                            "terminal" to MiuixIcons.Symbol.BlinkingPrompt,
+                            "terminal" to MiuixIcons.Symbol.Computer,
                             "settings" to MiuixIcons.Symbol.Settings,
                         )
                         Box {
@@ -299,6 +299,8 @@ fun SessionsScreen(
                                 show = showMore,
                                 alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
                                 onDismissRequest = { showMore = false },
+                                // 菜单按内容自适应，但不能无限长：超过一屏的一半就在菜单内滚动
+                                maxHeight = 320.dp,
                             ) {
                                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
                                     moreItems.forEach { (value, label) ->
@@ -702,6 +704,8 @@ private fun SessionRow(
                     show = menu,
                     alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
                     onDismissRequest = { menu = false },
+                    // 菜单按内容自适应，但不能无限长：超过一屏的一半就在菜单内滚动
+                    maxHeight = 320.dp,
                 ) {
                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
                         rowItems.forEach { (value, label) ->
