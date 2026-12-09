@@ -195,9 +195,21 @@ fun OcTheme(
     val miuixColors = androidx.compose.runtime.remember(dark, accent) {
         val onAccent = if (accent.luminanceIsDark()) Color.White else Color.Black
         if (dark) {
-            top.yukonga.miuix.kmp.theme.darkColorScheme(primary = accent, onPrimary = onAccent)
+            top.yukonga.miuix.kmp.theme.darkColorScheme(
+                primary = accent,
+                onPrimary = onAccent,
+                // 默认暗色档位太闷：外层表面提亮，嵌套层仍低一档
+                surfaceContainerHigh = Color(0xFF2C2C2C),
+                surfaceContainerHighest = Color(0xFF383838),
+            )
         } else {
-            top.yukonga.miuix.kmp.theme.lightColorScheme(primary = accent, onPrimary = onAccent)
+            top.yukonga.miuix.kmp.theme.lightColorScheme(
+                primary = accent,
+                onPrimary = onAccent,
+                // 默认浅色档位太淡：外层表面压深，嵌套层仍浅一档
+                surfaceContainerHigh = Color(0xFFEDEDED),
+                surfaceContainerHighest = Color(0xFFE0E0E0),
+            )
         }
     }
     val view = LocalView.current

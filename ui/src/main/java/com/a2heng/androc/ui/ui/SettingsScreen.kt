@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,7 @@ fun SettingsScreen(model: AppModel) {
     var showServers by remember { mutableStateOf(false) }
     var showProviderConnect by remember { mutableStateOf(false) }
     // 强调色先选中草稿，在卡片里预览后再应用。
-    var pendingTheme by remember { mutableStateOf<Color?>(null) }
+    var pendingTheme by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         model.loadMeta()
     }
@@ -202,7 +203,7 @@ fun SettingsScreen(model: AppModel) {
                         "custom" -> accent.hex()
                         else -> "${themePresetLabel(model.themeMode)} · ${accent.hex()}"
                     },
-                    onClick = { pendingTheme = accent },
+                    onClick = { pendingTheme = true },
                     endActions = {
                         Box(
                             Modifier
@@ -424,14 +425,14 @@ fun SettingsScreen(model: AppModel) {
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
         }
-        pendingTheme?.let { initial ->
-            ThemeColorDialog(
-                initial = initial,
-                onApply = { color ->
-                    model.updateThemeCustomColor(color.toArgb().toLong() and 0xFFFFFFFFL)
-                    pendingTheme = null
+        if (pendingTheme) {
+            ThemePresetDialog(
+                current = model.themeMode,
+                onPick = { key ->
+                    model.updateThemeMode(key)
+                    pendingTheme = false
                 },
-                onDismiss = { pendingTheme = null },
+                onDismiss = { pendingTheme = false },
             )
         }
     }
@@ -553,46 +554,59 @@ private fun AppearanceTile(
     }
 }
 
-/** 选色卡片：HSV 网格调色盘 + 透明度滑条，点「应用」才真正写回设置。 */
+/**
+ * 强调色只给预设。
+ * 同一颜色在浅色/深色下是不同档位（浅色用更深、深色用更亮），
+ * 由当前黑白模式自动选择，用户不需要、也不能分别选。
+ */
 @Composable
-private fun ThemeColorDialog(
-    initial: Color,
-    onApply: (Color) -> Unit,
+private fun ThemePresetDialog(
+    current: String,
+    onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var draft by remember(initial) { mutableStateOf(initial) }
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    // 系统强调色：点「跟随系统取色」直接把调色盘拨过去，所见即所得。
-    val systemAccent = remember(resources) {
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            runCatching { Color(resources.getColor(android.R.color.system_accent1_500, null)) }
-                .getOrDefault(Color(0xFF7AA2F7))
-        } else {
-            Color(0xFF7AA2F7)
-        }
-    }
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
+    val presets = listOf("mono", "dynamic") +
+        listOf("blue", "purple", "orange", "cyan", "green", "pink", "red", "teal")
     AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text("强调色", style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurface)
         },
         text = {
-            top.yukonga.miuix.kmp.basic.ColorPalette(
-                color = draft,
-                onColorChanged = { draft = it },
-            )
-        },
-        neutralButton = {
-            top.yukonga.miuix.kmp.basic.Button(
-                onClick = { draft = systemAccent },
-                modifier = Modifier,
-                enabled = true,
-                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
-            ) {
-                top.yukonga.miuix.kmp.basic.Text(
-                    text = "跟随系统取色",
-                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
+            Column {
+                presets.forEach { key ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPick(key) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(themeAccentColor(key, dark))
+                                .border(1.dp, MiuixTheme.colorScheme.dividerLine, RoundedCornerShape(7.dp)),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            themePresetLabel(key),
+                            style = MiuixTheme.textStyles.body1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (key == current) {
+                            Symbol(
+                                MiuixIcons.Symbol.Ok,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
         },
         dismissButton = {
@@ -603,20 +617,7 @@ private fun ThemeColorDialog(
                 colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
             ) {
                 top.yukonga.miuix.kmp.basic.Text(
-                    text = "取消",
-                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-            }
-        },
-        confirmButton = {
-            top.yukonga.miuix.kmp.basic.Button(
-                onClick = { onApply(draft) },
-                modifier = Modifier,
-                enabled = true,
-                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                top.yukonga.miuix.kmp.basic.Text(
-                    text = "应用",
+                    text = "关闭",
                     style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                 )
             }
