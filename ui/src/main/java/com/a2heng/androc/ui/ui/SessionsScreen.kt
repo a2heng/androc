@@ -338,6 +338,8 @@ fun SessionsScreen(
                 }
             }
 
+            // 顶栏和列表之间有明确分界
+            top.yukonga.miuix.kmp.basic.HorizontalDivider(color = MiuixTheme.colorScheme.outline)
             when {
                 model.sessionsLoading && model.sessions.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

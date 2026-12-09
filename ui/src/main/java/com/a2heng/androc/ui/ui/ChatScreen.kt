@@ -1229,6 +1229,8 @@ private fun ChatComposer(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
+            // 和正文之间留一条明确的分界
+            top.yukonga.miuix.kmp.basic.HorizontalDivider(color = MiuixTheme.colorScheme.outline)
             if (showInput) {
             if (suggestions.isNotEmpty()) {
                 Surface(
@@ -1558,8 +1560,9 @@ private fun InfoChip(
     Row(
         modifier = Modifier
             .heightIn(min = 34.dp)
-            // 底栏胶囊要比正文背景亮一档，否则暗色下整个底栏糊成一块
+            // 底栏胶囊要比正文背景亮一档，再加一圈描边，暗色下也有轮廓
             .background(MiuixTheme.colorScheme.surfaceContainerHighest, shape)
+            .border(1.dp, MiuixTheme.colorScheme.outline, shape)
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1732,6 +1735,7 @@ private fun StatusChip2(
         Modifier
             .heightIn(min = 32.dp)
             .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
+            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1768,6 +1772,7 @@ private fun StatusIcon(
         Modifier
             .size(32.dp)
             .background(MiuixTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp))
+            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
