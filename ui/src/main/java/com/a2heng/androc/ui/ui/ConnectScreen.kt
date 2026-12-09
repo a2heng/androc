@@ -48,8 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -237,7 +235,6 @@ fun ConnectScreen(model: AppModel) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         var lanSchemeOpen by remember { mutableStateOf(false) }
-                        val lanSchemeHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
                         val lanSchemeState = androidx.compose.foundation.text.input.rememberTextFieldState(lanScheme)
                         LaunchedEffect(lanScheme) {
                             if (lanSchemeState.text.toString() != lanScheme) {
@@ -251,11 +248,7 @@ fun ConnectScreen(model: AppModel) {
                                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                             )
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned { lanSchemeHeight.intValue = it.size.height },
-                            ) {
+                            Box(Modifier.fillMaxWidth()) {
                                 top.yukonga.miuix.kmp.basic.TextField(
                                     state = lanSchemeState,
                                     modifier = Modifier.fillMaxWidth(),
@@ -276,30 +269,21 @@ fun ConnectScreen(model: AppModel) {
                                         .matchParentSize()
                                         .clickable { lanSchemeOpen = true },
                                 )
-                                if (lanSchemeOpen) {
-                                    androidx.compose.ui.window.Popup(
-                                        onDismissRequest = { lanSchemeOpen = false },
-                                        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                                        offset = androidx.compose.ui.unit.IntOffset(0, lanSchemeHeight.intValue + 6),
-                                    ) {
-                                        top.yukonga.miuix.kmp.basic.Card(
-                                            modifier = Modifier
-                                                .width(240.dp)
-                                                .shadow(10.dp, RoundedCornerShape(16.dp)),
-                                            colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                                                color = MiuixTheme.colorScheme.surfaceContainerHighest,
-                                            ),
-                                        ) {
-                                            listOf("http", "https").forEach { option ->
-                                                top.yukonga.miuix.kmp.basic.BasicComponent(
-                                                    title = option,
-                                                    onClick = {
-                                                        lanSchemeOpen = false
-                                                        if (model.connecting || model.connectionError != null) model.cancelConnect()
-                                                        lanScheme = option
-                                                    },
-                                                )
-                                            }
+                                top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                                    show = lanSchemeOpen,
+                                    alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopStart,
+                                    onDismissRequest = { lanSchemeOpen = false },
+                                ) {
+                                    top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                                        listOf("http", "https").forEach { option ->
+                                            top.yukonga.miuix.kmp.basic.BasicComponent(
+                                                title = option,
+                                                onClick = {
+                                                    lanSchemeOpen = false
+                                                    if (model.connecting || model.connectionError != null) model.cancelConnect()
+                                                    lanScheme = option
+                                                },
+                                            )
                                         }
                                     }
                                 }
@@ -572,7 +556,6 @@ fun ConnectScreen(model: AppModel) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                             var remoteSchemeOpen by remember { mutableStateOf(false) }
-                            val remoteSchemeHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
                             val remoteSchemeState = androidx.compose.foundation.text.input.rememberTextFieldState(remoteScheme)
                             LaunchedEffect(remoteScheme) {
                                 if (remoteSchemeState.text.toString() != remoteScheme) {
@@ -586,11 +569,7 @@ fun ConnectScreen(model: AppModel) {
                                     color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                                 )
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .onGloballyPositioned { remoteSchemeHeight.intValue = it.size.height },
-                                ) {
+                                Box(Modifier.fillMaxWidth()) {
                                     top.yukonga.miuix.kmp.basic.TextField(
                                         state = remoteSchemeState,
                                         modifier = Modifier.fillMaxWidth(),
@@ -611,29 +590,20 @@ fun ConnectScreen(model: AppModel) {
                                             .matchParentSize()
                                             .clickable { remoteSchemeOpen = true },
                                     )
-                                    if (remoteSchemeOpen) {
-                                        androidx.compose.ui.window.Popup(
-                                            onDismissRequest = { remoteSchemeOpen = false },
-                                            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                                            offset = androidx.compose.ui.unit.IntOffset(0, remoteSchemeHeight.intValue + 6),
-                                        ) {
-                                            top.yukonga.miuix.kmp.basic.Card(
-                                                modifier = Modifier
-                                                    .width(240.dp)
-                                                    .shadow(10.dp, RoundedCornerShape(16.dp)),
-                                                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                                                    color = MiuixTheme.colorScheme.surfaceContainerHighest,
-                                                ),
-                                            ) {
-                                                listOf("https", "http").forEach { option ->
-                                                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                                                        title = option,
-                                                        onClick = {
-                                                            remoteSchemeOpen = false
-                                                            remoteScheme = option
-                                                        },
-                                                    )
-                                                }
+                                    top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                                        show = remoteSchemeOpen,
+                                        alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopStart,
+                                        onDismissRequest = { remoteSchemeOpen = false },
+                                    ) {
+                                        top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                                            listOf("https", "http").forEach { option ->
+                                                top.yukonga.miuix.kmp.basic.BasicComponent(
+                                                    title = option,
+                                                    onClick = {
+                                                        remoteSchemeOpen = false
+                                                        remoteScheme = option
+                                                    },
+                                                )
                                             }
                                         }
                                     }

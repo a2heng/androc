@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
@@ -293,59 +292,56 @@ fun SessionsScreen(
                             "terminal" to MiuixIcons.Symbol.Computer,
                             "settings" to MiuixIcons.Symbol.Settings,
                         )
-                        var moreAnchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-                        Box(Modifier.onGloballyPositioned { moreAnchorSize = it.size }) {
+                        Box {
                             TopBarCircle(MiuixIcons.Symbol.More, "更多") { showMore = true }
-                            if (showMore) {
-                                androidx.compose.ui.window.Popup(
-                                    onDismissRequest = { showMore = false },
-                                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                                    offset = androidx.compose.ui.unit.IntOffset(0, moreAnchorSize.height),
-                                ) {
-                                    top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
-                                        moreItems.forEach { (value, label) ->
-                                            top.yukonga.miuix.kmp.basic.BasicComponent(
-                                                title = label,
-                                                startAction = moreIcons[value]?.let { symbol ->
-                                                    {
-                                                        top.yukonga.miuix.kmp.symbol.Symbol(
-                                                            symbol = symbol,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(18.dp),
-                                                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    showMore = false
-                                                    when (value) {
-                                                        "time" -> model.updateSessionsGroupByFolder(false)
-                                                        "folder" -> model.updateSessionsGroupByFolder(true)
-                                                        "search" -> searchOpen = true
-                                                        "server" -> showServers = true
-                                                        "new" -> onNewSession()
-                                                        "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
-                                                        "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
-                                                        "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
-                                                    }
-                                                },
-                                                endActions = if (
-                                                    (value == "folder" && grouped) ||
-                                                    (value == "time" && !grouped)
-                                                ) {
-                                                    {
-                                                        top.yukonga.miuix.kmp.symbol.Symbol(
-                                                            MiuixIcons.Symbol.Ok,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp),
-                                                            tint = MiuixTheme.colorScheme.primary,
-                                                        )
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                            )
-                                        }
+                            top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                                show = showMore,
+                                alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                                onDismissRequest = { showMore = false },
+                            ) {
+                                top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                                    moreItems.forEach { (value, label) ->
+                                        top.yukonga.miuix.kmp.basic.BasicComponent(
+                                            title = label,
+                                            startAction = moreIcons[value]?.let { symbol ->
+                                                {
+                                                    top.yukonga.miuix.kmp.symbol.Symbol(
+                                                        symbol = symbol,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp),
+                                                        tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                showMore = false
+                                                when (value) {
+                                                    "time" -> model.updateSessionsGroupByFolder(false)
+                                                    "folder" -> model.updateSessionsGroupByFolder(true)
+                                                    "search" -> searchOpen = true
+                                                    "server" -> showServers = true
+                                                    "new" -> onNewSession()
+                                                    "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
+                                                    "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                                    "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                                }
+                                            },
+                                            endActions = if (
+                                                (value == "folder" && grouped) ||
+                                                (value == "time" && !grouped)
+                                            ) {
+                                                {
+                                                    top.yukonga.miuix.kmp.symbol.Symbol(
+                                                        MiuixIcons.Symbol.Ok,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = MiuixTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -668,8 +664,7 @@ private fun SessionRow(
                 put("rename", MiuixIcons.Symbol.Edit)
                 put("delete", MiuixIcons.Symbol.Delete)
             }
-            var rowAnchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-            Box(Modifier.onGloballyPositioned { rowAnchorSize = it.size }) {
+            Box {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { menu = true },
                     modifier = Modifier.size(30.dp),
@@ -684,36 +679,34 @@ private fun SessionRow(
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                if (menu) {
-                    androidx.compose.ui.window.Popup(
-                        onDismissRequest = { menu = false },
-                        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                        offset = androidx.compose.ui.unit.IntOffset(0, rowAnchorSize.height),
-                    ) {
-                        top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
-                            rowItems.forEach { (value, label) ->
-                                top.yukonga.miuix.kmp.basic.BasicComponent(
-                                    title = label,
-                                    startAction = rowIcons[value]?.let { symbol ->
-                                        {
-                                            Symbol(
-                                                symbol = symbol,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        menu = false
-                                        when (value) {
-                                            "unpin" -> model.cancelHot(session.id)
-                                            "rename" -> rename = true
-                                            "delete" -> confirmDelete = true
-                                        }
-                                    },
-                                )
-                            }
+                top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                    show = menu,
+                    alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                    onDismissRequest = { menu = false },
+                ) {
+                    top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                        rowItems.forEach { (value, label) ->
+                            top.yukonga.miuix.kmp.basic.BasicComponent(
+                                title = label,
+                                startAction = rowIcons[value]?.let { symbol ->
+                                    {
+                                        Symbol(
+                                            symbol = symbol,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    menu = false
+                                    when (value) {
+                                        "unpin" -> model.cancelHot(session.id)
+                                        "rename" -> rename = true
+                                        "delete" -> confirmDelete = true
+                                    }
+                                },
+                            )
                         }
                     }
                 }

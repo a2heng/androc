@@ -63,7 +63,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -603,8 +602,7 @@ private fun FsRow(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        Box(Modifier.onGloballyPositioned { anchorSize = it.size }) {
+        Box {
             Box(
                 Modifier
                     .size(30.dp)
@@ -614,30 +612,28 @@ private fun FsRow(
             ) {
                 top.yukonga.miuix.kmp.symbol.Symbol(
                     MiuixIcons.Symbol.More,
-                    contentDescription = null,
+                    contentDescription = "更多",
                     modifier = Modifier.size(18.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceSecondary,
                 )
             }
-            if (menu) {
-                androidx.compose.ui.window.Popup(
-                    onDismissRequest = { menu = false },
-                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                    offset = androidx.compose.ui.unit.IntOffset(0, anchorSize.height),
-                ) {
-                    top.yukonga.miuix.kmp.basic.Card(Modifier.width(240.dp)) {
-                        listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
-                            top.yukonga.miuix.kmp.basic.BasicComponent(
-                                title = label,
-                                onClick = {
-                                    menu = false
-                                    when (value) {
-                                        "rename" -> onRename()
-                                        "share" -> onLongClick()
-                                    }
-                                },
-                            )
-                        }
+            top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                show = menu,
+                alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                onDismissRequest = { menu = false },
+            ) {
+                top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                    listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
+                        top.yukonga.miuix.kmp.basic.BasicComponent(
+                            title = label,
+                            onClick = {
+                                menu = false
+                                when (value) {
+                                    "rename" -> onRename()
+                                    "share" -> onLongClick()
+                                }
+                            },
+                        )
                     }
                 }
             }
