@@ -75,6 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.File
@@ -2054,9 +2055,10 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
         minWidth = 40.dp,
     ) {
         top.yukonga.miuix.kmp.symbol.Symbol(
-            MiuixIcons.Symbol.ArrowDown,
+            // 细线条的 chevron 向下，比实心粗箭头轻
+            MiuixIcons.Symbol.ChevronForward,
             contentDescription = "回到底部",
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp).rotate(90f),
             tint = MiuixTheme.colorScheme.onPrimary,
         )
     }
