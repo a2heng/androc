@@ -427,11 +427,9 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
         .distinctBy { it.url }
     var menu by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // 每个服务器至少约 120dp：手机通常两个，更宽才显示第三个。
-        val slots = (((maxWidth - 60.dp) / 126.dp).toInt()).coerceIn(0, 3)
-        // 当前服务器永远在最前，后面是用户置顶的服务器
-        val shown = (listOf(current) + model.pinnedServers)
-            .distinct()
+        // 每个服务器至少约 120dp：能放下几个就显示几个，不强制塞当前服务器。
+        val slots = (((maxWidth - 60.dp) / 126.dp).toInt()).coerceAtLeast(0)
+        val shown = model.pinnedServers
             .mapNotNull { url -> all.firstOrNull { it.url == url } }
             .take(slots)
         Row(
