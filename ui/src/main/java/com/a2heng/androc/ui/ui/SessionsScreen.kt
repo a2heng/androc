@@ -93,7 +93,6 @@ fun SessionsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val grouped = model.sessionsGroupByFolder
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var showServers by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val list = remember(model.sessions, query) {
@@ -267,22 +266,21 @@ fun SessionsScreen(
                     if (firstVisible > 0) {
                         if (firstVisible <= 5) Spacer(Modifier.width(10.dp))
                         val moreItems = buildList {
+                            // 排序是一个按钮/一个开关，收进菜单时也只占一行
                             if (firstVisible > 0) {
-                                add("time" to "按时间排序")
-                                add("folder" to "文件夹排序")
+                                if (grouped) add("time" to "按时间排序")
+                                else add("folder" to "文件夹排序")
                             }
                             if (firstVisible > 1) add("search" to "搜索")
-                            if (firstVisible > 2) add("server" to "切换服务器")
-                            if (firstVisible > 3) add("new" to "新建会话")
-                            if (firstVisible > 4) add("files" to "文件")
-                            if (firstVisible > 5) add("terminal" to "终端")
-                            if (firstVisible > 6) add("settings" to "设置")
+                            if (firstVisible > 2) add("new" to "新建会话")
+                            if (firstVisible > 3) add("files" to "文件")
+                            if (firstVisible > 4) add("terminal" to "终端")
+                            if (firstVisible > 5) add("settings" to "设置")
                         }
                         val moreIcons = mapOf(
                             "time" to MiuixIcons.Symbol.Waiting,
                             "folder" to MiuixIcons.Symbol.Folder,
                             "search" to MiuixIcons.Symbol.Search,
-                            "server" to MiuixIcons.Symbol.Data,
                             "new" to MiuixIcons.Symbol.AddWindow,
                             "files" to MiuixIcons.Symbol.Folder,
                             "terminal" to MiuixIcons.Symbol.Install,
@@ -309,7 +307,6 @@ fun SessionsScreen(
                                                     "time" -> model.updateSessionsGroupByFolder(false)
                                                     "folder" -> model.updateSessionsGroupByFolder(true)
                                                     "search" -> searchOpen = true
-                                                    "server" -> showServers = true
                                                     "new" -> onNewSession()
                                                     "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
                                                     "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
