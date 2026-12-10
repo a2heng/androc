@@ -75,6 +75,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var connecting by mutableStateOf(false)
         private set
+    /**
+     * 自动连接（冷启动 / 切服务器）进行中：此时先留在主界面，
+     * 连上了就直接跳过登录页，连不上再退回登录页。
+     */
+    var autoConnecting by mutableStateOf(false)
+        private set
     var connectionError by mutableStateOf<String?>(null)
         private set
     var serverVersion by mutableStateOf("")
@@ -237,9 +243,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      */
     fun switchTo(saved: SavedConnection) {
         if (saved.url == serverUrl && connected) return
+        val keepUi = connected
         disconnect()
         serverUrl = saved.url
         password = saved.password
+        if (keepUi) {
+            // 不闪回登录页：先把这个服务器上次的列表贴回来，连接在后台完成。
+            autoConnecting = true
+            sessions = sessionsByServer[saved.url] ?: emptyList()
+        }
         connectSmart(saved.url, saved.password)
     }
 
@@ -602,6 +614,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private data class CachedMessages(val messages: List<Msg>, val cursor: String?)
     /** 每个打开过的会话的已加载消息，切回来不重新拉；最多 8 个。 */
     private val sessionMessageCache = mutableMapOf<String, CachedMessages>()
+    /** 每个服务器最近一次的会话列表：切换服务器时先显示旧数据，再后台刷新。 */
+    private val sessionsByServer = mutableMapOf<String, List<SessionInfo>>()
     val queuedCount: Int get() = queue.size
     var lastError by mutableStateOf<String?>(null)
         private set
@@ -1120,6 +1134,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 ensureDrives()
                 connected = true
                 connecting = false
+                autoConnecting = false
                 hadConnected = true
                 updateNetworkState(null)
                 if (remember) {
@@ -1138,6 +1153,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 connecting = false
+                autoConnecting = false
                 connected = false
                 connectionError = friendlyError(e.message ?: e.javaClass.simpleName)
                 // 登录页第一次连不上就停在这里，不要一直「连接中」；
@@ -1166,6 +1182,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         stopRetry()
         hadConnected = false
         connecting = false
+        autoConnecting = false
         connectionError = null
     }
 
@@ -1185,6 +1202,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         stopRetry()
         hadConnected = false
         connecting = false
+        autoConnecting = false
         ConnectionService.stop(getApplication())
         eventJob?.cancel()
         eventJob = null
@@ -1212,8 +1230,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun autoConnect() {
         if (serverUrl.isBlank() || connected || connecting) return
+        // 先跳过登录页：连上了就直接进主界面，连不上再退回登录页
+        autoConnecting = true
         // 本机：先走 launcher（准备/启动），好了再 connect；远程：立即重连。
         if (isLocalUrl(serverUrl)) startLocalNow() else connectSmart(serverUrl, password)
+    }
+
+    /**
+     * 冷启动恢复上次连接：远程服务器直接后台连，先不显示登录页；
+     * 本机首次启动仍显示登录页上的启动进度。
+     */
+    fun resumeLastConnection(hostUrl: String?, hostPassword: String?) {
+        val last = serverUrl
+        when {
+            last.isNotBlank() && !isLocalUrl(last) -> {
+                autoConnecting = true
+                connect(last, password, remember = false)
+            }
+            !hostUrl.isNullOrBlank() -> connect(hostUrl, hostPassword.orEmpty(), remember = false)
+            else -> autoConnect()
+        }
     }
 
     /**
@@ -1226,6 +1262,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (connecting) return
         val launcher = LocalRuntimeHost.launcher ?: run {
             connectionError = "当前版本没有本机模式"
+            autoConnecting = false
             return
         }
         connecting = true
@@ -1236,6 +1273,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             },
             { message ->
                 connecting = false
+                autoConnecting = false
                 connectionError = "本机 OpenCode 启动失败：$message"
             },
         )
@@ -1866,6 +1904,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 allSessions = all
                 // 子代理会话不出现在会话列表里（它们从 task 卡里点开看）
                 val nextSessions = all.filter { it.parentID.isBlank() }
+                sessionsByServer[serverUrl] = nextSessions
                 if (nextSessions != sessions) sessions = nextSessions
                 applyActiveIds(active)
                 current?.let { cur ->

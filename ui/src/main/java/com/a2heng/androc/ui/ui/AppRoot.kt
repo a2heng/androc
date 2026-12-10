@@ -32,7 +32,8 @@ import com.a2heng.androc.ui.data.AppModel
 
 @Composable
 fun AppRoot(model: AppModel) {
-    if (!model.connected) {
+    // 自动连接（冷启动/切服务器）期间先留在主界面：连不上再退回登录页。
+    if (!model.connected && !model.autoConnecting) {
         ConnectScreen(model)
         return
     }

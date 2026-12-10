@@ -91,16 +91,7 @@ fun OpenCodeMobileRoot(
             }
         }
         LaunchedEffect(serverUrl, password) {
-            val last = model.serverUrl
-            when {
-                // 上次连的是远程：优先恢复它，不要被宿主的本机 URL 覆盖。
-                last.isNotBlank() && !model.isLocalUrl(last) ->
-                    model.connect(last, model.password, remember = false)
-                // 上次是本机（或首次启动）：用宿主刚启动的本机 URL/密码。
-                !serverUrl.isNullOrBlank() ->
-                    model.connect(serverUrl, password.orEmpty(), remember = false)
-                else -> model.autoConnect()
-            }
+            model.resumeLastConnection(serverUrl, password)
         }
         AppRoot(model)
     }
