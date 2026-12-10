@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -75,6 +76,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Pin
+import top.yukonga.miuix.kmp.icon.symbol.Unpin
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
@@ -151,8 +153,10 @@ fun SessionsScreen(
             barWidth >= 110.dp -> 1
             else -> 0
         }
-        val firstVisible = totalActions - visibleCount
-        Column(Modifier.fillMaxSize()) {
+        // 「⋯」本身也占一个按钮位：只剩一个动作被收起时直接放出它，不显示「⋯」
+        val firstVisible = (totalActions - visibleCount).let { if (it == 1) 0 else it }
+        // 手势导航条是透明浮层：底部内容要避开它，否则最后一行会被遮住一半
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             // 顶部：搜索时整行变成搜索栏，最右侧是关闭叉；
             // 平时：所有按钮（含排序）统一右对齐，放不下时一起收进「⋯」。
             Row(
@@ -504,7 +508,8 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Symbol(
-                                            MiuixIcons.Symbol.Pin,
+                                            // 实心 = 已置顶，空心 = 未置顶
+                                            if (pinned) MiuixIcons.Symbol.Pin else MiuixIcons.Symbol.Unpin,
                                             contentDescription = if (pinned) "取消置顶" else "置顶到底部",
                                             modifier = Modifier.size(16.dp),
                                             tint = if (pinned) MiuixTheme.colorScheme.primary

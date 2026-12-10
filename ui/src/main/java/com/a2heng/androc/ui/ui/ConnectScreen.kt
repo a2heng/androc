@@ -277,7 +277,6 @@ fun ConnectScreen(model: AppModel) {
                                             CompactMenuRow(
                                                 label = option,
                                                 selected = lanScheme == option,
-                                                showCheck = false,
                                                 onClick = {
                                                     lanSchemeOpen = false
                                                     if (model.connecting || model.connectionError != null) model.cancelConnect()
@@ -601,7 +600,6 @@ fun ConnectScreen(model: AppModel) {
                                                 CompactMenuRow(
                                                     label = option,
                                                     selected = remoteScheme == option,
-                                                    showCheck = false,
                                                     onClick = {
                                                         remoteSchemeOpen = false
                                                         remoteScheme = option

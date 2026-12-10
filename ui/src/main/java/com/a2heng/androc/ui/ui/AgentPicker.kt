@@ -79,8 +79,6 @@ fun AgentMenu(
                             label = item.title,
                             summary = item.description.ifBlank { null },
                             selected = item.id == selectedId,
-                            // 选中行本身有底色，不再画对勾
-                            showCheck = false,
                             onClick = {
                                 model.chooseAgent(item.id)
                                 onDismiss()

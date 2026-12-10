@@ -202,7 +202,6 @@ fun CompactMenuRow(
     icon: top.yukonga.miuix.kmp.symbol.VariableSymbol? = null,
     summary: String? = null,
     selected: Boolean = false,
-    showCheck: Boolean = true,
     endAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -243,14 +242,6 @@ fun CompactMenuRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (selected && showCheck) {
-            Symbol(
-                MiuixIcons.Symbol.Ok,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MiuixTheme.colorScheme.primary,
-            )
         }
         endAction?.invoke()
     }
