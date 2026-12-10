@@ -141,16 +141,9 @@ fun SettingsScreen(model: AppModel) {
                         },
                     )
                 }
-                SettingsDivider()
-                top.yukonga.miuix.kmp.basic.BasicComponent(
-                    title = "连接 Provider / API",
-                    summary = "API Key、OAuth 或环境变量",
-                    onClick = { showProviderConnect = true },
-                    endActions = { Chevron() },
-                )
             }
 
-            // -------------------------------------------------- 模型与模式
+            // -------------------------------------------------- 模型与 API
             SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(
                     title = "模型",
@@ -162,21 +155,12 @@ fun SettingsScreen(model: AppModel) {
                     endActions = { Chevron() },
                 )
                 SettingsDivider()
-                AgentMenu(
-                    model = model,
-                    expanded = showAgentPicker,
-                    onDismiss = { showAgentPicker = false },
-                ) {
-                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                        title = "模式",
-                        summary = agentTitle(resolvedAgentId(model)),
-                        onClick = {
-                            model.loadMeta()
-                            showAgentPicker = true
-                        },
-                        endActions = { Chevron() },
-                    )
-                }
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "连接 Provider / API",
+                    summary = "API Key、OAuth 或环境变量",
+                    onClick = { showProviderConnect = true },
+                    endActions = { Chevron() },
+                )
             }
             if (goModel) {
                 GoUsageCard(model, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -220,6 +204,23 @@ fun SettingsScreen(model: AppModel) {
 
             // ------------------------------------------------------------ 聊天
             SettingGroup {
+                // 模式是聊天行为的一部分，并在这一组的第一行
+                AgentMenu(
+                    model = model,
+                    expanded = showAgentPicker,
+                    onDismiss = { showAgentPicker = false },
+                ) {
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        title = "模式",
+                        summary = agentTitle(resolvedAgentId(model)),
+                        onClick = {
+                            model.loadMeta()
+                            showAgentPicker = true
+                        },
+                        endActions = { Chevron() },
+                    )
+                }
+                SettingsDivider()
                 SettingLabel("运行中发送消息时")
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
                     minWidth = 0.dp,
