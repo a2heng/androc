@@ -1,8 +1,10 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -63,6 +65,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.Waiting
 import top.yukonga.miuix.kmp.icon.symbol.Install
@@ -139,9 +142,9 @@ fun SessionsScreen(
         // 七个按钮全显示（无需「⋯」）需要 360dp。放不下时从左边整组往「⋯」里收。
         // 平板分栏开关占一个按钮位，收纳阈值要相应减掉它的宽度。
         val barWidth = maxWidth - if (onToggleSplit != null) 50.dp else 0.dp
-        val totalActions = 7
+        val totalActions = 6
         val visibleCount = when {
-            barWidth >= 360.dp -> 7
+            barWidth >= 360.dp -> 6
             barWidth >= 310.dp -> 5
             barWidth >= 260.dp -> 4
             barWidth >= 210.dp -> 3
@@ -241,38 +244,28 @@ fun SessionsScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     if (firstVisible <= 2) {
-                        ServerMenu(
-                            model = model,
-                            expanded = showServers,
-                            onDismiss = { showServers = false },
-                        ) {
-                            TopBarCircle(MiuixIcons.Symbol.Data, "切换服务器") { showServers = true }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    if (firstVisible <= 3) {
                         TopBarCircle(MiuixIcons.Symbol.AddWindow, "新建会话", accent = true, onClick = onNewSession)
                         Spacer(Modifier.width(10.dp))
                     }
-                    if (firstVisible <= 4) {
+                    if (firstVisible <= 3) {
                         TopBarCircle(MiuixIcons.Symbol.Folder, "文件") {
                             com.a2heng.androc.ui.FilesActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
                     }
-                    if (firstVisible <= 5) {
+                    if (firstVisible <= 4) {
                         TopBarCircle(MiuixIcons.Symbol.Install, "终端") {
                             com.a2heng.androc.ui.TerminalActivity.start(context)
                         }
                         Spacer(Modifier.width(10.dp))
                     }
-                    if (firstVisible <= 6) {
+                    if (firstVisible <= 5) {
                         TopBarCircle(MiuixIcons.Symbol.Settings, "设置") {
                             com.a2heng.androc.ui.SettingsActivity.start(context)
                         }
                     }
                     if (firstVisible > 0) {
-                        if (firstVisible <= 6) Spacer(Modifier.width(10.dp))
+                        if (firstVisible <= 5) Spacer(Modifier.width(10.dp))
                         val moreItems = buildList {
                             if (firstVisible > 0) {
                                 add("time" to "按时间排序")
@@ -340,6 +333,7 @@ fun SessionsScreen(
 
             // 顶栏和列表之间有明确分界
             top.yukonga.miuix.kmp.basic.HorizontalDivider(color = MiuixTheme.colorScheme.outline)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 model.sessionsLoading && model.sessions.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -412,6 +406,132 @@ fun SessionsScreen(
                             }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
+                    }
+                }
+            }
+            }
+            ServerTabBar(model = model, onOpenLogin = { model.disconnect() })
+        }
+    }
+}
+
+/**
+ * 底部的服务器切换：左边按可用宽度显示若干个服务器，
+ * 右边固定一个服务器图标，点开是「放不下的服务器 + 登录页」。
+ */
+@Composable
+private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
+    val current = model.serverUrl
+    val saved = model.savedConnectionsSorted()
+    val all = (saved.filter { it.url == current } + saved.filter { it.url != current })
+        .distinctBy { it.url }
+    var menu by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 每个服务器至少约 120dp：手机通常两个，更宽才显示第三个。
+        val slots = (((maxWidth - 60.dp) / 126.dp).toInt()).coerceIn(0, 3)
+        // 当前服务器永远在最前，后面是用户置顶的服务器
+        val shown = (listOf(current) + model.pinnedServers)
+            .distinct()
+            .mapNotNull { url -> all.firstOrNull { it.url == url } }
+            .take(slots)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            shown.forEach { conn ->
+                val selected = conn.url == current
+                top.yukonga.miuix.kmp.basic.Surface(
+                    color = if (selected) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
+                    else MiuixTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(50),
+                    border = if (selected) null
+                    else BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickableNoRipple { if (!selected) model.switchTo(conn) },
+                ) {
+                    Text(
+                        hostLabel(conn.url),
+                        style = MiuixTheme.textStyles.footnote2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box {
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = { menu = true },
+                    modifier = Modifier.size(34.dp),
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                    cornerRadius = 17.dp,
+                    minHeight = 34.dp,
+                    minWidth = 34.dp,
+                ) {
+                    Symbol(
+                        MiuixIcons.Symbol.Data,
+                        contentDescription = "服务器",
+                        modifier = Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+                top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                    show = menu,
+                    alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                    onDismissRequest = { menu = false },
+                    maxHeight = 320.dp,
+                ) {
+                    top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                        all.forEach { conn ->
+                            val pinned = conn.url in model.pinnedServers
+                            CompactMenuRow(
+                                label = hostLabel(conn.url),
+                                icon = MiuixIcons.Symbol.Data,
+                                selected = conn.url == current,
+                                onClick = {
+                                    menu = false
+                                    if (conn.url != current) model.switchTo(conn)
+                                },
+                                endAction = {
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickableNoRipple { model.togglePinnedServer(conn.url) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Symbol(
+                                            MiuixIcons.Symbol.Pin,
+                                            contentDescription = if (pinned) "取消置顶" else "置顶到底部",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = if (pinned) MiuixTheme.colorScheme.primary
+                                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        if (all.isNotEmpty()) {
+                            top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            )
+                        }
+                        CompactMenuRow(
+                            label = "打开登录页",
+                            icon = MiuixIcons.Symbol.ContactsCircle,
+                            onClick = {
+                                menu = false
+                                onOpenLogin()
+                            },
+                        )
                     }
                 }
             }

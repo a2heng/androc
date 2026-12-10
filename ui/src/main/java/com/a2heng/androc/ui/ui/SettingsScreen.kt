@@ -67,7 +67,6 @@ fun SettingsScreen(model: AppModel) {
     }
     var showModelPicker by remember { mutableStateOf(false) }
     var showAgentPicker by remember { mutableStateOf(false) }
-    var showServers by remember { mutableStateOf(false) }
     var showProviderConnect by remember { mutableStateOf(false) }
     // 强调色先选中草稿，在卡片里预览后再应用。
     var pendingTheme by remember { mutableStateOf(false) }
@@ -95,54 +94,6 @@ fun SettingsScreen(model: AppModel) {
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 4.dp),
             )
-            // ------------------------------------------------------------ 连接
-            SettingGroup {
-                ServerMenu(
-                    model = model,
-                    expanded = showServers,
-                    onDismiss = { showServers = false },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                        title = // 标题就是当前连接类型（会随连接变化），地址单独一行，不再挤在一起。
-                        connectionKindOf(model.serverUrl).label + "服务器",
-                        summary = model.serverUrl,
-                        onClick = { showServers = !showServers },
-                        endActions = {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (model.password.isNotBlank()) {
-                                    top.yukonga.miuix.kmp.symbol.Symbol(
-                                        MiuixIcons.Symbol.Lock,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                    )
-                                }
-                                if (model.serverVersion.isNotBlank()) {
-                                    Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.12f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        "v${model.serverVersion}",
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                        maxLines = 1,
-                                    )
-                                }
-                                }
-                                Chevron()
-                            }
-                        },
-                    )
-                }
-            }
-
             // -------------------------------------------------- 模型与 API
             SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(

@@ -203,6 +203,7 @@ fun CompactMenuRow(
     summary: String? = null,
     selected: Boolean = false,
     showCheck: Boolean = true,
+    endAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -251,6 +252,7 @@ fun CompactMenuRow(
                 tint = MiuixTheme.colorScheme.primary,
             )
         }
+        endAction?.invoke()
     }
 }
 

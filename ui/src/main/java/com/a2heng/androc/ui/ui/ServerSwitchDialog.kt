@@ -94,7 +94,7 @@ fun ServerMenu(
 
 private const val LOGIN = "__login__"
 
-private fun hostLabel(url: String): String {
+internal fun hostLabel(url: String): String {
     val host = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
     return if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) {
         "本机 · $host"

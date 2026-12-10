@@ -93,6 +93,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var savedConnections by mutableStateOf(loadSavedConnections())
         private set
 
+    /** 底部服务器条固定显示的服务器（按进入顺序稳定排列）。 */
+    var pinnedServers by mutableStateOf(
+        prefs.getString("pinned_servers", "").orEmpty()
+            .split(",")
+            .filter { it.isNotBlank() },
+    )
+        private set
+
+    fun togglePinnedServer(url: String) {
+        val next = if (url in pinnedServers) pinnedServers - url else pinnedServers + url
+        pinnedServers = next
+        prefs.edit().putString("pinned_servers", next.joinToString(",")).apply()
+    }
+
     private fun loadSavedConnections(): List<SavedConnection> {
         val raw = prefs.getString("saved_connections", "").orEmpty()
         if (raw.isBlank()) {
