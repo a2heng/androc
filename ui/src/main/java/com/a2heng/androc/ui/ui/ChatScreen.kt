@@ -75,7 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.File
@@ -2055,10 +2055,10 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
         minWidth = 40.dp,
     ) {
         top.yukonga.miuix.kmp.symbol.Symbol(
-            // 细线条的 chevron 向下，比实心粗箭头轻
-            MiuixIcons.Symbol.ChevronForward,
+            // 先试 Miuix 的 ExpandList；不满意再换 ExpandSetCircleBottom
+            MiuixIcons.Symbol.ExpandList,
             contentDescription = "回到底部",
-            modifier = Modifier.size(20.dp).rotate(90f),
+            modifier = Modifier.size(22.dp),
             tint = MiuixTheme.colorScheme.onPrimary,
         )
     }
