@@ -75,8 +75,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.FrequentlyUsed
 import top.yukonga.miuix.kmp.icon.symbol.Pin
-import top.yukonga.miuix.kmp.icon.symbol.Unpin
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
@@ -508,8 +508,8 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Symbol(
-                                            // 实心 = 已置顶，空心 = 未置顶
-                                            if (pinned) MiuixIcons.Symbol.Pin else MiuixIcons.Symbol.Unpin,
+                                            // 空心 Pin = 未置顶；FrequentlyUsed（实心 Pin）= 已置顶
+                                            if (pinned) MiuixIcons.Symbol.FrequentlyUsed else MiuixIcons.Symbol.Pin,
                                             contentDescription = if (pinned) "取消置顶" else "置顶到底部",
                                             modifier = Modifier.size(16.dp),
                                             tint = if (pinned) MiuixTheme.colorScheme.primary
