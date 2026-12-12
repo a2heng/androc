@@ -135,6 +135,35 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
     return out
 }
 
+/** 「无」档的一行汇总：几次思考、几次编辑、几次终端…… */
+private fun summaryText(parts: List<Part>, text: String): String {
+    val counts = LinkedHashMap<String, Int>()
+    fun bump(key: String) {
+        counts[key] = (counts[key] ?: 0) + 1
+    }
+    parts.forEach {
+        when (it) {
+            is Part.Reasoning -> if (it.text.isNotBlank()) bump("思考")
+            is Part.Text -> if (it.text.isNotBlank()) bump("回复")
+            is Part.Tool -> bump(toolDisplayName(it.name))
+        }
+    }
+    if (counts.isEmpty() && text.isNotBlank()) bump("回复")
+    if (counts.isEmpty()) return ""
+    return counts.entries.joinToString(" · ") { "${it.value} 次${it.key}" }
+}
+
+@Composable
+private fun CapsuleSummary(text: String) {
+    if (text.isBlank()) return
+    top.yukonga.miuix.kmp.basic.Text(
+        text,
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+    )
+}
+
 @Composable
 internal fun ConversationCard(
     title: String,
@@ -398,6 +427,11 @@ internal fun MessageItem(
         }
         return
     }
+    // 「无」档：不画任何胶囊，只给一行数量汇总
+    if (detail == "none" && msg.error == null && !msg.isUser) {
+        CapsuleSummary(summaryText(msg.parts, msg.text))
+        return
+    }
     if (msg.isUser) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -419,8 +453,9 @@ internal fun MessageItem(
                     vertical = if (detail == "compact") 6.dp else 9.dp,
                 ),
                 colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                    color = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    contentColor = MiuixTheme.colorScheme.onSurface,
+                    // 用户消息直接用主题色，不再用淡到看不清的 14% 底
+                    color = MiuixTheme.colorScheme.primary,
+                    contentColor = MiuixTheme.colorScheme.onPrimary,
                 ),
             ) {
                 if (msg.images.isNotEmpty()) {
@@ -431,7 +466,7 @@ internal fun MessageItem(
                 Text(
                     msg.text,
                     style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onPrimary,
                 )
             }
         }
@@ -576,11 +611,20 @@ internal fun AssistantRunItem(
     onOpenPath: ((String) -> Unit)? = null,
     onOpenSubagent: ((Part.Tool) -> Unit)? = null,
 ) {
+    // 「无」档：整段只留一行数量汇总
+    if (detail == "none") {
+        CapsuleSummary(summaryText(messages.flatMap { it.parts }, messages.joinToString("\n") { it.text }))
+        return
+    }
     // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，
     // 后面的卡自动补进前面的空位。
     val entries = buildList {
         messages.reversed().forEach { msg ->
-            msg.parts.forEach { add(PartEntry(it, msg.tokens?.hitRate)) }
+            msg.parts.forEach {
+                // 模型隐藏思考时 text 为空：不占位、不画空白思考胶囊
+                if (it is Part.Reasoning && it.text.isBlank()) return@forEach
+                add(PartEntry(it, msg.tokens?.hitRate))
+            }
             // 和 MessageItem 一样：只有顶层 text、没有 parts 的消息也要显示正文
             if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
                 add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))

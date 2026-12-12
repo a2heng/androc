@@ -104,15 +104,17 @@ private fun bucketParts(parts: List<Part>, level: String, columns: Int): List<Li
 }
 
 internal fun detailLevelLabel(level: String): String = when (level) {
+    "none" -> "无"
     "compact" -> "小"
     "full" -> "中"
     else -> "大"
 }
 
 internal fun nextDetailLevel(level: String): String = when (level) {
+    "none" -> "compact"
     "compact" -> "full"
     "full" -> "expanded"
-    else -> "compact"
+    else -> "none"
 }
 
 internal fun compactCount(n: Int): String = when {

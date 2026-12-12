@@ -201,22 +201,24 @@ fun SettingsScreen(model: AppModel) {
                     minWidth = 0.dp,
                     // 不设上限：按可用宽度均分，避免最后一项被裁掉还要横向滚动
                     maxWidth = 0.dp,
-                    tabs = listOf("小", "中", "大"),
+                    tabs = listOf("无", "小", "中", "大"),
                     selectedTabIndex = when (model.detailLevel) {
-                        "compact" -> 0
-                        "full" -> 1
-                        else -> 2
+                        "none" -> 0
+                        "compact" -> 1
+                        "full" -> 2
+                        else -> 3
                     },
                     onTabSelected = {
                         model.updateDetailLevel(
                             when (it) {
-                                0 -> "compact"
-                                1 -> "full"
+                                0 -> "none"
+                                1 -> "compact"
+                                2 -> "full"
                                 else -> "expanded"
                             },
                         )
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(3),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tabRowWidth(4),
                     colors = appTabRowColors(),
                 )
                 SettingsDivider()
