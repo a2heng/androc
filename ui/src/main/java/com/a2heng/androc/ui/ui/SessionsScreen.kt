@@ -75,9 +75,6 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Data
-import top.yukonga.miuix.kmp.icon.symbol.CloudFill
-import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.Waiting
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.AddWindow
@@ -503,14 +500,28 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                         .weight(1f)
                         .clickableNoRipple { if (!selected) model.switchTo(conn) },
                 ) {
-                    Text(
-                        hostLabel(conn.url),
-                        style = MiuixTheme.textStyles.footnote2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        // 胶囊头上也带来源图标：本机/局域网/远程一眼分清
+                        Symbol(
+                            connectionIcon(conn.kind),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = if (selected) MiuixTheme.colorScheme.onPrimary
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            hostLabel(conn.url),
+                            style = MiuixTheme.textStyles.footnote2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -541,12 +552,7 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                             val pinned = conn.url in model.pinnedServers
                             CompactMenuRow(
                                 label = hostLabel(conn.url),
-                                // 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云
-                                icon = when (conn.kind) {
-                                    com.a2heng.androc.ui.data.ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-                                    com.a2heng.androc.ui.data.ConnectionKind.Lan -> MiuixIcons.Symbol.Router
-                                    com.a2heng.androc.ui.data.ConnectionKind.Local -> MiuixIcons.Symbol.Phone
-                                },
+                                icon = connectionIcon(conn.kind),
                                 selected = conn.url == current,
                                 onClick = {
                                     menu = false

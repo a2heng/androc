@@ -41,12 +41,7 @@ fun ServerMenu(
         saved.forEach { item ->
             put(
                 item.url,
-                when (item.kind) {
-                    // 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云
-                    ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-                    ConnectionKind.Lan -> MiuixIcons.Symbol.Router
-                    ConnectionKind.Local -> MiuixIcons.Symbol.Phone
-                },
+                connectionIcon(item.kind),
             )
         }
         put(LOGIN, MiuixIcons.Symbol.ContactsCircle)
@@ -94,6 +89,14 @@ fun ServerMenu(
 }
 
 private const val LOGIN = "__login__"
+
+/** 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云。 */
+internal fun connectionIcon(kind: ConnectionKind): top.yukonga.miuix.kmp.symbol.VariableSymbol =
+    when (kind) {
+        ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
+        ConnectionKind.Lan -> MiuixIcons.Symbol.Router
+        ConnectionKind.Local -> MiuixIcons.Symbol.Phone
+    }
 
 internal fun hostLabel(url: String): String {
     val host = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
