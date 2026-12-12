@@ -17,9 +17,9 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Iphone
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.icon.symbol.Wlan
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -90,12 +90,12 @@ fun ServerMenu(
 
 private const val LOGIN = "__login__"
 
-/** 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云。 */
+/** 三种来源一眼分清：本机 = 手机，局域网 = WiFi，远程 = 云。 */
 internal fun connectionIcon(kind: ConnectionKind): top.yukonga.miuix.kmp.symbol.VariableSymbol =
     when (kind) {
         ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-        ConnectionKind.Lan -> MiuixIcons.Symbol.Router
-        ConnectionKind.Local -> MiuixIcons.Symbol.Phone
+        ConnectionKind.Lan -> MiuixIcons.Symbol.Wlan
+        ConnectionKind.Local -> MiuixIcons.Symbol.Iphone
     }
 
 internal fun hostLabel(url: String): String {
