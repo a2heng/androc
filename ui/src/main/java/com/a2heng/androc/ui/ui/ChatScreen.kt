@@ -579,9 +579,6 @@ fun ChatScreen(
                     contextPct = contextPct,
                     contextColor = contextColor,
                     onContext = { model.loadContextUsage() },
-                    onToggleDetail = {
-                        model.updateDetailLevel(nextDetailLevel(model.detailLevel))
-                    },
                     onGit = {
                         model.closeGit()
                         com.a2heng.androc.ui.GitActivity.start(context, session.directory)
@@ -1615,7 +1612,6 @@ private fun ChatStatusBar(
     contextPct: Double?,
     contextColor: Color,
     onContext: () -> Unit = {},
-    onToggleDetail: () -> Unit,
     onGit: () -> Unit,
     onCache: () -> Unit,
     onFiles: () -> Unit = {},
@@ -1628,7 +1624,7 @@ private fun ChatStatusBar(
     ) {
         StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor, onClick = onContext)
         StatusChip2("命中", hitLabel, hitColor, onClick = onCache)
-        StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = onToggleDetail)
+        DetailLevelChip(model)
         StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
         StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
         StatusIcon(MiuixIcons.Symbol.Install, "终端", onTerminal)
@@ -2050,6 +2046,35 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                             modifier = Modifier.size(13.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 对话里的显示档位：点开是下拉列表，和模式选择一致，不再循环切换。 */
+@Composable
+private fun DetailLevelChip(model: AppModel) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = { open = true })
+        top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+            show = open,
+            // 贴着底栏，从下往上展开
+            alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.BottomEnd,
+            onDismissRequest = { open = false },
+            maxHeight = 320.dp,
+        ) {
+            top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                listOf("none", "compact", "full", "expanded").forEach { level ->
+                    CompactMenuRow(
+                        label = detailLevelLabel(level),
+                        selected = model.detailLevel == level,
+                        onClick = {
+                            open = false
+                            model.updateDetailLevel(level)
+                        },
+                    )
                 }
             }
         }
