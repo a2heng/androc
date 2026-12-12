@@ -75,6 +75,9 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Data
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
+import top.yukonga.miuix.kmp.icon.symbol.Phone
+import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.Waiting
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.AddWindow
@@ -538,7 +541,12 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                             val pinned = conn.url in model.pinnedServers
                             CompactMenuRow(
                                 label = hostLabel(conn.url),
-                                icon = MiuixIcons.Symbol.Data,
+                                // 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云
+                                icon = when (conn.kind) {
+                                    com.a2heng.androc.ui.data.ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
+                                    com.a2heng.androc.ui.data.ConnectionKind.Lan -> MiuixIcons.Symbol.Router
+                                    com.a2heng.androc.ui.data.ConnectionKind.Local -> MiuixIcons.Symbol.Phone
+                                },
                                 selected = conn.url == current,
                                 onClick = {
                                     menu = false
