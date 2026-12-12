@@ -2114,7 +2114,8 @@ private fun ContextUsageDialog(
             Column(Modifier.fillMaxWidth()) {
                 Text(
                     "${formatTokens(usage.estimatedTotal)} / ${formatTokens(usage.limit)}" +
-                        " · " + String.format(java.util.Locale.getDefault(), "%.1f%%", usage.percent),
+                        // ROOT：组合函数里不能非可观察地读系统 locale
+                        " · " + String.format(java.util.Locale.ROOT, "%.1f%%", usage.percent),
                     style = MiuixTheme.textStyles.body1,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
