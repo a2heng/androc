@@ -2824,6 +2824,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // 新版服务端会给 durable 事件带聚合版本后缀，如 session.text.ended.1；
         // 统一去掉末尾的 .<数字>，避免只认旧名字导致整段事件被忽略。
         val type = rawType.replace(Regex("\\.\\d+$"), "")
+        // 桌面 TUI、工作树、实验空间与移动端无关：显式忽略，而不是漏进 session.* 兜底刷新。
+        if (type.startsWith("tui.") || type.startsWith("experimental.") ||
+            type.startsWith("worktree.") || type.startsWith("workspace.") ||
+            type == "lsp.updated" || type == "global.disposed" || type == "location.shutdown"
+        ) {
+            return
+        }
         val data = event.obj("data") ?: event.obj("properties") ?: JsonObject(emptyMap())
         var sessionID = data.str("sessionID")
         if (sessionID == null) {
