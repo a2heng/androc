@@ -143,7 +143,8 @@ data class SessionInfo(
                 busySince = time?.long("busy") ?: 0,
                 outcome = o.str("outcome"),
                 revertMessageID = o.obj("revert")?.str("messageID").orEmpty(),
-                archivedAt = time?.long("archived"),
+                // long() 对缺失字段返回 0，不能直接用来判断「有没有归档」
+                archivedAt = (time?.get("archived") as? JsonPrimitive)?.longOrNull,
             )
         }
     }

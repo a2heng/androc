@@ -2816,6 +2816,40 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        // 终端会话增删
+        if (type.startsWith("pty.")) {
+            loadPtys()
+            return
+        }
+
+        // Provider / 凭据变化
+        if (type == "integration.updated" || type == "credential.updated" ||
+            type == "credential.switched"
+        ) {
+            loadIntegrations()
+            return
+        }
+
+        // 插件、技能、MCP、安装状态变化：刷新元数据
+        if (type == "installation.updated" || type == "plugin.updated" ||
+            type == "skill.updated" || type.startsWith("mcp.")
+        ) {
+            scheduleMetaReload()
+            return
+        }
+
+        if (type == "project.updated" || type == "session.instructions.updated") {
+            refreshSessions()
+            scheduleMetaReload()
+            return
+        }
+
+        // 文件系统变化：只在文件页确实打开时，防抖刷新当前目录
+        if (type == "filesystem.changed") {
+            scheduleFsReload()
+            return
+        }
+
         // 本地 runtime 的部分事件没有 sessionID；只有一个当前会话时按当前会话处理。
         val sid = sessionID ?: current?.id ?: return
 
@@ -2984,6 +3018,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         metaReloadJob = viewModelScope.launch {
             delay(300)
             loadMeta(current?.directory)
+        }
+    }
+
+    /** 文件页的目录刷新：防抖，且只在用户还停在同一个目录时执行。 */
+    private var fsReloadJob: Job? = null
+
+    private fun scheduleFsReload() {
+        val dir = fsDir
+        if (dir.isBlank()) return
+        fsReloadJob?.cancel()
+        fsReloadJob = viewModelScope.launch {
+            delay(300)
+            if (fsDir == dir) loadDir(dir)
         }
     }
 
