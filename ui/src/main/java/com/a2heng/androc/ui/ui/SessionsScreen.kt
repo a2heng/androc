@@ -831,6 +831,7 @@ private fun SessionRow(
                 add("fork" to "分叉会话")
                 add("export" to "导出会话")
                 add("move" to "移动目录")
+                add("diff" to "会话改动")
                 add(if (session.archived) "unarchive" to "恢复会话" else "archive" to "归档")
                 add("delete" to "删除")
             }
@@ -840,6 +841,7 @@ private fun SessionRow(
                 put("fork", MiuixIcons.Symbol.Share)
                 put("export", MiuixIcons.Symbol.File)
                 put("move", MiuixIcons.Symbol.Folder)
+                put("diff", MiuixIcons.Symbol.File)
                 put("archive", MiuixIcons.Symbol.File)
                 put("unarchive", MiuixIcons.Symbol.File)
                 put("delete", MiuixIcons.Symbol.Delete)
@@ -886,6 +888,7 @@ private fun SessionRow(
                                             movePath = session.directory
                                             moving = true
                                         }
+                                        "diff" -> model.loadSessionDiff(session.id)
                                         "archive" -> model.archiveSession(session.id, true)
                                         "unarchive" -> model.archiveSession(session.id, false)
                                         "delete" -> confirmDelete = true
@@ -898,6 +901,61 @@ private fun SessionRow(
             }
         }
     }
+    }
+
+    model.sessionDiff?.let { files ->
+        AppDialog(
+            onDismissRequest = { model.clearSessionDiff() },
+            title = { Text("会话改动", style = MiuixTheme.textStyles.title3) },
+            text = {
+                Column {
+                    if (files.isEmpty()) {
+                        Text(
+                            "本轮没有文件改动",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    files.forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                when (f.status) {
+                                    "added" -> "A"
+                                    "deleted" -> "D"
+                                    else -> "M"
+                                },
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.width(18.dp),
+                            )
+                            Text(
+                                f.file,
+                                style = MiuixTheme.textStyles.footnote1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "+${f.additions} −${f.deletions}",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { model.clearSessionDiff() },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("关闭", style = MiuixTheme.textStyles.button)
+                }
+            },
+        )
     }
 
     model.sessionStats?.let { stats ->

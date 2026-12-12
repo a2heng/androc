@@ -498,6 +498,12 @@ class OcClient(
         unwrapObject(get("/api/experimental/session/$sessionID/context/usage"))
             ?.let(ContextUsage::from)
 
+    /** 本轮会话改动的文件与补丁。 */
+    suspend fun sessionDiff(id: String): List<VcsDiffFile> =
+        unwrapArray(get("/api/session/$id/diff")).mapNotNull { item ->
+            (item as? JsonObject)?.let { parseVcsDiffFile(it) }
+        }
+
     /** 会话统计：数量、步骤、token、花费、活跃天数。 */
     suspend fun sessionStats(): SessionStats? =
         unwrapObject(get("/api/experimental/session/stats"))?.let(SessionStats::from)

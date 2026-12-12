@@ -828,6 +828,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         sessionStats = null
     }
 
+    var sessionDiff by mutableStateOf<List<VcsDiffFile>?>(null)
+        private set
+    var sessionDiffLoading by mutableStateOf(false)
+        private set
+
+    fun loadSessionDiff(id: String? = current?.id) {
+        val sid = id ?: return
+        val c = client ?: return
+        if (sessionDiffLoading) return
+        sessionDiffLoading = true
+        viewModelScope.launch {
+            try {
+                sessionDiff = withContext(Dispatchers.IO) { c.sessionDiff(sid) }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                sessionDiffLoading = false
+            }
+        }
+    }
+
+    fun clearSessionDiff() {
+        sessionDiff = null
+    }
+
     /** 当前打开的缓存详情页（会话列表或对话标题里的命中率胶囊共用） */
     var cacheTarget by mutableStateOf<SessionInfo?>(null)
         private set
