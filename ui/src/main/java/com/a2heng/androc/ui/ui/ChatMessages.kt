@@ -114,10 +114,15 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
 
     val out = mutableListOf<MsgRun>()
     var run = mutableListOf<Msg>()
+    var runParts = 0
+    // 一个 run 里的卡片是一次性全部组合的（LazyColumn 只虚拟化到 run）；
+    // 不设上限时一个很长的回复会变成一个巨大的 item，滑动就卡。
+    val maxRunParts = 80
     fun flush() {
         if (run.isNotEmpty()) {
             out += MsgRun(run)
             run = mutableListOf()
+            runParts = 0
         }
     }
     for (msg in messages) {
@@ -125,7 +130,10 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
         // 正文后面的卡片继续和下一批卡片共用同一个行流，不会被拆成两段
         val plain = msg.isAssistant && msg.error == null
         if (plain) {
+            val cost = msg.parts.size.coerceAtLeast(1)
+            if (run.isNotEmpty() && runParts + cost > maxRunParts) flush()
             run += msg
+            runParts += cost
         } else {
             flush()
             out += MsgRun(listOf(msg))
@@ -135,22 +143,23 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
     return out
 }
 
-/**
- * 「无」档的汇总：按时间顺序分段。
- * 连续的工具合成「使用 …」，模型正文单独成段「输出：…」，
- * 这样「用几个工具 → 输出 → 再用几个工具 → 再输出」都能保留下来。
- */
-private fun summaryLines(parts: List<Part>, text: String): List<String> {
-    val out = mutableListOf<String>()
+/** 「无」档的一段：正文按 Markdown 正常渲染，工具/思考折成一行小字。 */
+private sealed interface NoneSegment {
+    data class Body(val text: String) : NoneSegment
+    data class Info(val text: String) : NoneSegment
+}
+
+private fun noneSegments(parts: List<Part>, text: String): List<NoneSegment> {
+    val out = mutableListOf<NoneSegment>()
     val tools = mutableListOf<String>()
     var think = 0
     fun flush() {
         if (think > 0) {
-            out += "思考 ×$think"
+            out += NoneSegment.Info("思考 ×$think")
             think = 0
         }
         if (tools.isNotEmpty()) {
-            out += "使用 " + tools.joinToString("、")
+            out += NoneSegment.Info("使用 " + tools.joinToString("、"))
             tools.clear()
         }
     }
@@ -166,36 +175,30 @@ private fun summaryLines(parts: List<Part>, text: String): List<String> {
             }
             is Part.Text -> if (it.text.isNotBlank()) {
                 flush()
-                val line = it.text.lineSequence().firstOrNull { l -> l.isNotBlank() }?.trim().orEmpty()
-                if (line.isNotBlank()) out += "输出：" + line.take(80) + if (line.length > 80) "…" else ""
+                out += NoneSegment.Body(it.text.trim())
             }
         }
     }
     flush()
-    if (out.isEmpty() && text.isNotBlank()) {
-        val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (line.isNotBlank()) out += "输出：" + line.take(80) + if (line.length > 80) "…" else ""
-    }
+    if (out.isEmpty() && text.isNotBlank()) out += NoneSegment.Body(text.trim())
     return out
 }
 
 @Composable
-private fun CapsuleSummary(lines: List<String>) {
-    if (lines.isEmpty()) return
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        lines.forEach { line ->
-            // 模型的输出是正文，尺寸和「小/中/大」里的正文一致；工具/思考统计才是小字
-            val output = line.startsWith("输出：")
-            top.yukonga.miuix.kmp.basic.Text(
-                line,
-                style = if (output) MiuixTheme.textStyles.body2
-                else MiuixTheme.textStyles.footnote2,
-                color = if (output) MiuixTheme.colorScheme.onSurface
-                else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+private fun NoneSummary(segments: List<NoneSegment>) {
+    if (segments.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        segments.forEach {
+            when (it) {
+                // 和小/中/大一样走 Markdown 正文
+                is NoneSegment.Body -> AssistantTextBlock(it.text)
+                is NoneSegment.Info -> top.yukonga.miuix.kmp.basic.Text(
+                    it.text,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
         }
     }
 }
@@ -465,7 +468,7 @@ internal fun MessageItem(
     }
     // 「无」档：不画任何胶囊，只给一行数量汇总
     if (detail == "none" && msg.error == null && !msg.isUser) {
-        CapsuleSummary(summaryLines(msg.parts, msg.text))
+        NoneSummary(noneSegments(msg.parts, msg.text))
         return
     }
     if (msg.isUser) {
@@ -650,8 +653,8 @@ internal fun AssistantRunItem(
     // 「无」档：整段只留一行数量汇总
     if (detail == "none") {
         val chronological = messages.reversed()
-        CapsuleSummary(
-            summaryLines(
+        NoneSummary(
+            noneSegments(
                 chronological.flatMap { it.parts },
                 chronological.joinToString("\n") { it.text },
             ),
