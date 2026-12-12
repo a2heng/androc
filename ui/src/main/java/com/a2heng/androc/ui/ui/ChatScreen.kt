@@ -1367,30 +1367,33 @@ private fun ChatComposer(
                 }
                 AnimatedVisibility(
                     visible = actionsOpen,
+                    // 宽度跟着动画展开/收起：只做淡入淡出的话，图标的位置会瞬间出现/消失，
+                    // 输入框宽度也跟着瞬移，看起来就是「突然」和高度跳动。
                     enter = androidx.compose.animation.fadeIn(
-                        animationSpec = tween(durationMillis = 110),
-                    ) + androidx.compose.animation.scaleIn(
-                        initialScale = 0.92f,
+                        animationSpec = tween(durationMillis = 140),
+                    ) + androidx.compose.animation.expandHorizontally(
+                        expandFrom = Alignment.Start,
                         animationSpec = tween(
-                            durationMillis = 140,
+                            durationMillis = 200,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing,
                         ),
                     ),
                     exit = androidx.compose.animation.fadeOut(
-                        animationSpec = tween(durationMillis = 90),
-                    ) + androidx.compose.animation.scaleOut(
-                        targetScale = 0.92f,
+                        animationSpec = tween(durationMillis = 110),
+                    ) + androidx.compose.animation.shrinkHorizontally(
+                        shrinkTowards = Alignment.Start,
                         animationSpec = tween(
-                            durationMillis = 100,
+                            durationMillis = 170,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing,
                         ),
                     ),
                 ) {
                     Row(
-                        Modifier.padding(start = 10.dp),
+                        Modifier.padding(start = 2.dp).clipToBounds(),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // 只有图标、没有可见的框：按钮外框尽量小，压缩的只是四周的 pad
                         ComposerAction(MiuixIcons.Symbol.Image, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
                         ComposerAction(MiuixIcons.Symbol.File, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
                         ComposerAction(MiuixIcons.Symbol.Install, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
@@ -1921,7 +1924,9 @@ private fun ComposerAction(
     tint: Color,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+    // 34dp：比输入框的 42dp 矮，展开时不会把整行挤高（高度跳动就是这么来的）；
+    // 图标已经是 23~26dp，剩下的只是很小的 pad。
+    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
         Symbol(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size.dp))
     }
 }
