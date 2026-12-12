@@ -531,6 +531,11 @@ class OcClient(
         post("/api/session/$id/move", buildJsonObject { put("directory", JsonPrimitive(directory)) })
     }
 
+    /** 告诉服务端：这次 idle 已经看过了。 */
+    suspend fun markViewed(id: String, idle: Long) {
+        post("/api/session/$id/view", buildJsonObject { put("idle", JsonPrimitive(idle)) })
+    }
+
     suspend fun setModel(sessionID: String, model: ModelRef) {
         post(
             "/api/session/$sessionID/model",

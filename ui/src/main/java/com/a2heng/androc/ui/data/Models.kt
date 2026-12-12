@@ -120,6 +120,8 @@ data class SessionInfo(
     val revertMessageID: String = "",
     /** 归档时间；非空表示已归档。 */
     val archivedAt: Long? = null,
+    /** 最近一次执行结束时间；用于告诉服务端「这条已经看过了」。 */
+    val idleAt: Long = 0,
 ) {
     val busy: Boolean get() = busySince > 0
     val archived: Boolean get() = archivedAt != null
@@ -145,6 +147,7 @@ data class SessionInfo(
                 revertMessageID = o.obj("revert")?.str("messageID").orEmpty(),
                 // long() 对缺失字段返回 0，不能直接用来判断「有没有归档」
                 archivedAt = (time?.get("archived") as? JsonPrimitive)?.longOrNull,
+                idleAt = time?.long("idle") ?: 0,
             )
         }
     }

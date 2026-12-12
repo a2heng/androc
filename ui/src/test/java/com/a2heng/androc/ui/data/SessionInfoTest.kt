@@ -15,8 +15,9 @@ class SessionInfoTest {
 
     @Test
     fun `archived timestamp is parsed from time`() {
-        val s = parse("""{"id":"ses_1","title":"t","time":{"created":1,"updated":2,"archived":3}}""")
+        val s = parse("""{"id":"ses_1","title":"t","time":{"created":1,"updated":2,"archived":3,"idle":4}}""")
         assertEquals(3L, s.archivedAt)
+        assertEquals(4L, s.idleAt)
         assertTrue(s.archived)
     }
 

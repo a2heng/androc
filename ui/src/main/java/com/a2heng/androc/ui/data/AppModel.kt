@@ -2018,6 +2018,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 loadForms(session.id)
                 loadInbox()
                 loadGoal(session.id, session.directory)
+                // 已结束且不是运行中：把这次 idle 标记为已查看
+                if (!session.busy && session.idleAt > 0) {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            client?.markViewed(session.id, session.idleAt)
+                        }
+                    }
+                }
             }
         }
     }
