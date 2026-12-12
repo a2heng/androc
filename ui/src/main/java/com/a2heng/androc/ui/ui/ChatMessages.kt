@@ -565,7 +565,7 @@ private fun PartsMasonry(
 ) {
     // 多个分组（正文/网格段）必须有 Column 容器，否则会全部叠在同一个位置
     Column(Modifier.fillMaxWidth()) {
-    entryGroups(entries).forEach { group ->
+    remember(entries) { entryGroups(entries) }.forEach { group ->
         val text = group.text
         if (group.fullWidth) {
             group.entries.forEach { entry ->
@@ -663,7 +663,8 @@ internal fun AssistantRunItem(
     }
     // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，
     // 后面的卡自动补进前面的空位。
-    val entries = buildList {
+    val entries = remember(messages) {
+        buildList {
         messages.reversed().forEach { msg ->
             msg.parts.forEach {
                 // 模型隐藏思考时 text 为空：不占位、不画空白思考胶囊
@@ -674,6 +675,7 @@ internal fun AssistantRunItem(
             if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
                 add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
             }
+        }
         }
     }
     PartsMasonry(

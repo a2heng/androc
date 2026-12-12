@@ -218,7 +218,9 @@ private fun CompactPartChip(
             Row(Modifier.fillMaxSize()) {
                 // 纯内容：每行按源文本裁切，不自动换行；只有第一行给左侧图标留位
                 // 头部实际只有一行时，把空出来的行让给预览（中 1+4、大 1+6…）
-                val headList = if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
+                val headList = remember(head, headLines, split) {
+                    if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
+                }
                 val effectivePreview = if (split && head.isBlank()) {
                     // 头部还没内容：留白按约定行数算，预览只拿自己的行数
                     previewLines
@@ -226,10 +228,12 @@ private fun CompactPartChip(
                     previewLines + ((if (split) headLines else 0) - headList.size).coerceAtLeast(0)
                 }
                 // 胶囊里去掉所有空行，并按显示行的最小缩进整体左移；详情卡仍是原始内容
-                val previewList = dedentLines(
-                    preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
-                    diff = diff,
-                )
+                val previewList = remember(preview, diff, effectivePreview) {
+                    dedentLines(
+                        preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
+                        diff = diff,
+                    )
+                }
                 // 前两行在图标右侧，之后的正文回到整宽
                 val headOccupied = when {
                     !split -> 0
@@ -373,23 +377,23 @@ private fun ClipPreviewLine(
         diff && text.startsWith("@@") -> if (dark) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFF1D7FA6)
         else -> MiuixTheme.colorScheme.onSurface.copy(alpha = alpha)
     }
-    Box(Modifier.fillMaxWidth().height(lineStep).padding(start = startPad).clipToBounds()) {
-        Text(
-            text,
-            style = MiuixTheme.textStyles.footnote2.copy(
-                // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-            ),
-            fontFamily = FontFamily.Monospace,
-            fontSize = if (title) 14.sp else 12.5.sp,
-            fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
-            lineHeight = if (title) 17.sp else 16.sp,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
-    }
+    // 不再套一层 Box：每行少一个布局节点
+    Text(
+        text,
+        style = MiuixTheme.textStyles.footnote2.copy(
+            // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        ),
+        fontFamily = FontFamily.Monospace,
+        fontSize = if (title) 14.sp else 12.5.sp,
+        fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
+        lineHeight = if (title) 17.sp else 16.sp,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        modifier = Modifier.fillMaxWidth().height(lineStep).padding(start = startPad).clipToBounds(),
+    )
 }
 
 /**
