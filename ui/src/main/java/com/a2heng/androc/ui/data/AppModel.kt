@@ -2520,6 +2520,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun archiveSession(id: String, archived: Boolean) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.archiveSession(id, archived) }
+                refreshSessions()
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
     fun deleteSession(id: String) {
         val c = client ?: return
         viewModelScope.launch {

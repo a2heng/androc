@@ -118,8 +118,11 @@ data class SessionInfo(
     val outcome: String? = null,
     /** 已暂存（但还没提交）的回退边界；非空时这条及之后的消息在 UI 里隐藏。 */
     val revertMessageID: String = "",
+    /** 归档时间；非空表示已归档。 */
+    val archivedAt: Long? = null,
 ) {
     val busy: Boolean get() = busySince > 0
+    val archived: Boolean get() = archivedAt != null
     val shortTitle: String get() = title.ifBlank { "未命名会话" }
 
     companion object {
@@ -140,6 +143,7 @@ data class SessionInfo(
                 busySince = time?.long("busy") ?: 0,
                 outcome = o.str("outcome"),
                 revertMessageID = o.obj("revert")?.str("messageID").orEmpty(),
+                archivedAt = time?.long("archived"),
             )
         }
     }

@@ -505,6 +505,10 @@ class OcClient(
         patch("/api/session/$id", buildJsonObject { put("title", JsonPrimitive(title)) })
     }
 
+    suspend fun archiveSession(id: String, archived: Boolean) {
+        patch("/api/session/$id", buildJsonObject { put("archived", JsonPrimitive(archived)) })
+    }
+
     suspend fun setModel(sessionID: String, model: ModelRef) {
         post(
             "/api/session/$sessionID/model",

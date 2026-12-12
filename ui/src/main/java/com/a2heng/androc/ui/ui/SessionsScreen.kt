@@ -75,6 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.FrequentlyUsed
 import top.yukonga.miuix.kmp.icon.symbol.Pin
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -97,11 +98,13 @@ fun SessionsScreen(
     val grouped = model.sessionsGroupByFolder
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val list = remember(model.sessions, query) {
+    val list = remember(model.sessions, query, showArchived) {
+        val base = if (showArchived) model.sessions else model.sessions.filterNot { it.archived }
         val q = query.trim().lowercase()
-        if (q.isEmpty()) model.sessions
-        else model.sessions.filter {
+        if (q.isEmpty()) base
+        else base.filter {
             it.title.lowercase().contains(q) || it.directory.lowercase().contains(q) ||
                 it.agent.lowercase().contains(q)
         }
@@ -281,6 +284,7 @@ fun SessionsScreen(
                             if (firstVisible > 3) add("files" to "文件")
                             if (firstVisible > 4) add("terminal" to "终端")
                             if (firstVisible > 5) add("settings" to "设置")
+                            add("archived" to if (showArchived) "隐藏已归档" else "显示已归档")
                         }
                         val moreIcons = mapOf(
                             "time" to MiuixIcons.Symbol.Waiting,
@@ -290,6 +294,7 @@ fun SessionsScreen(
                             "files" to MiuixIcons.Symbol.Folder,
                             "terminal" to MiuixIcons.Symbol.Install,
                             "settings" to MiuixIcons.Symbol.Settings,
+                            "archived" to MiuixIcons.Symbol.File,
                         )
                         Box {
                             TopBarCircle(MiuixIcons.Symbol.More, "更多") { showMore = true }
@@ -316,6 +321,7 @@ fun SessionsScreen(
                                                     "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
                                                     "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
                                                     "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
+                                                    "archived" -> showArchived = !showArchived
                                                 }
                                             },
                                         )
@@ -776,12 +782,15 @@ private fun SessionRow(
                 if (hotActive) add("unpin" to "取消置顶")
                 add("rename" to "重命名")
                 add("fork" to "分叉会话")
+                add(if (session.archived) "unarchive" to "恢复会话" else "archive" to "归档")
                 add("delete" to "删除")
             }
             val rowIcons = buildMap {
                 if (hotActive) put("unpin", MiuixIcons.Symbol.Pin)
                 put("rename", MiuixIcons.Symbol.Edit)
                 put("fork", MiuixIcons.Symbol.Share)
+                put("archive", MiuixIcons.Symbol.File)
+                put("unarchive", MiuixIcons.Symbol.File)
                 put("delete", MiuixIcons.Symbol.Delete)
             }
             Box {
@@ -817,6 +826,8 @@ private fun SessionRow(
                                         "unpin" -> model.cancelHot(session.id)
                                         "rename" -> rename = true
                                         "fork" -> model.forkSession(session.id)
+                                        "archive" -> model.archiveSession(session.id, true)
+                                        "unarchive" -> model.archiveSession(session.id, false)
                                         "delete" -> confirmDelete = true
                                     }
                                 },
