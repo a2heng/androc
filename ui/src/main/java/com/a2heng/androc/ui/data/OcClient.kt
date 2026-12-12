@@ -493,6 +493,11 @@ class OcClient(
 
     suspend fun deleteSession(id: String) = delete("/api/session/$id")
 
+    /** 当前会话的上下文占用明细（实验性接口，字段缺失时按 0 处理）。 */
+    suspend fun contextUsage(sessionID: String): ContextUsage? =
+        unwrapObject(get("/api/experimental/session/$sessionID/context/usage"))
+            ?.let(ContextUsage::from)
+
     /** 从某个会话分叉；before 为空表示复制完整历史。 */
     suspend fun forkSession(id: String, before: String? = null): SessionInfo? {
         val body = buildJsonObject {

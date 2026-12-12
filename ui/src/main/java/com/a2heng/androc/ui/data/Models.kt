@@ -151,6 +151,50 @@ data class SessionInfo(
 }
 
 // ---------------------------------------------------------------------------
+// 上下文用量（/api/experimental/session/:id/context/usage）
+// ---------------------------------------------------------------------------
+
+data class ContextBucket(val id: String, val tokens: Long, val count: Int)
+
+data class ContextUsage(
+    val estimatedTotal: Long,
+    val limit: Long,
+    val model: String,
+    val compacted: Boolean,
+    val compactionCount: Int,
+    val buckets: List<ContextBucket>,
+    val cacheInput: Long,
+    val cacheRead: Long,
+) {
+    val percent: Double get() = if (limit <= 0) 0.0 else estimatedTotal * 100.0 / limit
+
+    companion object {
+        fun from(o: JsonObject): ContextUsage {
+            val window = o.obj("window")
+            val model = window?.obj("model")
+            val cache = o.obj("cache")?.obj("session")
+            return ContextUsage(
+                estimatedTotal = o.long("estimatedTotal"),
+                limit = window?.long("limit") ?: 0,
+                model = model?.str("modelID") ?: model?.str("id") ?: "",
+                compacted = o.bool("compacted"),
+                compactionCount = o.long("compactionCount").toInt(),
+                buckets = o.arr("buckets").mapNotNull { item ->
+                    val b = item as? JsonObject ?: return@mapNotNull null
+                    ContextBucket(
+                        id = b.str("id") ?: "",
+                        tokens = b.long("tokens"),
+                        count = b.long("count").toInt(),
+                    )
+                }.sortedByDescending { it.tokens },
+                cacheInput = cache?.long("input") ?: 0,
+                cacheRead = cache?.long("cacheRead") ?: 0,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 消息内容
 // ---------------------------------------------------------------------------
 

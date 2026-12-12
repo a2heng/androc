@@ -32,4 +32,22 @@ class SessionInfoTest {
         val s = parse("""{"id":"ses_3","location":{"directory":"/x\\y"},"time":{}}""")
         assertEquals("/x/y", s.directory)
     }
+
+    @Test
+    fun `context usage parses window, buckets and cache`() {
+        val u = ContextUsage.from(
+            Json.parseToJsonElement(
+                """{"estimatedTotal":1234,"window":{"limit":10000,"model":{"modelID":"m"}},
+                   "compacted":false,"compactionCount":2,
+                   "buckets":[{"id":"chat","tokens":100,"count":1},
+                              {"id":"files","tokens":900,"count":3}],
+                   "cache":{"session":{"input":5,"cacheRead":7}}}""",
+            ).jsonObject,
+        )
+        assertEquals(1234L, u.estimatedTotal)
+        assertEquals(10000L, u.limit)
+        assertEquals("m", u.model)
+        assertEquals(listOf("files", "chat"), u.buckets.map { it.id })
+        assertEquals(7L, u.cacheRead)
+    }
 }

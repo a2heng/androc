@@ -114,6 +114,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.derivedStateOf
@@ -126,6 +127,7 @@ import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.Attachment
 import com.a2heng.androc.ui.data.CommandInfo
+import com.a2heng.androc.ui.data.ContextUsage
 import com.a2heng.androc.ui.data.FormField
 import com.a2heng.androc.ui.data.FormInfo
 import com.a2heng.androc.ui.data.Msg
@@ -576,6 +578,7 @@ fun ChatScreen(
                     onUsage = { showUsage = true },
                     contextPct = contextPct,
                     contextColor = contextColor,
+                    onContext = { model.loadContextUsage() },
                     onToggleDetail = {
                         model.updateDetailLevel(nextDetailLevel(model.detailLevel))
                     },
@@ -962,6 +965,10 @@ fun ChatScreen(
 
     if (showUsage) {
         GoUsageSheet(model = model, onDismiss = { showUsage = false })
+    }
+
+    model.contextUsage?.let { usage ->
+        ContextUsageDialog(usage) { model.clearContextUsage() }
     }
 
     pendingForms.firstOrNull()?.let { form ->
@@ -1602,6 +1609,7 @@ private fun ChatStatusBar(
     onUsage: () -> Unit = {},
     contextPct: Double?,
     contextColor: Color,
+    onContext: () -> Unit = {},
     onToggleDetail: () -> Unit,
     onGit: () -> Unit,
     onCache: () -> Unit,
@@ -1613,7 +1621,7 @@ private fun ChatStatusBar(
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor)
+        StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor, onClick = onContext)
         StatusChip2("命中", hitLabel, hitColor, onClick = onCache)
         StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = onToggleDetail)
         StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
@@ -2062,6 +2070,101 @@ private fun SmallScrollToBottom(modifier: Modifier = Modifier, onClick: () -> Un
             tint = MiuixTheme.colorScheme.onPrimary,
         )
     }
+}
+
+/** 上下文占用的分桶名（服务端 id → 中文）。 */
+private fun contextBucketLabel(id: String): String = when (id) {
+    "codemode" -> "代码模式"
+    "files" -> "文件"
+    "shell" -> "终端"
+    "agents" -> "代理"
+    "agents_global" -> "全局代理"
+    "agents_local" -> "项目代理"
+    "media" -> "媒体"
+    "compaction" -> "压缩"
+    "notices" -> "提示"
+    "skills" -> "技能"
+    "mcp" -> "MCP"
+    "cm_catalog" -> "命令目录"
+    "baseline" -> "基础"
+    "reasoning" -> "思考"
+    "chat" -> "对话"
+    else -> id
+}
+
+@Composable
+private fun ContextUsageDialog(usage: ContextUsage, onDismiss: () -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("上下文用量", style = MiuixTheme.textStyles.title3) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    "${formatTokens(usage.estimatedTotal)} / ${formatTokens(usage.limit)}" +
+                        " · " + String.format(java.util.Locale.getDefault(), "%.1f%%", usage.percent),
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                if (usage.model.isNotBlank()) {
+                    Text(
+                        usage.model,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                usage.buckets.forEach { bucket ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            contextBucketLabel(bucket.id),
+                            style = MiuixTheme.textStyles.footnote1,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            formatTokens(bucket.tokens),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        )
+                        Text(
+                            "${bucket.count} 项",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(52.dp),
+                        )
+                    }
+                }
+                if (usage.compactionCount > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "已压缩 ${usage.compactionCount} 次",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "缓存读 ${formatTokens(usage.cacheRead)} · 输入 ${formatTokens(usage.cacheInput)}",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        },
+        confirmButton = {
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onDismiss,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                Text("关闭", style = MiuixTheme.textStyles.button)
+            }
+        },
+        contentHeight = 360.dp,
+    )
 }
 
 /** 选一张图 -> 最长边压到 1600px -> JPEG 85 -> inline base64（opencode 的 files[].uri）。 */

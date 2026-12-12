@@ -756,6 +756,32 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cacheDetailError = null
     }
 
+    // ---- 上下文用量 ---------------------------------------------------------
+    var contextUsage by mutableStateOf<ContextUsage?>(null)
+        private set
+    var contextUsageLoading by mutableStateOf(false)
+        private set
+
+    fun loadContextUsage(sessionID: String? = current?.id) {
+        val id = sessionID ?: return
+        val c = client ?: return
+        if (contextUsageLoading) return
+        contextUsageLoading = true
+        viewModelScope.launch {
+            try {
+                contextUsage = withContext(Dispatchers.IO) { c.contextUsage(id) }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                contextUsageLoading = false
+            }
+        }
+    }
+
+    fun clearContextUsage() {
+        contextUsage = null
+    }
+
     /** 当前打开的缓存详情页（会话列表或对话标题里的命中率胶囊共用） */
     var cacheTarget by mutableStateOf<SessionInfo?>(null)
         private set
