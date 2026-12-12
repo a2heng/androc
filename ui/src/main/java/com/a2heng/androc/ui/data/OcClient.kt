@@ -503,6 +503,10 @@ class OcClient(
         unwrapObject(get("/api/experimental/session/$sessionID/context/raw"))
             ?.let(ContextRaw::from)
 
+    /** 导出完整会话转录（JSON 文本）。 */
+    suspend fun exportSession(id: String): String? =
+        unwrapObject(get("/api/experimental/session/$id/export"))?.toString()
+
     /** 从某个会话分叉；before 为空表示复制完整历史。 */
     suspend fun forkSession(id: String, before: String? = null): SessionInfo? {
         val body = buildJsonObject {

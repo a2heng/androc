@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -692,6 +693,8 @@ private fun SessionRow(
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // 边框跟「活跃」一致：刚结束的会话在宽限期内仍然高亮，不会一停就没边框
     val active = model.isHot(session.id, nowMs)
     // 真正在跑的时候取消置顶没有意义（它仍然在跑），只有「已结束但还算活跃」时才提供
@@ -782,6 +785,7 @@ private fun SessionRow(
                 if (hotActive) add("unpin" to "取消置顶")
                 add("rename" to "重命名")
                 add("fork" to "分叉会话")
+                add("export" to "导出会话")
                 add(if (session.archived) "unarchive" to "恢复会话" else "archive" to "归档")
                 add("delete" to "删除")
             }
@@ -789,6 +793,7 @@ private fun SessionRow(
                 if (hotActive) put("unpin", MiuixIcons.Symbol.Pin)
                 put("rename", MiuixIcons.Symbol.Edit)
                 put("fork", MiuixIcons.Symbol.Share)
+                put("export", MiuixIcons.Symbol.File)
                 put("archive", MiuixIcons.Symbol.File)
                 put("unarchive", MiuixIcons.Symbol.File)
                 put("delete", MiuixIcons.Symbol.Delete)
@@ -826,6 +831,11 @@ private fun SessionRow(
                                         "unpin" -> model.cancelHot(session.id)
                                         "rename" -> rename = true
                                         "fork" -> model.forkSession(session.id)
+                                        "export" -> scope.launch {
+                                            model.exportSession(session.id)?.let {
+                                                shareText(context, it, "session-${session.id}")
+                                            }
+                                        }
                                         "archive" -> model.archiveSession(session.id, true)
                                         "unarchive" -> model.archiveSession(session.id, false)
                                         "delete" -> confirmDelete = true

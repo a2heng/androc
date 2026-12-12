@@ -2540,6 +2540,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 导出会话转录；失败返回 null 并记到 lastError。 */
+    suspend fun exportSession(id: String): String? {
+        val c = client ?: return null
+        return try {
+            withContext(Dispatchers.IO) { c.exportSession(id) }
+        } catch (e: Exception) {
+            lastError = friendlyError(e.message)
+            null
+        }
+    }
+
     /** 分叉会话：完整复制历史到新会话并打开它。 */
     fun forkSession(id: String) {
         val c = client ?: return
