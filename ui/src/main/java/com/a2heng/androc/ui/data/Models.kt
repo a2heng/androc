@@ -194,6 +194,37 @@ data class ContextUsage(
     }
 }
 
+data class ContextRawPart(
+    val index: Int,
+    val slot: String,
+    val role: String,
+    val title: String,
+    val tokens: Long,
+)
+
+data class ContextRaw(
+    val measuredPrompt: Long,
+    val source: String,
+    val parts: List<ContextRawPart>,
+) {
+    companion object {
+        fun from(o: JsonObject): ContextRaw = ContextRaw(
+            measuredPrompt = o.long("measuredPrompt"),
+            source = o.str("source") ?: "",
+            parts = o.arr("parts").mapNotNull { item ->
+                val p = item as? JsonObject ?: return@mapNotNull null
+                ContextRawPart(
+                    index = p.long("index").toInt(),
+                    slot = p.str("slot") ?: "",
+                    role = p.str("role") ?: "",
+                    title = p.str("title") ?: "",
+                    tokens = p.long("tokens"),
+                )
+            },
+        )
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 消息内容
 // ---------------------------------------------------------------------------

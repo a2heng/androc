@@ -498,6 +498,11 @@ class OcClient(
         unwrapObject(get("/api/experimental/session/$sessionID/context/usage"))
             ?.let(ContextUsage::from)
 
+    /** 上下文原文：system / tools / messages 的逐段占用。 */
+    suspend fun contextRaw(sessionID: String): ContextRaw? =
+        unwrapObject(get("/api/experimental/session/$sessionID/context/raw"))
+            ?.let(ContextRaw::from)
+
     /** 从某个会话分叉；before 为空表示复制完整历史。 */
     suspend fun forkSession(id: String, before: String? = null): SessionInfo? {
         val body = buildJsonObject {

@@ -50,4 +50,18 @@ class SessionInfoTest {
         assertEquals(listOf("files", "chat"), u.buckets.map { it.id })
         assertEquals(7L, u.cacheRead)
     }
+
+    @Test
+    fun `context raw parses parts`() {
+        val r = ContextRaw.from(
+            Json.parseToJsonElement(
+                """{"measuredPrompt":99,"source":"live","parts":[
+                   {"index":0,"slot":"system","role":"system","title":"base","tokens":10}]}""",
+            ).jsonObject,
+        )
+        assertEquals(99L, r.measuredPrompt)
+        assertEquals(1, r.parts.size)
+        assertEquals("system", r.parts[0].slot)
+        assertEquals(10L, r.parts[0].tokens)
+    }
 }

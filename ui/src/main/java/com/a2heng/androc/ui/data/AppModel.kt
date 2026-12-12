@@ -778,8 +778,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var contextRaw by mutableStateOf<ContextRaw?>(null)
+        private set
+    var contextRawLoading by mutableStateOf(false)
+        private set
+
+    fun loadContextRaw(sessionID: String? = current?.id) {
+        val id = sessionID ?: return
+        val c = client ?: return
+        if (contextRawLoading) return
+        contextRawLoading = true
+        viewModelScope.launch {
+            try {
+                contextRaw = withContext(Dispatchers.IO) { c.contextRaw(id) }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                contextRawLoading = false
+            }
+        }
+    }
+
     fun clearContextUsage() {
         contextUsage = null
+        contextRaw = null
     }
 
     /** 当前打开的缓存详情页（会话列表或对话标题里的命中率胶囊共用） */

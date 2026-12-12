@@ -968,7 +968,12 @@ fun ChatScreen(
     }
 
     model.contextUsage?.let { usage ->
-        ContextUsageDialog(usage) { model.clearContextUsage() }
+        ContextUsageDialog(
+            usage = usage,
+            raw = model.contextRaw,
+            rawLoading = model.contextRawLoading,
+            onLoadRaw = { model.loadContextRaw() },
+        ) { model.clearContextUsage() }
     }
 
     pendingForms.firstOrNull()?.let { form ->
@@ -2093,7 +2098,15 @@ private fun contextBucketLabel(id: String): String = when (id) {
 }
 
 @Composable
-private fun ContextUsageDialog(usage: ContextUsage, onDismiss: () -> Unit) {
+private fun ContextUsageDialog(
+    usage: ContextUsage,
+    raw: com.a2heng.androc.ui.data.ContextRaw?,
+    rawLoading: Boolean,
+    onLoadRaw: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // 打开明细时顺带取一次原文，和分桶数据一起展示
+    LaunchedEffect(Unit) { onLoadRaw() }
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("上下文用量", style = MiuixTheme.textStyles.title3) },
@@ -2153,6 +2166,51 @@ private fun ContextUsageDialog(usage: ContextUsage, onDismiss: () -> Unit) {
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+                Spacer(Modifier.height(10.dp))
+                top.yukonga.miuix.kmp.basic.HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "原文 · ${formatTokens(raw?.measuredPrompt ?: 0)} tokens",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                if (raw == null) {
+                    if (rawLoading) {
+                        Text(
+                            "正在读取…",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                } else {
+                    raw.parts.forEach { p ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${p.slot} · ${p.role}",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.width(96.dp),
+                            )
+                            Text(
+                                p.title,
+                                style = MiuixTheme.textStyles.footnote2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                formatTokens(p.tokens),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
