@@ -19,7 +19,7 @@ import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Wlan
+import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -42,8 +42,9 @@ fun ServerMenu(
             put(
                 item.url,
                 when (item.kind) {
+                    // 三种来源一眼分清：本机 = 手机，局域网 = 路由器，远程 = 云
                     ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
-                    ConnectionKind.Lan -> MiuixIcons.Symbol.Wlan
+                    ConnectionKind.Lan -> MiuixIcons.Symbol.Router
                     ConnectionKind.Local -> MiuixIcons.Symbol.Phone
                 },
             )
