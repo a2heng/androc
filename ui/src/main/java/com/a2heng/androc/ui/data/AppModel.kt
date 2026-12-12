@@ -2816,6 +2816,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 sending = true
                 scheduleReload()
             }
+            // 2.5 起 session.idle 已废弃，运行状态走 session.status（idle/busy/retry）。
+            "session.status" -> {
+                when (data.obj("status")?.str("type")) {
+                    "idle" -> {
+                        sending = false
+                        liveReasoningActive = false
+                        applyActiveIds(activeIds - sid)
+                        statusLine = ""
+                        updateNetworkState(null)
+                        clearTurnErrors()
+                        scheduleReload(immediate = true)
+                        refreshSessions()
+                    }
+                    "busy" -> {
+                        sending = true
+                        applyActiveIds(activeIds + sid)
+                    }
+                    "retry" -> scheduleReload(immediate = true)
+                }
+            }
             "session.tool.input.started" -> {
                 statusLine = "准备工具 ${data.str("name") ?: ""}"
                 scheduleReload(immediate = true)
