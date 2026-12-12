@@ -135,29 +135,55 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
     return out
 }
 
-/** 「无」档的一行汇总：几次思考、几次编辑、几次终端…… */
-private fun summaryText(parts: List<Part>, text: String): String {
-    val counts = LinkedHashMap<String, Int>()
-    fun bump(key: String) {
-        counts[key] = (counts[key] ?: 0) + 1
+/**
+ * 「无」档的汇总：按时间顺序分段。
+ * 连续的工具合成「使用 …」，模型正文单独成段「输出：…」，
+ * 这样「用几个工具 → 输出 → 再用几个工具 → 再输出」都能保留下来。
+ */
+private fun summaryLines(parts: List<Part>, text: String): List<String> {
+    val out = mutableListOf<String>()
+    val tools = mutableListOf<String>()
+    var think = 0
+    fun flush() {
+        if (think > 0) {
+            out += "思考 ×$think"
+            think = 0
+        }
+        if (tools.isNotEmpty()) {
+            out += "使用 " + tools.joinToString("、")
+            tools.clear()
+        }
     }
     parts.forEach {
         when (it) {
-            is Part.Reasoning -> if (it.text.isNotBlank()) bump("思考")
-            is Part.Text -> if (it.text.isNotBlank()) bump("回复")
-            is Part.Tool -> bump(toolDisplayName(it.name))
+            is Part.Reasoning -> if (it.text.isNotBlank()) {
+                if (tools.isNotEmpty()) flush()
+                think++
+            }
+            is Part.Tool -> {
+                if (think > 0) flush()
+                tools += toolDisplayName(it.name)
+            }
+            is Part.Text -> if (it.text.isNotBlank()) {
+                flush()
+                val line = it.text.lineSequence().firstOrNull { l -> l.isNotBlank() }?.trim().orEmpty()
+                if (line.isNotBlank()) out += "输出：" + line.take(80) + if (line.length > 80) "…" else ""
+            }
         }
     }
-    if (counts.isEmpty() && text.isNotBlank()) bump("回复")
-    if (counts.isEmpty()) return ""
-    return counts.entries.joinToString(" · ") { "${it.value} 次${it.key}" }
+    flush()
+    if (out.isEmpty() && text.isNotBlank()) {
+        val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        if (line.isNotBlank()) out += "输出：" + line.take(80) + if (line.length > 80) "…" else ""
+    }
+    return out
 }
 
 @Composable
-private fun CapsuleSummary(text: String) {
-    if (text.isBlank()) return
+private fun CapsuleSummary(lines: List<String>) {
+    if (lines.isEmpty()) return
     top.yukonga.miuix.kmp.basic.Text(
-        text,
+        lines.joinToString("\n"),
         style = MiuixTheme.textStyles.footnote2,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -429,7 +455,7 @@ internal fun MessageItem(
     }
     // 「无」档：不画任何胶囊，只给一行数量汇总
     if (detail == "none" && msg.error == null && !msg.isUser) {
-        CapsuleSummary(summaryText(msg.parts, msg.text))
+        CapsuleSummary(summaryLines(msg.parts, msg.text))
         return
     }
     if (msg.isUser) {
@@ -613,7 +639,13 @@ internal fun AssistantRunItem(
 ) {
     // 「无」档：整段只留一行数量汇总
     if (detail == "none") {
-        CapsuleSummary(summaryText(messages.flatMap { it.parts }, messages.joinToString("\n") { it.text }))
+        val chronological = messages.reversed()
+        CapsuleSummary(
+            summaryLines(
+                chronological.flatMap { it.parts },
+                chronological.joinToString("\n") { it.text },
+            ),
+        )
         return
     }
     // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，

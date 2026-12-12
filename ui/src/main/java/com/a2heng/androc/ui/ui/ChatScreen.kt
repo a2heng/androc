@@ -2056,8 +2056,13 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
 @Composable
 private fun DetailLevelChip(model: AppModel) {
     var open by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     Box {
-        StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = { open = true })
+        StatusChip2("显示", detailLevelLabel(model.detailLevel), onClick = {
+            // 输入法开着时菜单会落到输入法区域里：先收起键盘再弹
+            keyboard?.hide()
+            open = true
+        })
         top.yukonga.miuix.kmp.overlay.OverlayListPopup(
             show = open,
             // 贴着底栏，从下往上展开
