@@ -2071,9 +2071,15 @@ private fun DetailLevelChip(model: AppModel) {
             maxHeight = 320.dp,
         ) {
             top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                listOf("none", "compact", "full", "expanded").forEach { level ->
+                listOf(
+                    "none" to "只显示数量汇总",
+                    "compact" to "紧凑两行",
+                    "full" to "标准四行",
+                    "expanded" to "完整六行",
+                ).forEach { (level, caption) ->
                     CompactMenuRow(
                         label = detailLevelLabel(level),
+                        summary = caption,
                         selected = model.detailLevel == level,
                         onClick = {
                             open = false
