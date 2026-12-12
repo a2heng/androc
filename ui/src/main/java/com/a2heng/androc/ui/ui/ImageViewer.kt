@@ -93,7 +93,9 @@ data class ImageBitmapState(val bitmap: Bitmap?, val loading: Boolean) {
  */
 @Composable
 fun rememberImageBitmapState(src: String?, maxSide: Int = 1600): ImageBitmapState {
-    val cached = remember(src, maxSide) { src?.let { cachedImage(it, maxSide) } }
+    // 没有图片（绝大多数工具卡）：不创建 state，也不启动协程
+    if (src == null) return ImageBitmapState(null, loading = false)
+    val cached = remember(src, maxSide) { cachedImage(src, maxSide) }
     var state by remember(src, maxSide) {
         mutableStateOf(ImageBitmapState(cached, loading = src != null && cached == null))
     }

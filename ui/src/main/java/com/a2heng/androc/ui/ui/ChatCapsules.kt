@@ -63,6 +63,10 @@ import com.a2heng.androc.ui.data.SessionInfo
 import com.a2heng.androc.ui.data.rateLabel
 import kotlin.math.roundToInt
 
+private val ShellTools = setOf("shell", "bash", "sh")
+private val EditTools = setOf("edit", "patch", "multiedit")
+private val SubagentTools = setOf("task", "subagent", "agent")
+
 internal fun capsuleColumns(level: String, width: androidx.compose.ui.unit.Dp): Int {
     // 小：手机两列；中/大：手机一列，宽屏（横屏/平板）按宽度自动变两列
     val target = if (level == "compact") 168.dp else 340.dp
@@ -86,7 +90,7 @@ internal fun partLines(part: Part, level: String): Int = when (part) {
     is Part.Tool -> {
         val name = part.name.lowercase()
         when {
-            name in setOf("shell", "bash", "sh") -> capsuleLines(level)
+            name in ShellTools -> capsuleLines(level)
             part.name in setOf("edit", "patch", "multiedit") -> capsuleLines(level)
             else -> capsuleLines(level)
         }
@@ -381,18 +385,20 @@ private data class CardLine(
 @Composable
 private fun ClipPreviewLines(lines: List<CardLine>, lineStep: Dp, nearPad: Dp, dark: Boolean) {
     if (lines.isEmpty()) return
+    // 卡片很窄，超长行反正会被裁掉；先截断，Text 排版就不用去 shape 整行几千个字符
+    val short = lines.map { if (it.text.length > 160) it.copy(text = it.text.take(160)) else it }
     var start = 0
-    while (start < lines.size) {
-        val first = lines[start]
+    while (start < short.size) {
+        val first = short[start]
         var end = start + 1
-        while (end < lines.size) {
-            val next = lines[end]
+        while (end < short.size) {
+            val next = short[end]
             val same = next.nearIcon == first.nearIcon && next.alpha == first.alpha &&
                 next.diff == first.diff && next.title == first.title
             if (!same) break
             end++
         }
-        ClipPreviewGroup(lines.subList(start, end), lineStep, if (first.nearIcon) nearPad else 0.dp, dark)
+        ClipPreviewGroup(short.subList(start, end), lineStep, if (first.nearIcon) nearPad else 0.dp, dark)
         start = end
     }
 }
@@ -778,22 +784,23 @@ internal fun ToolBlock(
         "running" -> Sky
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
+    val nameLower = part.name.lowercase()
     // 图标颜色：普通工具/思考统一用中性灰，运行中的 shell 主题色，错误红
     val iconTint = when {
         part.status == "error" || part.status == "failed" -> MiuixTheme.colorScheme.error
-        part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running" ->
+        nameLower in ShellTools && part.status == "running" ->
             MiuixTheme.colorScheme.primary
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
-    val runningShell = part.name.lowercase() in setOf("shell", "bash", "sh") && part.status == "running"
+    val runningShell = nameLower in ShellTools && part.status == "running"
     var backgrounded by remember(part.toolID) { mutableStateOf(false) }
     // 适中模式 Shell 正文共用 4 行：命令最多 2 行，输出拿走剩下的（1 行命令 → 3 行输出）
     var shellCmdLines by remember(part.toolID) { mutableStateOf(2) }
 
-    val isShellTool = part.name.lowercase() in setOf("shell", "bash", "sh")
-    val isEditTool = part.name in setOf("edit", "patch", "multiedit")
+    val isShellTool = nameLower in ShellTools
+    val isEditTool = part.name in EditTools
     val isWriteTool = part.name == "write"
-    val isReadTool = part.name.lowercase() == "read"
+    val isReadTool = nameLower == "read"
     val inputPath = if (isReadTool || isEditTool || isWriteTool) firstLineText(part.input) else ""
     val relPath = shortToolPath(inputPath, baseDir)
     val readRange = if (isReadTool) {
@@ -1196,8 +1203,7 @@ internal fun ToolBlock(
     }
 }
 
-internal fun isSubagentTool(name: String): Boolean =
-    name.lowercase() in setOf("task", "subagent", "agent")
+internal fun isSubagentTool(name: String): Boolean = name.lowercase() in SubagentTools
 
 internal fun toolDisplayName(name: String): String = when (name.lowercase()) {
     "read" -> "读取"
