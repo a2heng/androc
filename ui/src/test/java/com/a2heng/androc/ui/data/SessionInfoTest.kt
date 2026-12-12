@@ -53,6 +53,20 @@ class SessionInfoTest {
     }
 
     @Test
+    fun `session stats parses summary`() {
+        val s = SessionStats.from(
+            Json.parseToJsonElement(
+                """{"sessions":3,"subagents":1,"prompts":10,"steps":20,"cost":1.5,
+                   "tokens":{"input":5,"output":6},"activeDays":4,"streak":2}""",
+            ).jsonObject,
+        )
+        assertEquals(3, s.sessions)
+        assertEquals(1.5, s.cost, 0.0001)
+        assertEquals(5L, s.tokens?.input)
+        assertEquals(2, s.streak)
+    }
+
+    @Test
     fun `context raw parses parts`() {
         val r = ContextRaw.from(
             Json.parseToJsonElement(

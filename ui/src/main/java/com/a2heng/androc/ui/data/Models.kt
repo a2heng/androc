@@ -197,6 +197,30 @@ data class ContextUsage(
     }
 }
 
+data class SessionStats(
+    val sessions: Int,
+    val subagents: Int,
+    val prompts: Int,
+    val steps: Int,
+    val cost: Double,
+    val tokens: Tokens?,
+    val activeDays: Int,
+    val streak: Int,
+) {
+    companion object {
+        fun from(o: JsonObject): SessionStats = SessionStats(
+            sessions = o.long("sessions").toInt(),
+            subagents = o.long("subagents").toInt(),
+            prompts = o.long("prompts").toInt(),
+            steps = o.long("steps").toInt(),
+            cost = o.dbl("cost"),
+            tokens = Tokens.from(o.obj("tokens")),
+            activeDays = o.long("activeDays").toInt(),
+            streak = o.long("streak").toInt(),
+        )
+    }
+}
+
 data class ContextRawPart(
     val index: Int,
     val slot: String,

@@ -307,6 +307,7 @@ fun SessionsScreen(
                             if (firstVisible > 5) add("settings" to "设置")
                             add("archived" to if (showArchived) "隐藏已归档" else "显示已归档")
                             add("import" to "导入会话")
+                            add("stats" to "会话统计")
                         }
                         val moreIcons = mapOf(
                             "time" to MiuixIcons.Symbol.Waiting,
@@ -318,6 +319,7 @@ fun SessionsScreen(
                             "settings" to MiuixIcons.Symbol.Settings,
                             "archived" to MiuixIcons.Symbol.File,
                             "import" to MiuixIcons.Symbol.File,
+                            "stats" to MiuixIcons.Symbol.Data,
                         )
                         Box {
                             TopBarCircle(MiuixIcons.Symbol.More, "更多") { showMore = true }
@@ -346,6 +348,7 @@ fun SessionsScreen(
                                                     "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
                                                     "archived" -> showArchived = !showArchived
                                                     "import" -> importLauncher.launch("*/*")
+                                                    "stats" -> model.loadSessionStats()
                                                 }
                                             },
                                         )
@@ -567,6 +570,22 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(value, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 
@@ -879,6 +898,38 @@ private fun SessionRow(
             }
         }
     }
+    }
+
+    model.sessionStats?.let { stats ->
+        AppDialog(
+            onDismissRequest = { model.clearSessionStats() },
+            title = { Text("会话统计", style = MiuixTheme.textStyles.title3) },
+            text = {
+                Column {
+                    StatLine("会话", "${stats.sessions}")
+                    StatLine("子代理", "${stats.subagents}")
+                    StatLine("提问", "${stats.prompts}")
+                    StatLine("步骤", "${stats.steps}")
+                    StatLine(
+                        "Token",
+                        stats.tokens?.let {
+                            formatTokens(it.input + it.output + it.cacheRead)
+                        } ?: "—",
+                    )
+                    StatLine("花费", com.a2heng.androc.ui.data.formatCost(stats.cost))
+                    StatLine("活跃天数", "${stats.activeDays}")
+                    StatLine("连续天数", "${stats.streak}")
+                }
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { model.clearSessionStats() },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("关闭", style = MiuixTheme.textStyles.button)
+                }
+            },
+        )
     }
 
     if (moving) {

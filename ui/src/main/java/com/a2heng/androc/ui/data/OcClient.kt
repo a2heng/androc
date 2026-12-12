@@ -498,6 +498,10 @@ class OcClient(
         unwrapObject(get("/api/experimental/session/$sessionID/context/usage"))
             ?.let(ContextUsage::from)
 
+    /** 会话统计：数量、步骤、token、花费、活跃天数。 */
+    suspend fun sessionStats(): SessionStats? =
+        unwrapObject(get("/api/experimental/session/stats"))?.let(SessionStats::from)
+
     /** 上下文原文：system / tools / messages 的逐段占用。 */
     suspend fun contextRaw(sessionID: String): ContextRaw? =
         unwrapObject(get("/api/experimental/session/$sessionID/context/raw"))

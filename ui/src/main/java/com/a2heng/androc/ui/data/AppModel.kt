@@ -804,6 +804,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         contextRaw = null
     }
 
+    var sessionStats by mutableStateOf<SessionStats?>(null)
+        private set
+    var sessionStatsLoading by mutableStateOf(false)
+        private set
+
+    fun loadSessionStats() {
+        val c = client ?: return
+        if (sessionStatsLoading) return
+        sessionStatsLoading = true
+        viewModelScope.launch {
+            try {
+                sessionStats = withContext(Dispatchers.IO) { c.sessionStats() }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                sessionStatsLoading = false
+            }
+        }
+    }
+
+    fun clearSessionStats() {
+        sessionStats = null
+    }
+
     /** 当前打开的缓存详情页（会话列表或对话标题里的命中率胶囊共用） */
     var cacheTarget by mutableStateOf<SessionInfo?>(null)
         private set
