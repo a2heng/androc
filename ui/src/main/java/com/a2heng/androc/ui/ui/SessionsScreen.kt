@@ -78,6 +78,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.FrequentlyUsed
 import top.yukonga.miuix.kmp.icon.symbol.Pin
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 
@@ -774,11 +775,13 @@ private fun SessionRow(
                 // 只有「活跃」（正在跑或刚结束还在宽限期内、且没被手动取消）时才提供取消置顶
                 if (hotActive) add("unpin" to "取消置顶")
                 add("rename" to "重命名")
+                add("fork" to "分叉会话")
                 add("delete" to "删除")
             }
             val rowIcons = buildMap {
                 if (hotActive) put("unpin", MiuixIcons.Symbol.Pin)
                 put("rename", MiuixIcons.Symbol.Edit)
+                put("fork", MiuixIcons.Symbol.Share)
                 put("delete", MiuixIcons.Symbol.Delete)
             }
             Box {
@@ -813,6 +816,7 @@ private fun SessionRow(
                                     when (value) {
                                         "unpin" -> model.cancelHot(session.id)
                                         "rename" -> rename = true
+                                        "fork" -> model.forkSession(session.id)
                                         "delete" -> confirmDelete = true
                                     }
                                 },

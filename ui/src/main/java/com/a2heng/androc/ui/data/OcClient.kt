@@ -493,6 +493,14 @@ class OcClient(
 
     suspend fun deleteSession(id: String) = delete("/api/session/$id")
 
+    /** 从某个会话分叉；before 为空表示复制完整历史。 */
+    suspend fun forkSession(id: String, before: String? = null): SessionInfo? {
+        val body = buildJsonObject {
+            if (before != null) put("before", JsonPrimitive(before))
+        }
+        return unwrapObject(post("/api/session/$id/fork", body))?.let(SessionInfo::from)
+    }
+
     suspend fun renameSession(id: String, title: String) {
         patch("/api/session/$id", buildJsonObject { put("title", JsonPrimitive(title)) })
     }

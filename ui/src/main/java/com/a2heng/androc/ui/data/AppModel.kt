@@ -2492,6 +2492,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 分叉会话：完整复制历史到新会话并打开它。 */
+    fun forkSession(id: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                val forked = withContext(Dispatchers.IO) { c.forkSession(id) }
+                if (forked != null) {
+                    refreshSessions()
+                    openSession(forked)
+                }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
     fun renameSession(id: String, title: String) {
         val c = client ?: return
         viewModelScope.launch {
