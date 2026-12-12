@@ -306,7 +306,8 @@ fun FloatingGoal(
                 Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    // 两个 TextButton 之间留出正常按钮间距，不要贴在一起
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (goal.status) {
