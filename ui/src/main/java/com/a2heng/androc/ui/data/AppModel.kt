@@ -2762,8 +2762,29 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        if (type == "session.updated" || type == "session.created" || type == "session.deleted") {
+        if (type == "session.updated" || type == "session.created" || type == "session.deleted" ||
+            type == "session.renamed" || type == "session.moved" ||
+            type == "session.archived" || type == "session.unarchived" ||
+            type == "session.forked" || type == "session.metadata.updated" ||
+            type == "session.model.selected" || type == "session.agent.selected"
+        ) {
             refreshSessions()
+            return
+        }
+
+        // 2.5 的消息事件：part 完成后刷新一次，和 Web 端保持一致
+        if (type == "message.updated" || type == "message.part.updated" ||
+            type == "message.part.removed" || type == "message.removed"
+        ) {
+            scheduleReload()
+            return
+        }
+
+        // 后台 shell 的增删退出直接反映到悬浮胶囊
+        if (type.startsWith("shell.") ||
+            type == "session.shell.started" || type == "session.shell.ended"
+        ) {
+            refreshShells()
             return
         }
 
@@ -2863,6 +2884,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 else OverlayBubble.setState(OverlayBubble.State.Idle)
             }
             "session.retry.scheduled" -> scheduleReload(immediate = true)
+            "session.step.failed" -> {
+                appendErrorMessage(
+                    sid,
+                    errorDetail(data.obj("error")).ifBlank { "步骤失败" },
+                )
+                scheduleReload(immediate = true)
+            }
+            "session.compaction.failed" -> {
+                statusLine = ""
+                if (!isActive(sid)) sending = false
+                scheduleReload(immediate = true)
+            }
             "session.execution.succeeded",
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
