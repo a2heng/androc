@@ -17,7 +17,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
-import top.yukonga.miuix.kmp.icon.symbol.Iphone
+import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Wlan
 import top.yukonga.miuix.kmp.symbol.Symbol
@@ -95,7 +95,7 @@ internal fun connectionIcon(kind: ConnectionKind): top.yukonga.miuix.kmp.symbol.
     when (kind) {
         ConnectionKind.Remote -> MiuixIcons.Symbol.CloudFill
         ConnectionKind.Lan -> MiuixIcons.Symbol.Wlan
-        ConnectionKind.Local -> MiuixIcons.Symbol.Iphone
+        ConnectionKind.Local -> MiuixIcons.Symbol.MyDevice
     }
 
 internal fun hostLabel(url: String): String {
