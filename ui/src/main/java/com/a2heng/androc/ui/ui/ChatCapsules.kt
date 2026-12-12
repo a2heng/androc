@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -230,39 +232,37 @@ private fun CompactPartChip(
                 // 单击打开卡片，长按分享（图片分享图片，其它分享格式化后的输入/输出）
                 .combinedClickable(onClick = onClick, onLongClick = { doShare() }),
         ) {
-            Row(Modifier.fillMaxSize()) {
-                // 纯内容：每行按源文本裁切，不自动换行；只有第一行给左侧图标留位
-                // 头部实际只有一行时，把空出来的行让给预览（中 1+4、大 1+6…）
-                val headList = remember(head, headLines, split) {
-                    if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
-                }
-                val effectivePreview = if (split && head.isBlank()) {
-                    // 头部还没内容：留白按约定行数算，预览只拿自己的行数
-                    previewLines
-                } else {
-                    previewLines + ((if (split) headLines else 0) - headList.size).coerceAtLeast(0)
-                }
-                // 胶囊里去掉所有空行，并按显示行的最小缩进整体左移；详情卡仍是原始内容
-                val previewList = remember(preview, diff, effectivePreview) {
-                    dedentLines(
-                        preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
-                        diff = diff,
-                    )
-                }
-                // 前两行在图标右侧，之后的正文回到整宽
-                val headOccupied = when {
-                    !split -> 0
-                    headList.isEmpty() -> headLines
-                    else -> headList.size
-                }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        // 左右都留 13dp，和用户消息气泡一致；顶/底为卡片高度留白
-                        .padding(start = bodyPad, end = bodyPad, top = 3.dp, bottom = 3.dp)
-                        .clipToBounds(),
-                ) {
+            // 纯内容：每行按源文本裁切，不自动换行；只有第一行给左侧图标留位
+            // 头部实际只有一行时，把空出来的行让给预览（中 1+4、大 1+6…）
+            val headList = remember(head, headLines, split) {
+                if (split) head.split('\n').filter { it.isNotBlank() }.take(headLines) else emptyList()
+            }
+            val effectivePreview = if (split && head.isBlank()) {
+                // 头部还没内容：留白按约定行数算，预览只拿自己的行数
+                previewLines
+            } else {
+                previewLines + ((if (split) headLines else 0) - headList.size).coerceAtLeast(0)
+            }
+            // 胶囊里去掉所有空行，并按显示行的最小缩进整体左移；详情卡仍是原始内容
+            val previewList = remember(preview, diff, effectivePreview) {
+                dedentLines(
+                    preview.split('\n').filter { it.isNotBlank() }.take(effectivePreview),
+                    diff = diff,
+                )
+            }
+            // 前两行在图标右侧，之后的正文回到整宽
+            val headOccupied = when {
+                !split -> 0
+                headList.isEmpty() -> headLines
+                else -> headList.size
+            }
+            // 不再套一层 Row：Column 直接占满卡片（以前是 Row + weight 的 Column）
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    // 左右都留 13dp，和用户消息气泡一致；顶/底为卡片高度留白
+                    .padding(start = bodyPad, end = bodyPad, top = 3.dp, bottom = 3.dp),
+            ) {
                     if (headList.isEmpty() && split) {
                         // 还没拿到命令/文件名：先把头部占位留出来，横线位置不动
                         Spacer(Modifier.height(lineStep * headLines))
@@ -326,23 +326,26 @@ private fun CompactPartChip(
                             dark = dark,
                         )
                     }
-                }
-
             }
         }
         // 图标占左侧两行：在两行里垂直居中（(2×18−26)/2 = 5dp），不要贴着顶。
         // 命中率色点挂在图标右下角，和图标一起构成左侧的平衡。
-        Box(Modifier.align(Alignment.TopStart).padding(top = 5.dp, start = 2.dp).size(iconSize)) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 5.dp, start = 2.dp)
+                .size(iconSize)
+                // 命中率色点直接画在图标右下角，不再多一个布局节点
+                .then(
+                    if (rateTint != null) Modifier.drawBehind {
+                        val r = 4.dp.toPx()
+                        drawCircle(rateTint, radius = r, center = Offset(size.width - r, size.height - r))
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
-            if (rateTint != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(rateTint),
-                )
-            }
         }
         // 运行中的 shell：右下角一块角标（不是胶囊）。
         // 就是一个长方形，只有**对角**两个角是同样的圆角：左上 10dp、右下 10dp（跟卡片一致），
@@ -408,13 +411,46 @@ private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, 
     val base = MiuixTheme.colorScheme.onSurface
     // 行高换算成 sp：按当前字体缩放，实际高度始终是 18dp，和以前固定高度一致
     val step = with(LocalDensity.current) { lineStep.toSp() }
-    val annotated = remember(lines, base, dark) {
+    // TextStyle 只建一次：每行都 copy 一份会白白产生垃圾
+    val footnote = MiuixTheme.textStyles.footnote2
+    val style = remember(footnote) {
+        footnote.copy(
+            fontFamily = FontFamily.Monospace,
+            // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val colors = lines.map { previewLineColor(it, dark, base) }
+    val uniform = colors.all { it == colors.first() }
+    val title = lines.first().title
+    val modifier = Modifier
+        .fillMaxWidth()
+        .height(lineStep * lines.size)
+        .padding(start = startPad)
+        .clipToBounds()
+    if (uniform) {
+        // 最常见的路径：整组同色，直接用纯文本，不做 AnnotatedString
+        Text(
+            lines.joinToString("\n") { it.text },
+            style = style,
+            fontSize = if (title) 14.sp else 12.5.sp,
+            fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
+            lineHeight = step,
+            color = colors.first(),
+            maxLines = lines.size,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = modifier,
+        )
+        return
+    }
+    val annotated = remember(lines, colors) {
         buildAnnotatedString {
             lines.forEachIndexed { index, line ->
                 if (index > 0) append('\n')
                 withStyle(
                     SpanStyle(
-                        color = previewLineColor(line, dark, base),
+                        color = colors[index],
                         fontSize = if (line.title) 14.sp else 12.5.sp,
                         fontWeight = if (line.title) FontWeight.SemiBold else FontWeight.Normal,
                     ),
@@ -424,17 +460,13 @@ private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, 
     }
     Text(
         annotated,
-        style = MiuixTheme.textStyles.footnote2.copy(
-            // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
-            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-        ),
-        fontFamily = FontFamily.Monospace,
+        style = style,
         fontSize = 12.5.sp,
         lineHeight = step,
         maxLines = lines.size,
         softWrap = false,
         overflow = TextOverflow.Clip,
-        modifier = Modifier.fillMaxWidth().height(lineStep * lines.size).padding(start = startPad).clipToBounds(),
+        modifier = modifier,
     )
 }
 
