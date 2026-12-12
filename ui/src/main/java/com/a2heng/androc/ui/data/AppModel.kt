@@ -2551,6 +2551,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 导入会话转录；成功后刷新列表并打开新会话。 */
+    suspend fun importSession(jsonText: String): SessionInfo? {
+        val c = client ?: return null
+        return try {
+            val transfer = kotlinx.serialization.json.Json.parseToJsonElement(jsonText) as? JsonObject
+                ?: return null
+            val imported = withContext(Dispatchers.IO) { c.importSession(transfer) }
+            if (imported != null) {
+                refreshSessions()
+                openSession(imported)
+            }
+            imported
+        } catch (e: Exception) {
+            lastError = friendlyError(e.message)
+            null
+        }
+    }
+
     /** 分叉会话：完整复制历史到新会话并打开它。 */
     fun forkSession(id: String) {
         val c = client ?: return

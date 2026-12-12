@@ -1,5 +1,7 @@
 package com.a2heng.androc.ui.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,8 +38,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +105,22 @@ fun SessionsScreen(
     var showMore by rememberSaveable { mutableStateOf(false) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val importScope = androidx.compose.runtime.rememberCoroutineScope()
+    // 导入和导出的文件格式一致：选一个 JSON/文本文件读回来
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            importScope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!text.isNullOrBlank()) model.importSession(text)
+            }
+        }
+    }
     val list = remember(model.sessions, query, showArchived) {
         val base = if (showArchived) model.sessions else model.sessions.filterNot { it.archived }
         val q = query.trim().lowercase()
@@ -286,6 +306,7 @@ fun SessionsScreen(
                             if (firstVisible > 4) add("terminal" to "终端")
                             if (firstVisible > 5) add("settings" to "设置")
                             add("archived" to if (showArchived) "隐藏已归档" else "显示已归档")
+                            add("import" to "导入会话")
                         }
                         val moreIcons = mapOf(
                             "time" to MiuixIcons.Symbol.Waiting,
@@ -296,6 +317,7 @@ fun SessionsScreen(
                             "terminal" to MiuixIcons.Symbol.Install,
                             "settings" to MiuixIcons.Symbol.Settings,
                             "archived" to MiuixIcons.Symbol.File,
+                            "import" to MiuixIcons.Symbol.File,
                         )
                         Box {
                             TopBarCircle(MiuixIcons.Symbol.More, "更多") { showMore = true }
@@ -323,6 +345,7 @@ fun SessionsScreen(
                                                     "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
                                                     "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
                                                     "archived" -> showArchived = !showArchived
+                                                    "import" -> importLauncher.launch("*/*")
                                                 }
                                             },
                                         )
