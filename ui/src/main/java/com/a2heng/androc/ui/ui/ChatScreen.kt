@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +75,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.BlinkingPrompt
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -216,6 +216,13 @@ fun ChatScreen(
     // 不在底部时冻结 live 内容：否则新的文字会不断改变底部 item 的高度，
     // 把用户正在看的那一行顶下去。回到/滑到底部后自动解冻。
     var frozenLive by remember(session.id) { mutableStateOf<Pair<String, String>?>(null) }
+    // 流式内容每个 token 都会变；列表只需要知道「有没有」，布尔不变时整页不重组。
+    val hasLive by remember {
+        derivedStateOf {
+            frozenLive != null || model.sending ||
+                model.liveText.isNotBlank() || model.liveReasoning.isNotBlank()
+        }
+    }
     LaunchedEffect(atBottom, model.sending) {
         when {
             !atBottom && frozenLive == null &&
@@ -713,29 +720,46 @@ fun ChatScreen(
                             },
                     ) {
                         // 这些状态必须在 LazyColumn 外读取：LazyListScope 的 content 不是 @Composable 作用域。
-                        val liveText = frozenLive?.first ?: model.liveText
-                        val liveReasoning = frozenLive?.second ?: model.liveReasoning
+                        // 只读「有没有 live 内容」的布尔；具体的流式文本在 live item 内部读，
+                        // 这样每个 token 只重组那一项，不会把整页列表都标记为失效。
                         // 流式文本每个 token 都会重组，消息列表没变时不重复分组
                         val runs = remember(model.messages) {
                             buildRuns(model.messages.asReversed())
+                        }
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val columns = capsuleColumns(
+                            model.detailLevel,
+                            if (simWidth > 0f) simWidth.dp else maxWidth,
+                        )
+                        val liveKey = remember(runs, model.liveAssistantId, model.sending) {
+                            liveRunKey(runs, model.liveAssistantId)
+                                ?: if (model.sending) {
+                                    runs.firstOrNull { run -> run.messages.any { it.isAssistant } }
+                                        ?.messages?.last()?.id
+                                } else {
+                                    null
+                                }
+                        }
+                        // 行级 item：只按消息内容重建；滚动时 LazyColumn 逐行组合
+                        val rows = remember(runs, columns, model.detailLevel, liveKey) {
+                            chatRows(runs, columns, model.detailLevel, liveKey)
                         }
                         LazyColumn(
                             state = listState,
                             modifier = (if (simWidth > 0f) Modifier.width(simWidth.dp).fillMaxHeight()
                             else Modifier.fillMaxSize()).align(Alignment.TopCenter),
                             reverseLayout = true,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                if (model.detailLevel == "compact") 8.dp else 12.dp,
-                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            if (frozenLive != null || liveReasoning.isNotBlank() || liveText.isNotBlank() || model.sending) {
+                            if (hasLive) {
                                 item(key = "live") {
+                                    // 在 item 内部读流式文本：只有这一项会随 token 重组
                                     LiveBubble(
                                         model,
                                         model.detailLevel,
-                                        text = liveText,
-                                        reasoning = liveReasoning,
+                                        text = frozenLive?.first ?: model.liveText,
+                                        reasoning = frozenLive?.second ?: model.liveReasoning,
                                         sending = frozenLive == null && model.sending,
                                         onOpenReasoning = { reasoningView = ReasoningView(it, live = true) },
                                         onOpenPath = openPath,
@@ -758,12 +782,10 @@ fun ChatScreen(
                                 }
                             }
                             items(
-                                items = runs,
-                                // key 用 run 里最老那条消息：run 往后长（新消息并进来）时 key 不变，
-                                // 否则每次新增消息都整块淡出再淡入，看起来就是闪烁。
-                                key = { run -> run.messages.last().id },
-                                contentType = { "run" },
-                            ) { run ->
+                                items = rows,
+                                key = { row -> row.key },
+                                contentType = { row -> row.type },
+                            ) { row ->
                                 // 卡片出现/消失统一用 CardMotion（淡入淡出，不位移）。
                                 // 精简模式行更密，关掉逐项淡入，避免快速滑动时像卡顿/闪烁。
                                 Box(
@@ -778,44 +800,25 @@ fun ChatScreen(
                                         )
                                         .clipToBounds(),
                                 ) {
-                                    if (run.messages.size == 1) {
-                                        val msg = run.messages[0]
-                                        MessageItem(
-                                            msg = model.displayMessage(msg),
-                                            detail = model.detailLevel,
-                                            baseDir = session.directory,
-                                            onBackground = { model.backgroundCurrent() },
-                                            onOpenReasoning = {
-                                                reasoningView = ReasoningView(it, live = false, rate = msg.tokens?.hitRate)
-                                            },
-                                            onLongPressUser = { revertTarget = it },
-                                            onOpenTool = { detailToolID = it.toolID },
-                                            onOpenPath = openPath,
-                                            onOpenCard = { title, body, markdown ->
-                                                cardView = CardView(title, body, markdown)
-                                            },
-                                            onOpenSubagent = { tool ->
-                                                openSubagent(tool, model, session, context) {
-                                                    detailToolID = tool.toolID
-                                                }
-                                            },
-                                        )
-                                    } else {
-                                        AssistantRunItem(
-                                            messages = run.messages.map { model.displayMessage(it) },
-                                            detail = model.detailLevel,
-                                            baseDir = session.directory,
-                                            onBackground = { model.backgroundCurrent() },
-                                            onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
-                                            onOpenTool = { detailToolID = it.toolID },
-                                            onOpenPath = openPath,
-                                            onOpenSubagent = { tool ->
-                                                openSubagent(tool, model, session, context) {
-                                                    detailToolID = tool.toolID
-                                                }
-                                            },
-                                        )
-                                    }
+                                    ChatRowContent(
+                                        row = row,
+                                        model = model,
+                                        detail = model.detailLevel,
+                                        baseDir = session.directory,
+                                        onBackground = { model.backgroundCurrent() },
+                                        onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
+                                        onOpenTool = { detailToolID = it.toolID },
+                                        onOpenPath = openPath,
+                                        onOpenCard = { title, body, markdown ->
+                                            cardView = CardView(title, body, markdown)
+                                        },
+                                        onOpenSubagent = { tool ->
+                                            openSubagent(tool, model, session, context) {
+                                                detailToolID = tool.toolID
+                                            }
+                                        },
+                                        onLongPressUser = { revertTarget = it },
+                                    )
                                 }
                             }
                             if (model.loadingOlderMessages) {
@@ -832,6 +835,7 @@ fun ChatScreen(
                                     }
                                 }
                             }
+                        }
                         }
                         // 调试滑块：DEBUG_WIDTH_SLIDER 打开时显示，拖动调整内容宽度（dp）
                         if (DEBUG_WIDTH_SLIDER) {
@@ -1389,7 +1393,7 @@ private fun ChatComposer(
                     ) {
                         ComposerAction(MiuixIcons.Symbol.Image, "图片", 26, MiuixTheme.colorScheme.primary, onPickImage)
                         ComposerAction(MiuixIcons.Symbol.File, "文件", 24, MiuixTheme.colorScheme.primary, onPickFile)
-                        ComposerAction(MiuixIcons.Symbol.BlinkingPrompt, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
+                        ComposerAction(MiuixIcons.Symbol.Install, "命令", 23, MiuixTheme.colorScheme.primary, onPickCommand)
                     }
                 }
                 Spacer(Modifier.width(6.dp))

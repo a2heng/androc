@@ -534,6 +534,21 @@ private fun TableRow(
 }
 
 @Composable
+private fun rememberInline(
+    text: String,
+    codeColor: Color,
+    linkColor: Color,
+    onOpenPath: ((String) -> Unit)?,
+): AnnotatedString {
+    // 回调只影响是否加 FILE_PATH 注解；注解本身由 LinkableText 用当前回调处理，
+    // 所以缓存键用「有没有回调」而不是回调实例，滚动复用时不重跑正则。
+    val canOpen = onOpenPath != null
+    return remember(text, codeColor, linkColor, canOpen) {
+        inline(text, codeColor, linkColor, onOpenPath)
+    }
+}
+
+@Composable
 private fun MarkdownLines(
     text: String,
     codeColor: Color,
@@ -547,81 +562,75 @@ private fun MarkdownLines(
     } else {
         MiuixTheme.textStyles.body1
     }
-    Column(Modifier.fillMaxWidth()) {
-        lines.forEach { line ->
-            when (line) {
-                is Line.Heading -> SelectionContainer {
-                    LinkableText(
-                    inline(line.text, codeColor, linkColor, onOpenPath),
-                    style = if (compact) {
-                        when (line.level) {
-                            1 -> MiuixTheme.textStyles.subtitle
-                            2 -> MiuixTheme.textStyles.body2
-                            else -> MiuixTheme.textStyles.body2
-                        }
-                    } else {
-                        when (line.level) {
-                            1 -> MiuixTheme.textStyles.title3
-                            2 -> MiuixTheme.textStyles.title4
-                            else -> MiuixTheme.textStyles.subtitle
-                        }
-                    },
-                    fontWeight = FontWeight.Bold,
+    // 一个文本块只用一个 SelectionContainer：以前每个 Markdown 行一个，
+    // 一屏几十个选择容器是滚动时的主要组合开销之一。
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth()) {
+            lines.forEach { line ->
+                when (line) {
+                    is Line.Heading -> LinkableText(
+                        rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                        style = if (compact) {
+                            when (line.level) {
+                                1 -> MiuixTheme.textStyles.subtitle
+                                2 -> MiuixTheme.textStyles.body2
+                                else -> MiuixTheme.textStyles.body2
+                            }
+                        } else {
+                            when (line.level) {
+                                1 -> MiuixTheme.textStyles.title3
+                                2 -> MiuixTheme.textStyles.title4
+                                else -> MiuixTheme.textStyles.subtitle
+                            }
+                        },
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = if (compact) 4.dp else 6.dp, bottom = 2.dp),
                         onOpenPath = onOpenPath,
                     )
-                }
-                is Line.Quote -> SelectionContainer {
-                    Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(vertical = 2.dp),
-                ) {
-                    Box(
+                    is Line.Quote -> Row(
                         Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp)),
-                    )
-                    LinkableText(
-                        inline(line.text, codeColor, linkColor, onOpenPath),
-                        style = base,
-                        fontStyle = FontStyle.Italic,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(start = 8.dp),
-                        onOpenPath = onOpenPath,
-                    )
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp)),
+                        )
+                        LinkableText(
+                            rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                            style = base,
+                            fontStyle = FontStyle.Italic,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 8.dp),
+                            onOpenPath = onOpenPath,
+                        )
                     }
-                }
-                is Line.ListItem -> SelectionContainer {
-                    Row(
-                    Modifier.padding(start = (line.indent * 12).dp, top = 1.dp, bottom = 1.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        if (line.marker in listOf("-", "*", "+")) "•" else line.marker,
-                        style = base,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.width(if (compact) 16.dp else 18.dp),
-                    )
-                    LinkableText(
-                        inline(line.text, codeColor, linkColor, onOpenPath),
-                        style = base,
-                        modifier = Modifier.weight(1f),
-                        onOpenPath = onOpenPath,
-                    )
+                    is Line.ListItem -> Row(
+                        Modifier.padding(start = (line.indent * 12).dp, top = 1.dp, bottom = 1.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            if (line.marker in listOf("-", "*", "+")) "•" else line.marker,
+                            style = base,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.width(if (compact) 16.dp else 18.dp),
+                        )
+                        LinkableText(
+                            rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                            style = base,
+                            modifier = Modifier.weight(1f),
+                            onOpenPath = onOpenPath,
+                        )
                     }
-                }
-                is Line.Table -> SelectionContainer {
-                    MarkdownTable(line, codeColor, linkColor, compact, onOpenPath)
-                }
-                is Line.Image -> MarkdownImageCard(line.alt, line.src, compact, onOpenPath)
-                Line.Rule -> HorizontalDivider(Modifier.padding(vertical = if (compact) 4.dp else 6.dp))
-                Line.Gap -> Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
-                is Line.Para -> SelectionContainer {
-                    LinkableText(
-                        inline(line.text, codeColor, linkColor, onOpenPath),
+                    is Line.Table -> MarkdownTable(line, codeColor, linkColor, compact, onOpenPath)
+                    is Line.Image -> MarkdownImageCard(line.alt, line.src, compact, onOpenPath)
+                    Line.Rule -> HorizontalDivider(Modifier.padding(vertical = if (compact) 4.dp else 6.dp))
+                    Line.Gap -> Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
+                    is Line.Para -> LinkableText(
+                        rememberInline(line.text, codeColor, linkColor, onOpenPath),
                         style = base,
                         modifier = Modifier.padding(vertical = 1.dp),
                         onOpenPath = onOpenPath,

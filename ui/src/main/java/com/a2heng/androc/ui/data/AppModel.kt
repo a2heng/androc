@@ -598,6 +598,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 当前流式思考/正文所属的 assistant 消息 ID；换步时先清空，避免把上一步的内容带到下一行 */
     private var liveAssistantID = ""
+
+    /** 正在流式输出的 assistant 消息 id（空表示没有）；列表用它决定哪个 run 不拆行。 */
+    val liveAssistantId: String get() = liveAssistantID
     /** 思考已经 started（可能还没收到第一个 delta）：UI 用它在空文本时先占一张空白卡 */
     var liveReasoningActive by mutableStateOf(false)
         private set

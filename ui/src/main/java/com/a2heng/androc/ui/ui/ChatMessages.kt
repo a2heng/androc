@@ -109,6 +109,155 @@ private fun bucketEntries(entries: List<PartEntry>, level: String, columns: Int)
 
 internal data class MsgRun(val messages: List<Msg>)
 
+/** 一个 run 里所有要画的条目，按时间正序（旧→新）。 */
+internal fun runEntries(messages: List<Msg>): List<PartEntry> = buildList {
+    messages.reversed().forEach { msg ->
+        msg.parts.forEach {
+            // 模型隐藏思考时 text 为空：不占位、不画空白思考胶囊
+            if (it is Part.Reasoning && it.text.isBlank()) return@forEach
+            add(PartEntry(it, msg.tokens?.hitRate))
+        }
+        // 和 MessageItem 一样：只有顶层 text、没有 parts 的消息也要显示正文
+        if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
+            add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
+        }
+    }
+}
+
+/**
+ * 扁平化后 LazyColumn 的一行：正文、一排卡片、整宽卡片，或还没拆分的整个 run。
+ * 行级 item 让 LazyColumn 只组合屏幕内的行，而不是一个 run 的全部卡片。
+ */
+internal sealed interface RunRow {
+    val key: String
+    val type: String
+
+    data class Text(override val key: String, val text: String) : RunRow {
+        override val type: String get() = "chat-text"
+    }
+
+    data class Cards(
+        override val key: String,
+        val entries: List<PartEntry>,
+        val columns: Int,
+    ) : RunRow {
+        override val type: String get() = "chat-cards"
+    }
+
+    data class Full(override val key: String, val entry: PartEntry) : RunRow {
+        override val type: String get() = "chat-full"
+    }
+
+    /** 「无」档：模型的正文，按 Markdown 正常渲染。 */
+    data class NoneBody(override val key: String, val text: String) : RunRow {
+        override val type: String get() = "chat-none-text"
+    }
+
+    /** 「无」档：工具/思考的统计，跨 run 合并后的一行。 */
+    data class NoneInfo(override val key: String, val text: String) : RunRow {
+        override val type: String get() = "chat-info"
+    }
+
+    data class Run(override val key: String, val run: MsgRun) : RunRow {
+        override val type: String get() = "chat-run"
+    }
+}
+
+/** 把一个 run 的条目拆成 LazyColumn 的行，保持原来的分组/断行语义。 */
+internal fun flattenEntries(entries: List<PartEntry>, runKey: String, columns: Int): List<RunRow> {
+    val out = mutableListOf<RunRow>()
+    entryGroups(entries).forEachIndexed { gi, group ->
+        val text = group.text
+        when {
+            group.fullWidth -> group.entries.forEach { entry ->
+                out += RunRow.Full("$runKey:f$gi", entry)
+            }
+            text != null -> out += RunRow.Text("$runKey:t$gi", text)
+            else -> group.entries.chunked(columns).forEachIndexed { ri, row ->
+                out += RunRow.Cards("$runKey:g$gi:r$ri", row, columns)
+            }
+        }
+    }
+    return out
+}
+
+/**
+ * 整个聊天列表的行序列。
+ * - 「无」档每个 run 只有一段汇总，不拆；
+ * - 已经结束的普通 assistant run 拆成行级 item（真正虚拟化）；
+ * - 正在流式输出的 run 保持整块，displayMessage 的实时思考注入不受影响。
+ */
+internal fun chatRows(
+    runs: List<MsgRun>,
+    columns: Int,
+    detail: String,
+    liveRunKey: String?,
+): List<RunRow> {
+    if (detail == "none") return noneRows(runs)
+    return runs.flatMap { run ->
+        val key = run.messages.last().id
+        val plain = run.messages.all {
+            it.isAssistant && it.error == null && !it.isCompaction && !it.isError
+        }
+        if (plain && key != liveRunKey) {
+            // LazyColumn 是反向布局（0 在底部）：run 内的行要倒着发，最新的行离底部最近
+            flattenEntries(runEntries(run.messages), key, columns).reversed()
+        } else {
+            listOf(RunRow.Run(key, run))
+        }
+    }
+}
+
+/**
+ * 「无」档的行序列：整体摊平，工具/思考的统计跨 run 合并成一行。
+ * 正在流式的 run 也放进同一条流里：统计行只会原地累加，不会先出现两行再突然并成一行。
+ */
+private fun noneRows(runs: List<MsgRun>): List<RunRow> {
+    val out = mutableListOf<RunRow>()
+    val entries = mutableListOf<PartEntry>()
+    var seq = 0
+    fun flush() {
+        if (entries.isEmpty()) return
+        noneSegments(entries.map { it.part }, "").forEach { seg ->
+            out += when (seg) {
+                is NoneSegment.Body -> RunRow.NoneBody("none:${seq++}", seg.text)
+                is NoneSegment.Info -> RunRow.NoneInfo("none:${seq++}", seg.text)
+            }
+        }
+        entries.clear()
+    }
+    runs.asReversed().forEach { run ->
+        val key = run.messages.last().id
+        val plain = run.messages.all {
+            it.isAssistant && it.error == null && !it.isCompaction && !it.isError
+        }
+        if (plain) {
+            run.messages.reversed().forEach { msg ->
+                msg.parts.forEach { part ->
+                    if (part is Part.Reasoning && part.text.isBlank()) return@forEach
+                    entries += PartEntry(part, msg.tokens?.hitRate)
+                }
+                if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
+                    entries += PartEntry(Part.Text(msg.text), msg.tokens?.hitRate)
+                }
+            }
+        } else {
+            flush()
+            out += RunRow.Run(key, run)
+        }
+    }
+    flush()
+    // 反向布局：最新的行排在最前
+    return out.reversed()
+}
+
+/** 正在流式输出的那个 run 的 key（没有就是 null），它不参与扁平化。 */
+internal fun liveRunKey(runs: List<MsgRun>, liveAssistantID: String): String? {
+    if (liveAssistantID.isBlank()) return null
+    return runs.firstOrNull { run -> run.messages.any { it.id == liveAssistantID } }
+        ?.messages?.last()?.id
+}
+
 internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
     fun hasText(msg: Msg) = msg.parts.any { it is Part.Text } || (msg.parts.isEmpty() && msg.text.isNotBlank())
 
@@ -151,27 +300,27 @@ private sealed interface NoneSegment {
 
 private fun noneSegments(parts: List<Part>, text: String): List<NoneSegment> {
     val out = mutableListOf<NoneSegment>()
-    val tools = mutableListOf<String>()
+    // 按名称计数：读取 ×3、搜索 ×2…；用 LinkedHashMap 保留第一次出现的顺序
+    val tools = LinkedHashMap<String, Int>()
     var think = 0
+    // 一段连续的工具/思考（中间没有正文）合并成一块，而不是每来一个 part 就单起一行
     fun flush() {
-        if (think > 0) {
-            out += NoneSegment.Info("思考 ×$think")
-            think = 0
-        }
+        if (think == 0 && tools.isEmpty()) return
+        val lines = mutableListOf<String>()
+        if (think > 0) lines += "思考 ×$think"
         if (tools.isNotEmpty()) {
-            out += NoneSegment.Info("使用 " + tools.joinToString("、"))
-            tools.clear()
+            lines += "使用 " + tools.entries.joinToString("、") { (name, n) -> "$name ×$n" }
         }
+        out += NoneSegment.Info(lines.joinToString("\n"))
+        think = 0
+        tools.clear()
     }
     parts.forEach {
         when (it) {
-            is Part.Reasoning -> if (it.text.isNotBlank()) {
-                if (tools.isNotEmpty()) flush()
-                think++
-            }
+            is Part.Reasoning -> if (it.text.isNotBlank()) think++
             is Part.Tool -> {
-                if (think > 0) flush()
-                tools += toolDisplayName(it.name)
+                val name = toolDisplayName(it.name)
+                tools[name] = (tools[name] ?: 0) + 1
             }
             is Part.Text -> if (it.text.isNotBlank()) {
                 flush()
@@ -196,7 +345,7 @@ private fun NoneSummary(segments: List<NoneSegment>) {
                     it.text,
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
             }
         }
@@ -478,7 +627,9 @@ internal fun MessageItem(
         ) {
             top.yukonga.miuix.kmp.basic.Card(
                 modifier = Modifier
-                    .widthIn(max = 330.dp)
+                    // 窄屏（手机）直接占满整行、左右对齐；宽屏（平板）封顶后靠右。
+                    // 600dp 是舒适的行宽上限，普通手机宽度到不了，所以永远占满。
+                    .widthIn(max = 600.dp)
                     .combinedClickable(
                         onClick = {},
                         onLongClick = {
@@ -487,9 +638,10 @@ internal fun MessageItem(
                         },
                     ),
                 cornerRadius = 16.dp,
+                // 用户消息在所有显示档位下完全一致，不随小/中/大/无变化
                 insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = if (detail == "compact") 10.dp else 13.dp,
-                    vertical = if (detail == "compact") 6.dp else 9.dp,
+                    horizontal = 13.dp,
+                    vertical = 9.dp,
                 ),
                 colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
                     // 用户消息直接用主题色，不再用淡到看不清的 14% 底
@@ -498,9 +650,8 @@ internal fun MessageItem(
                 ),
             ) {
                 if (msg.images.isNotEmpty()) {
-                    val thumb = if (detail == "compact") 64.dp else 104.dp
-                    DataUriImageStrip(msg.images, thumb, "消息图片")
-                    Spacer(Modifier.height(if (detail == "compact") 3.dp else 4.dp))
+                    DataUriImageStrip(msg.images, 104.dp, "消息图片")
+                    Spacer(Modifier.height(4.dp))
                 }
                 Text(
                     msg.text,
@@ -663,21 +814,7 @@ internal fun AssistantRunItem(
     }
     // run 里都是不带正文的连续 assistant 消息：按时间正序（旧→新）放进同一个贪吃蛇网格，
     // 后面的卡自动补进前面的空位。
-    val entries = remember(messages) {
-        buildList {
-        messages.reversed().forEach { msg ->
-            msg.parts.forEach {
-                // 模型隐藏思考时 text 为空：不占位、不画空白思考胶囊
-                if (it is Part.Reasoning && it.text.isBlank()) return@forEach
-                add(PartEntry(it, msg.tokens?.hitRate))
-            }
-            // 和 MessageItem 一样：只有顶层 text、没有 parts 的消息也要显示正文
-            if (msg.parts.isEmpty() && msg.text.isNotBlank()) {
-                add(PartEntry(Part.Text(msg.text), msg.tokens?.hitRate))
-            }
-        }
-        }
-    }
+    val entries = remember(messages) { runEntries(messages) }
     PartsMasonry(
         entries = entries,
         detail = detail,
@@ -690,9 +827,109 @@ internal fun AssistantRunItem(
     )
 }
 
+/** 渲染扁平化后的某一行；未拆分的 run 仍然走原来的整块渲染。 */
 @Composable
-private fun AssistantText(text: String, onOpenPath: ((String) -> Unit)? = null) {
-    if (text.isBlank()) return
+internal fun ChatRowContent(
+    row: RunRow,
+    model: AppModel,
+    detail: String,
+    baseDir: String,
+    onBackground: () -> Unit,
+    onOpenReasoning: (String) -> Unit,
+    onOpenTool: (Part.Tool) -> Unit,
+    onOpenPath: ((String) -> Unit)?,
+    onOpenCard: (String, String, Boolean) -> Unit,
+    onOpenSubagent: ((Part.Tool) -> Unit)?,
+    onLongPressUser: (Msg) -> Unit,
+) {
+    when (row) {
+        is RunRow.Text -> AssistantTextBlock(row.text, onOpenPath)
+        is RunRow.NoneBody -> AssistantTextBlock(row.text, onOpenPath)
+        is RunRow.NoneInfo -> top.yukonga.miuix.kmp.basic.Text(
+            row.text,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(vertical = 2.dp),
+        )
+        is RunRow.Full -> {
+            val part = row.entry.part
+            if (part is Part.Tool) {
+                SubagentCard(
+                    part = part,
+                    rate = row.entry.rate,
+                    onOpen = if (onOpenSubagent != null) {
+                        { onOpenSubagent(part) }
+                    } else {
+                        { onOpenTool(part) }
+                    },
+                )
+            }
+        }
+        is RunRow.Cards -> Row(
+            Modifier.fillMaxWidth().padding(vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            row.entries.forEach { entry ->
+                Box(Modifier.weight(1f)) {
+                    when (val part = entry.part) {
+                        is Part.Reasoning -> ReasoningBlock(
+                            part.text,
+                            detail,
+                            onOpenReasoning = onOpenReasoning,
+                            rate = entry.rate,
+                        )
+                        is Part.Tool -> ToolBlock(
+                            part,
+                            detail,
+                            onOpenTool,
+                            entry.rate,
+                            baseDir,
+                            onBackground,
+                            onOpenPath,
+                        )
+                        else -> {}
+                    }
+                }
+            }
+            // 最后一行不足列数时补空位，保证每张卡宽度一致
+            repeat(row.columns - row.entries.size) {
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        is RunRow.Run -> {
+            val run = row.run
+            if (run.messages.size == 1) {
+                MessageItem(
+                    msg = model.displayMessage(run.messages[0]),
+                    detail = detail,
+                    baseDir = baseDir,
+                    onBackground = onBackground,
+                    onOpenReasoning = onOpenReasoning,
+                    onLongPressUser = onLongPressUser,
+                    onOpenTool = onOpenTool,
+                    onOpenPath = onOpenPath,
+                    onOpenCard = onOpenCard,
+                    onOpenSubagent = onOpenSubagent,
+                )
+            } else {
+                AssistantRunItem(
+                    messages = run.messages.map { model.displayMessage(it) },
+                    detail = detail,
+                    baseDir = baseDir,
+                    onBackground = onBackground,
+                    onOpenReasoning = onOpenReasoning,
+                    onOpenTool = onOpenTool,
+                    onOpenPath = onOpenPath,
+                    onOpenSubagent = onOpenSubagent,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantText(text: String, onOpenPath: ((String) -> Unit)? = null) {    if (text.isBlank()) return
     MarkdownText(
         text,
         Modifier

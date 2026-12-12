@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,6 +175,8 @@ private fun CompactPartChip(
     // 图标占两行高，但视觉尺寸收紧一点，左右留白也更紧凑
     val iconSize = 26.dp
     val textStart = 34.dp
+    // 卡片内左右留白：和用户消息气泡一致（13dp）
+    val bodyPad = 13.dp
     // 头部行数由档位决定：即使内容还没到，也按约定行数留出位置并画横线，
     // 这样 shell/edit 卡片出现后不会再因为「命令/文件名到了」抖一下。
     val split = headLines > 0
@@ -179,7 +185,9 @@ private fun CompactPartChip(
     // 高度按「约定的行数」算，不按实际内容：还没有内容时也保持标准高度，不会比别人矮
     val cardHeight = 6.dp + lineStep * (previewLines + headLines.coerceAtLeast(0))
     val accent = if (highlight) MiuixTheme.colorScheme.primary else tint
-    val rateTint = rate?.let { rateColor(it, MiuixTheme.colorScheme.background.luminanceIsDark()) }
+    // 深浅色只判断一次，卡片里的每一行都共用
+    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
+    val rateTint = rate?.let { rateColor(it, dark) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     // 图片异步解码：显示和长按分享共用；分享时若还没解码完再同步兜底
@@ -200,18 +208,21 @@ private fun CompactPartChip(
     }
     // 外层锁死高度并裁剪：内容再多也只能在卡片内部，绝不画到下一张卡上
     Box(modifier.height(cardHeight).clipToBounds()) {
-        Surface(
-            color = MiuixTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(
-                1.dp,
-                if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.65f)
-                else MiuixTheme.colorScheme.outline,
-            ),
-            modifier = Modifier
+        // 圆角统一用 Miuix Card 的默认值 16dp，和用户消息气泡一致
+        val shape = RoundedCornerShape(16.dp)
+        // 不再用 Surface：底色、描边、裁剪、点击都由 Box 的 modifier 完成，少一层组合
+        Box(
+            Modifier
                 .fillMaxWidth()
                 .height(cardHeight)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(shape)
+                .background(MiuixTheme.colorScheme.secondaryContainer)
+                .border(
+                    1.dp,
+                    if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.65f)
+                    else MiuixTheme.colorScheme.outline,
+                    shape,
+                )
                 // 单击打开卡片，长按分享（图片分享图片，其它分享格式化后的输入/输出）
                 .combinedClickable(onClick = onClick, onLongClick = { doShare() }),
         ) {
@@ -240,34 +251,29 @@ private fun CompactPartChip(
                     headList.isEmpty() -> headLines
                     else -> headList.size
                 }
-                fun previewStartPad(index: Int): Dp =
-                    if (headOccupied + index < 2) textStart else 4.dp
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(start = 4.dp, top = 3.dp, bottom = 3.dp)
+                        // 左右都留 13dp，和用户消息气泡一致；顶/底为卡片高度留白
+                        .padding(start = bodyPad, end = bodyPad, top = 3.dp, bottom = 3.dp)
                         .clipToBounds(),
                 ) {
                     if (headList.isEmpty() && split) {
                         // 还没拿到命令/文件名：先把头部占位留出来，横线位置不动
                         Spacer(Modifier.height(lineStep * headLines))
                     }
-                    headList.forEach { line ->
-                        ClipPreviewLine(
-                            text = line,
-                            lineStep = lineStep,
-                            // 图标占左侧两行，头部文字整体让开
-                            startPad = textStart,
-                            alpha = 0.95f,
-                            title = true,
-                        )
-                    }
+                    ClipPreviewLines(
+                        headList.map { CardLine(it, nearIcon = true, alpha = 0.95f, title = true) },
+                        lineStep = lineStep,
+                        nearPad = textStart - bodyPad,
+                        dark = dark,
+                    )
                     if (split) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = textStart - 4.dp)
+                                .padding(start = textStart - bodyPad)
                                 .height(dividerHeight)
                                 .background(MiuixTheme.colorScheme.outline)
                         )
@@ -280,7 +286,6 @@ private fun CompactPartChip(
                                 Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
-                                    .padding(end = 4.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     // 单击看大图，长按同样分享（图片不再吃掉长按手势）
                                     .combinedClickable(
@@ -298,25 +303,24 @@ private fun CompactPartChip(
                             }
                             if (zoom) ZoomableImageDialog(bitmap, "图片") { zoom = false }
                         } else {
-                            previewList.forEachIndexed { index, line ->
-                                ClipPreviewLine(
-                                    text = line,
-                                    lineStep = lineStep,
-                                    startPad = previewStartPad(index),
-                                    alpha = 0.7f,
-                                )
-                            }
-                        }
-                    } else {
-                        previewList.forEachIndexed { index, line ->
-                            ClipPreviewLine(
-                                text = line,
+                            ClipPreviewLines(
+                                previewList.mapIndexed { index, line ->
+                                    CardLine(line, headOccupied + index < 2, alpha = 0.7f)
+                                },
                                 lineStep = lineStep,
-                                startPad = previewStartPad(index),
-                                alpha = 0.9f,
-                                diff = diff,
+                                nearPad = textStart - bodyPad,
+                                dark = dark,
                             )
                         }
+                    } else {
+                        ClipPreviewLines(
+                            previewList.mapIndexed { index, line ->
+                                CardLine(line, headOccupied + index < 2, alpha = 0.9f, diff = diff)
+                            },
+                            lineStep = lineStep,
+                            nearPad = textStart - bodyPad,
+                            dark = dark,
+                        )
                     }
                 }
 
@@ -343,7 +347,7 @@ private fun CompactPartChip(
             Surface(
                 color = MiuixTheme.colorScheme.primary,
                 contentColor = MiuixTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
+                shape = RoundedCornerShape(topStart = 16.dp, bottomEnd = 16.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .clickableNoRipple(onAction),
@@ -361,39 +365,78 @@ private fun CompactPartChip(
 
 /** 单行预览：不换行，能显示多少显示多少；右侧可留出图标位置。 */
 
+/** 卡片里的一行：缩进、透明度、是否 diff、是否标题行。 */
+private data class CardLine(
+    val text: String,
+    val nearIcon: Boolean,
+    val alpha: Float = 0.9f,
+    val diff: Boolean = false,
+    val title: Boolean = false,
+)
+
+/**
+ * 多行只做一次文本排版：连续、同样缩进和颜色的行合并成一个 Text。
+ * 以前一行一个 Text，一张大卡最多 8 次测量/布局；现在通常只有 1~2 次。
+ */
 @Composable
-private fun ClipPreviewLine(
-    text: String,
-    lineStep: androidx.compose.ui.unit.Dp,
-    startPad: androidx.compose.ui.unit.Dp,
-    alpha: Float,
-    diff: Boolean = false,
-    title: Boolean = false,
-) {
-    val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
-    val color = when {
-        diff && text.startsWith("+") -> if (dark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else androidx.compose.ui.graphics.Color(0xFF17864A)
-        diff && text.startsWith("-") -> if (dark) androidx.compose.ui.graphics.Color(0xFFF87171) else androidx.compose.ui.graphics.Color(0xFFC0323D)
-        diff && text.startsWith("@@") -> if (dark) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color(0xFF1D7FA6)
-        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = alpha)
+private fun ClipPreviewLines(lines: List<CardLine>, lineStep: Dp, nearPad: Dp, dark: Boolean) {
+    if (lines.isEmpty()) return
+    var start = 0
+    while (start < lines.size) {
+        val first = lines[start]
+        var end = start + 1
+        while (end < lines.size) {
+            val next = lines[end]
+            val same = next.nearIcon == first.nearIcon && next.alpha == first.alpha &&
+                next.diff == first.diff && next.title == first.title
+            if (!same) break
+            end++
+        }
+        ClipPreviewGroup(lines.subList(start, end), lineStep, if (first.nearIcon) nearPad else 0.dp, dark)
+        start = end
     }
-    // 不再套一层 Box：每行少一个布局节点
+}
+
+@Composable
+private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, dark: Boolean) {
+    val base = MiuixTheme.colorScheme.onSurface
+    // 行高换算成 sp：按当前字体缩放，实际高度始终是 18dp，和以前固定高度一致
+    val step = with(LocalDensity.current) { lineStep.toSp() }
+    val annotated = remember(lines, base, dark) {
+        buildAnnotatedString {
+            lines.forEachIndexed { index, line ->
+                if (index > 0) append('\n')
+                withStyle(
+                    SpanStyle(
+                        color = previewLineColor(line, dark, base),
+                        fontSize = if (line.title) 14.sp else 12.5.sp,
+                        fontWeight = if (line.title) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                ) { append(line.text) }
+            }
+        }
+    }
     Text(
-        text,
+        annotated,
         style = MiuixTheme.textStyles.footnote2.copy(
             // 关掉字体上下留白，避免每行实际高度超过行距、把文字挤到下一张卡上
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         ),
         fontFamily = FontFamily.Monospace,
-        fontSize = if (title) 14.sp else 12.5.sp,
-        fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
-        lineHeight = if (title) 17.sp else 16.sp,
-        color = color,
-        maxLines = 1,
+        fontSize = 12.5.sp,
+        lineHeight = step,
+        maxLines = lines.size,
         softWrap = false,
         overflow = TextOverflow.Clip,
-        modifier = Modifier.fillMaxWidth().height(lineStep).padding(start = startPad).clipToBounds(),
+        modifier = Modifier.fillMaxWidth().height(lineStep * lines.size).padding(start = startPad).clipToBounds(),
     )
+}
+
+private fun previewLineColor(line: CardLine, dark: Boolean, base: Color): Color = when {
+    line.diff && line.text.startsWith("+") -> if (dark) Color(0xFF4ADE80) else Color(0xFF17864A)
+    line.diff && line.text.startsWith("-") -> if (dark) Color(0xFFF87171) else Color(0xFFC0323D)
+    line.diff && line.text.startsWith("@@") -> if (dark) Color(0xFF7DD3FC) else Color(0xFF1D7FA6)
+    else -> base.copy(alpha = line.alpha)
 }
 
 /**
@@ -474,7 +517,7 @@ internal fun ReasoningBlock(
     } else {
     Surface(
         color = MiuixTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -626,7 +669,7 @@ internal fun SubagentCard(
         .joinToString("\n")
     Surface(
         color = MiuixTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             1.dp,
             if (running) MiuixTheme.colorScheme.primary.copy(alpha = 0.65f)
@@ -887,7 +930,7 @@ internal fun ToolBlock(
     }
     Surface(
         color = MiuixTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp)
