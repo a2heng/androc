@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -384,32 +385,63 @@ private fun compactGitDir(path: String, max: Int = 28): String {
     return if (parent.length + 2 <= max) "…/$parent" else "…/$name"
 }
 
+/** diff 里的一行：带旧/新行号，按类型上色。 */
+private enum class DiffKind { Hunk, Add, Del, Context, Meta, Collapsed }
+
+private data class DiffLine(
+    val text: String,
+    val kind: DiffKind,
+    val oldNo: Int? = null,
+    val newNo: Int? = null,
+    val collapsed: Int = 0,
+)
+
 /**
- * 压缩 diff：修改行上下各留 [context] 行，其余没改的行折成一行提示。
- * hunk 头（@@）保留，方便看行号范围。
+ * 解析 unified diff 并按 [context] 行压缩：
+ * 修改行上下只留一点上下文，其余没改的行折成一行提示。
  */
-private fun compactPatch(lines: List<String>, context: Int = 2): List<String> {
-    if (lines.isEmpty()) return lines
-    val keep = BooleanArray(lines.size)
-    lines.forEachIndexed { i, line ->
-        val changed = (line.startsWith("+") || line.startsWith("-")) &&
-            !line.startsWith("+++") && !line.startsWith("---")
-        if (line.startsWith("@@") || changed) {
-            for (j in (i - context).coerceAtLeast(0)..(i + context).coerceAtMost(lines.size - 1)) {
+private fun parsePatch(lines: List<String>, context: Int = 2): List<DiffLine> {
+    val hunkRe = Regex("""^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@""")
+    val parsed = mutableListOf<DiffLine>()
+    var oldNo = 0
+    var newNo = 0
+    lines.forEach { line ->
+        when {
+            line.startsWith("@@") -> {
+                val m = hunkRe.find(line)
+                oldNo = m?.groupValues?.get(1)?.toIntOrNull() ?: oldNo
+                newNo = m?.groupValues?.get(2)?.toIntOrNull() ?: newNo
+                parsed += DiffLine(line, DiffKind.Hunk)
+            }
+            line.startsWith("+") -> parsed += DiffLine(line.drop(1), DiffKind.Add, null, newNo++)
+            line.startsWith("-") -> parsed += DiffLine(line.drop(1), DiffKind.Del, oldNo++, null)
+            line.startsWith("new file mode") || line.startsWith("deleted file mode") ||
+                line.startsWith("similarity index") || line.startsWith("rename from") ||
+                line.startsWith("rename to") || line.startsWith("copy from") ||
+                line.startsWith("copy to") -> parsed += DiffLine(line, DiffKind.Meta)
+            else -> parsed += DiffLine(line.removePrefix(" "), DiffKind.Context, oldNo++, newNo++)
+        }
+    }
+    // 保留：修改行上下 context 行、hunk 头、元信息；其余折叠
+    val keep = BooleanArray(parsed.size)
+    parsed.forEachIndexed { i, l ->
+        if (l.kind == DiffKind.Meta) keep[i] = true
+        if (l.kind == DiffKind.Hunk || l.kind == DiffKind.Add || l.kind == DiffKind.Del) {
+            for (j in (i - context).coerceAtLeast(0)..(i + context).coerceAtMost(parsed.size - 1)) {
                 keep[j] = true
             }
         }
     }
-    val out = ArrayList<String>(lines.size)
+    val out = mutableListOf<DiffLine>()
     var i = 0
-    while (i < lines.size) {
+    while (i < parsed.size) {
         if (keep[i]) {
-            out += lines[i]
+            out += parsed[i]
             i++
         } else {
             var j = i
-            while (j < lines.size && !keep[j]) j++
-            out += "⋯ 省略 ${j - i} 行未修改"
+            while (j < parsed.size && !keep[j]) j++
+            out += DiffLine("", DiffKind.Collapsed, collapsed = j - i)
             i = j
         }
     }
@@ -519,7 +551,8 @@ private fun GitDiffPopup(
                     modifier = Modifier.width(16.dp),
                 )
                 Text(
-                    path,
+                    // 只显示尾部：文件名比前面的目录更重要
+                    compactGitDir(path, 44),
                     style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
@@ -618,25 +651,30 @@ private fun GitFileRow(item: GitRowItem, selected: Boolean, onClick: () -> Unit)
 
 @Composable
 private fun GitDiffPanel(diff: VcsDiffFile) {
-    val patch = diff.patch.ifBlank { "（无可显示的补丁内容）" }
     val colors = rememberDiffColors()
-    val metaFg = MiuixTheme.colorScheme.onSurfaceVariantSummary
     // 所有行共用同一个横向滚动状态：上下滑动的行左右位置保持一致
     val hScroll = rememberScrollState()
-    // 保留 diff 的上下文行（-U3）；只去掉补丁头噪声。
-    // 不再截断行数：用 LazyColumn 按需组合，长 diff 也能看到真正的修改块。
-    val lines = remember(patch) {
-        compactPatch(
-            patch.lineSequence().filter { line ->
-                !line.startsWith("diff --git ") &&
-                    !line.startsWith("index ") &&
-                    !line.startsWith("--- ") &&
-                    !line.startsWith("+++ ") &&
-                    !line.startsWith('\\') &&
-                    !line.startsWith("Binary ")
-            }.toList(),
-        )
+    // 保留 diff 的上下文行；只去掉补丁头噪声，再按修改块压缩。
+    val lines = remember(diff.patch) {
+        if (diff.patch.isBlank()) {
+            listOf(DiffLine("（无可显示的补丁内容）", DiffKind.Meta))
+        } else {
+            parsePatch(
+                diff.patch.lineSequence().filter { line ->
+                    !line.startsWith("diff --git ") &&
+                        !line.startsWith("index ") &&
+                        !line.startsWith("--- ") &&
+                        !line.startsWith("+++ ") &&
+                        !line.startsWith('\\') &&
+                        !line.startsWith("Binary ")
+                }.toList(),
+            )
+        }
     }
+    val hunks = lines.count { it.kind == DiffKind.Hunk }
+    val adds = lines.count { it.kind == DiffKind.Add }
+    val dels = lines.count { it.kind == DiffKind.Del }
+    val metaFg = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column(
         Modifier
             .fillMaxWidth()
@@ -648,47 +686,98 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
             Text(
                 "内容较多，已截断部分显示",
                 style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = metaFg,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
+        }
+        // 概览：几个修改块、加减多少行
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$hunks 处修改", style = MiuixTheme.textStyles.footnote2, color = metaFg)
+            Text("+$adds", style = MiuixTheme.textStyles.footnote2, color = colors.plus)
+            Text("−$dels", style = MiuixTheme.textStyles.footnote2, color = colors.minus)
         }
         LazyColumn(Modifier.fillMaxWidth()) {
             items(lines.size) { index ->
                 val line = lines[index]
-                val (fg, bg) = when {
-                    line.startsWith("@@") ->
-                        colors.hunk to colors.hunk.copy(alpha = 0.10f)
-                    line.startsWith("+") ->
-                        colors.plus to colors.plus.copy(alpha = 0.10f)
-                    line.startsWith("-") ->
-                        colors.minus to colors.minus.copy(alpha = 0.10f)
-                    line.startsWith("new file mode") ||
-                        line.startsWith("deleted file mode") ||
-                        line.startsWith("similarity index") ||
-                        line.startsWith("rename from") ||
-                        line.startsWith("rename to") ||
-                        line.startsWith("copy from") ||
-                        line.startsWith("copy to") ->
-                        metaFg to Color.Transparent
-                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to Color.Transparent
+                when (line.kind) {
+                    DiffKind.Hunk -> Text(
+                        line.text,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        color = colors.hunk,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.hunk.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    DiffKind.Collapsed -> Text(
+                        "⋯ 省略 ${line.collapsed} 行未修改",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = metaFg.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    else -> {
+                        val (fg, bg) = when (line.kind) {
+                            DiffKind.Add -> colors.plus to colors.plus.copy(alpha = 0.14f)
+                            DiffKind.Del -> colors.minus to colors.minus.copy(alpha = 0.14f)
+                            DiffKind.Meta -> metaFg to Color.Transparent
+                            else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to Color.Transparent
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().background(bg),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // 旧/新行号：固定列宽，数字右对齐
+                            DiffNo(line.oldNo, fg)
+                            DiffNo(line.newNo, fg)
+                            Text(
+                                when (line.kind) {
+                                    DiffKind.Add -> "+"
+                                    DiffKind.Del -> "−"
+                                    else -> " "
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = fg,
+                                modifier = Modifier.width(10.dp),
+                            )
+                            Text(
+                                line.text.ifEmpty { " " },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                color = fg,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .horizontalScroll(hScroll)
+                                    .padding(end = 8.dp, top = 0.5.dp, bottom = 0.5.dp),
+                            )
+                        }
+                    }
                 }
-                Text(
-                    line.ifEmpty { " " },
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    color = fg,
-                    softWrap = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 背景在滚动层外面：整行都有底色，文字左右滚动
-                        .background(bg)
-                        .horizontalScroll(hScroll)
-                        .padding(horizontal = 8.dp, vertical = 0.5.dp),
-                )
             }
         }
     }
+}
+
+@Composable
+private fun DiffNo(no: Int?, tint: Color) {
+    Text(
+        no?.toString() ?: "",
+        fontFamily = FontFamily.Monospace,
+        fontSize = 9.sp,
+        color = tint.copy(alpha = 0.6f),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.width(30.dp).padding(end = 4.dp),
+    )
 }
 
 
