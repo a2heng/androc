@@ -280,50 +280,61 @@ private fun GitHeader(
     onMode: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        // 二级页面统一用 Miuix 顶栏：返回 + 标题 + 当前分支/目录 + 操作。
-        top.yukonga.miuix.kmp.basic.TopAppBar(
-            title = "Git",
-            subtitle = listOf(
-                branch.takeIf { it.isNotBlank() && it != "—" }.orEmpty(),
-                provider,
-                directory.ifBlank { "—" },
-            ).filter { it.isNotBlank() }.joinToString(" · "),
-            defaultWindowInsetsPadding = false,
-            color = MiuixTheme.colorScheme.surfaceContainerHighest,
-            navigationIcon = {
-                top.yukonga.miuix.kmp.basic.IconButton(
-                    onClick = onBack,
-                    minHeight = 40.dp,
-                    minWidth = 40.dp,
-                ) {
-                    Symbol(
-                        MiuixIcons.Symbol.Back,
-                        contentDescription = "返回",
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
-                }
-            },
-            actions = {
-                if (loading) {
-                    top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 18.dp)
-                    Spacer(Modifier.width(4.dp))
-                }
-                top.yukonga.miuix.kmp.basic.IconButton(
-                    onClick = onRefresh,
-                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
-                    cornerRadius = 10.dp,
-                    minHeight = 36.dp,
-                    minWidth = 36.dp,
-                ) {
-                    top.yukonga.miuix.kmp.symbol.Symbol(
-                        MiuixIcons.Symbol.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MiuixTheme.colorScheme.primary,
-                    )
-                }
-            },
-        )
+        // 紧凑顶栏：Git 图标 + 标题 + 分支/目录小字 + 刷新，全部一行。
+        // 不再放返回按钮（系统返回/外层返回就够），也不再留 TopAppBar 的大标题高度。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MiuixTheme.colorScheme.surfaceContainerHighest)
+                .padding(start = 14.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Symbol(
+                MiuixIcons.Symbol.Merge,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Git",
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.width(8.dp))
+            // 长目录只留尾部：开头的信息没用，真正有用的是最后一级
+            Text(
+                listOf(
+                    branch.takeIf { it.isNotBlank() && it != "—" }.orEmpty(),
+                    provider,
+                    compactGitDir(directory.ifBlank { "—" }),
+                ).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (loading) {
+                CircularProgressIndicator(progress = null, size = 16.dp)
+                Spacer(Modifier.width(6.dp))
+            }
+            IconButton(
+                onClick = onRefresh,
+                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                cornerRadius = 10.dp,
+                minHeight = 32.dp,
+                minWidth = 32.dp,
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Refresh,
+                    contentDescription = "刷新",
+                    modifier = Modifier.size(17.dp),
+                    tint = MiuixTheme.colorScheme.primary,
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -361,6 +372,49 @@ private fun GitHeader(
 }
 
 private data class GitRowItem(val path: String, val status: String, val additions: Int, val deletions: Int)
+
+/** 长目录只留尾部：优先「…/上一级/最后一级」，放不下就「…/最后一级」。 */
+private fun compactGitDir(path: String, max: Int = 28): String {
+    val p = path.trim().trimEnd('/')
+    if (p.length <= max) return p
+    val parts = p.split('/').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return p
+    val name = parts.last()
+    val parent = if (parts.size >= 2) parts[parts.size - 2] + "/" + name else name
+    return if (parent.length + 2 <= max) "…/$parent" else "…/$name"
+}
+
+/**
+ * 压缩 diff：修改行上下各留 [context] 行，其余没改的行折成一行提示。
+ * hunk 头（@@）保留，方便看行号范围。
+ */
+private fun compactPatch(lines: List<String>, context: Int = 2): List<String> {
+    if (lines.isEmpty()) return lines
+    val keep = BooleanArray(lines.size)
+    lines.forEachIndexed { i, line ->
+        val changed = (line.startsWith("+") || line.startsWith("-")) &&
+            !line.startsWith("+++") && !line.startsWith("---")
+        if (line.startsWith("@@") || changed) {
+            for (j in (i - context).coerceAtLeast(0)..(i + context).coerceAtMost(lines.size - 1)) {
+                keep[j] = true
+            }
+        }
+    }
+    val out = ArrayList<String>(lines.size)
+    var i = 0
+    while (i < lines.size) {
+        if (keep[i]) {
+            out += lines[i]
+            i++
+        } else {
+            var j = i
+            while (j < lines.size && !keep[j]) j++
+            out += "⋯ 省略 ${j - i} 行未修改"
+            i = j
+        }
+    }
+    return out
+}
 
 // 与 ToolViews.DiffView 保持一致的主题感知配色
 private data class DiffColors(val plus: Color, val minus: Color, val hunk: Color)
@@ -495,7 +549,6 @@ private fun GitDiffPopup(
                 Modifier
                     .padding(top = 6.dp)
                     .heightIn(min = contentMin, max = contentMax)
-                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
             ) {
                 if (diff != null) {
@@ -568,6 +621,22 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
     val patch = diff.patch.ifBlank { "（无可显示的补丁内容）" }
     val colors = rememberDiffColors()
     val metaFg = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    // 所有行共用同一个横向滚动状态：上下滑动的行左右位置保持一致
+    val hScroll = rememberScrollState()
+    // 保留 diff 的上下文行（-U3）；只去掉补丁头噪声。
+    // 不再截断行数：用 LazyColumn 按需组合，长 diff 也能看到真正的修改块。
+    val lines = remember(patch) {
+        compactPatch(
+            patch.lineSequence().filter { line ->
+                !line.startsWith("diff --git ") &&
+                    !line.startsWith("index ") &&
+                    !line.startsWith("--- ") &&
+                    !line.startsWith("+++ ") &&
+                    !line.startsWith('\\') &&
+                    !line.startsWith("Binary ")
+            }.toList(),
+        )
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -583,61 +652,40 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        // 保留 diff 的上下文行（-U3）；只去掉补丁头噪声
-        val filtered = patch.lineSequence().filter { line ->
-            !line.startsWith("diff --git ") &&
-                !line.startsWith("index ") &&
-                !line.startsWith("--- ") &&
-                !line.startsWith("+++ ") &&
-                !line.startsWith('\\') &&
-                !line.startsWith("Binary ")
-        }
-        val lines = filtered.take(220).toList()
-        val truncated = filtered.drop(220).any()
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
-            Column {
-                lines.forEach { line ->
-                    val (fg, bg) = when {
-                        line.startsWith("+++") || line.startsWith("---") ->
-                            metaFg to Color.Transparent
-                        line.startsWith("@@") ->
-                            colors.hunk to colors.hunk.copy(alpha = 0.10f)
-                        line.startsWith("+") ->
-                            colors.plus to colors.plus.copy(alpha = 0.10f)
-                        line.startsWith("-") ->
-                            colors.minus to colors.minus.copy(alpha = 0.10f)
-                        line.startsWith("new file mode") ||
-                            line.startsWith("deleted file mode") ||
-                            line.startsWith("similarity index") ||
-                            line.startsWith("rename from") ||
-                            line.startsWith("rename to") ||
-                            line.startsWith("copy from") ||
-                            line.startsWith("copy to") ->
-                            metaFg to Color.Transparent
-                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to Color.Transparent
-                    }
-                    Text(
-                        line.ifEmpty { " " },
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        color = fg,
-                        softWrap = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bg)
-                            .padding(horizontal = 8.dp, vertical = 0.5.dp),
-                    )
+        LazyColumn(Modifier.fillMaxWidth()) {
+            items(lines.size) { index ->
+                val line = lines[index]
+                val (fg, bg) = when {
+                    line.startsWith("@@") ->
+                        colors.hunk to colors.hunk.copy(alpha = 0.10f)
+                    line.startsWith("+") ->
+                        colors.plus to colors.plus.copy(alpha = 0.10f)
+                    line.startsWith("-") ->
+                        colors.minus to colors.minus.copy(alpha = 0.10f)
+                    line.startsWith("new file mode") ||
+                        line.startsWith("deleted file mode") ||
+                        line.startsWith("similarity index") ||
+                        line.startsWith("rename from") ||
+                        line.startsWith("rename to") ||
+                        line.startsWith("copy from") ||
+                        line.startsWith("copy to") ->
+                        metaFg to Color.Transparent
+                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary to Color.Transparent
                 }
-                if (truncated) {
-                    Text(
-                        "…（已截断显示）",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
-                }
+                Text(
+                    line.ifEmpty { " " },
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    color = fg,
+                    softWrap = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 背景在滚动层外面：整行都有底色，文字左右滚动
+                        .background(bg)
+                        .horizontalScroll(hScroll)
+                        .padding(horizontal = 8.dp, vertical = 0.5.dp),
+                )
             }
         }
     }
