@@ -182,12 +182,22 @@ private fun summaryLines(parts: List<Part>, text: String): List<String> {
 @Composable
 private fun CapsuleSummary(lines: List<String>) {
     if (lines.isEmpty()) return
-    top.yukonga.miuix.kmp.basic.Text(
-        lines.joinToString("\n"),
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-    )
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        lines.forEach { line ->
+            // 模型的输出是正文，尺寸和「小/中/大」里的正文一致；工具/思考统计才是小字
+            val output = line.startsWith("输出：")
+            top.yukonga.miuix.kmp.basic.Text(
+                line,
+                style = if (output) MiuixTheme.textStyles.body2
+                else MiuixTheme.textStyles.footnote2,
+                color = if (output) MiuixTheme.colorScheme.onSurface
+                else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
 }
 
 @Composable
