@@ -58,7 +58,7 @@ include(":ui")
 | 页面导航 | `AppRoot.kt` + `ChatActivity/FilesActivity/TerminalActivity/SettingsActivity/CacheActivity` | 会话、文件、终端、设置、命中率都是独立 Activity，返回走系统 Activity 级预测式转场；手机无底栏，统一从会话列表右上角「⋯」进入；`AppModelStore` 让这些 Activity 共用同一份 `AppModel` |
 | 平板模式 | `AppRoot.MainScreen` + `AppModel.tabletMode/sidebarCollapsed` | 设置手动开启（默认关）；关闭时横屏也是手机布局；展开侧栏 = 列表 + 内嵌聊天双栏，收起 = rail + 完整手机版（会话走独立 Activity）；窄列按实际宽度把顶栏按钮逐级收进「⋯」，自动隐藏命中率/菜单 |
 | 目标 /goal | `AppModel.goal*` + `FloatingShells.GoalPill/FloatingGoal` | 状态取 `opencode.goal` RPC 和 `rpc.opencode.goal.changed`；active/paused/complete 都要显示气泡，暂停/完成也要能点开恢复或清除 |
-| 聊天胶囊 | `ChatScreen.kt` | 小/中/大 = 2/4/6 行；严格贪吃蛇按行填满（末尾不足一列留空）；正文单独占一行、前后断开卡片行流；卡片高度按档位固定，横线不等内容就先画；图标在第一行左侧、命中率色条贴右侧。圆角统一 Miuix Card 默认 16dp，卡片内左右 13dp、列表左右 12dp；「无」档把整段摊平成行，工具/思考按名称计数、跨 run 合并成一行（始终显示 ×N），不会先出两行再并成一行 |
+| 聊天胶囊 | `ChatScreen.kt` | 小/中/大 = 2/4/6 行；严格贪吃蛇按行填满（末尾不足一列留空）；正文单独占一行、前后断开卡片行流；卡片高度按档位固定，横线不等内容就先画；图标在第一行左侧、命中率色点挂在图标右下角。圆角统一 Miuix Card 默认 16dp，卡片内左右 13dp、列表左右 12dp；「无」档把整段摊平成行，工具/思考按名称计数、跨 run 合并成一行（始终显示 ×N），不会先出两行再并成一行 |
 | 用户消息 | `ChatMessages.kt` | 所有显示档位下样式完全一致（不随小/中/大/无变化）：主题色实心气泡 + `onPrimary` 文字；窄屏占满整行，宽屏（>600dp）封顶 600dp 后靠右 |
 | 子代理任务 | `ChatScreen.kt` + `AppModel.subagentSession` + `SubagentActivity` | `task` / `subagent` / `agent` 派生的子会话不进会话列表（按 `parentID` 过滤）；会话内显示整宽任务卡，点开是只读页（默认小档、无输入框、不能选模型/模式）；定位子会话：工具输出里的 `ses_` id → 父会话 + 标题 |
 | 活跃宽限 | `AppModel.isHot` + `SessionsScreen` | 结束 24 小时内仍算「活跃」：分组、排序、行高亮都用同一套判断，不会一结束就掉下去、也不会因为另一个会话停止而互换位置；页面每 15s 刷新一次 |

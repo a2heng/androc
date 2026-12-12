@@ -150,7 +150,7 @@ private fun cardShareText(
 }.trimEnd() + "\n"
 
 /**
- * 胶囊卡片：纯内容 + 悬浮在右上角的图标，不占横/纵空间；命中率用左侧贴边色条。
+ * 胶囊卡片：纯内容 + 悬浮在左上角的图标，不占横/纵空间；命中率是图标右下角的小色点。
  */
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -330,9 +330,9 @@ private fun CompactPartChip(
 
             }
         }
-        // 图标占左侧两行：小卡正好占满，中/大卡站在左上角；
+        // 图标占左侧两行：在两行里垂直居中（(2×18−26)/2 = 5dp），不要贴着顶。
         // 命中率色点挂在图标右下角，和图标一起构成左侧的平衡。
-        Box(Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp).size(iconSize)) {
+        Box(Modifier.align(Alignment.TopStart).padding(top = 5.dp, start = 2.dp).size(iconSize)) {
             Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
             if (rateTint != null) {
                 Box(
