@@ -2597,6 +2597,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun moveSession(id: String, directory: String) {
+        val c = client ?: return
+        val dir = directory.trim()
+        if (dir.isBlank()) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.moveSession(id, dir) }
+                refreshSessions()
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
     fun archiveSession(id: String, archived: Boolean) {
         val c = client ?: return
         viewModelScope.launch {

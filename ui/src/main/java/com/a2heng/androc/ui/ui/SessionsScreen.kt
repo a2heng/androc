@@ -716,6 +716,8 @@ private fun SessionRow(
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var movePath by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // 边框跟「活跃」一致：刚结束的会话在宽限期内仍然高亮，不会一停就没边框
@@ -809,6 +811,7 @@ private fun SessionRow(
                 add("rename" to "重命名")
                 add("fork" to "分叉会话")
                 add("export" to "导出会话")
+                add("move" to "移动目录")
                 add(if (session.archived) "unarchive" to "恢复会话" else "archive" to "归档")
                 add("delete" to "删除")
             }
@@ -817,6 +820,7 @@ private fun SessionRow(
                 put("rename", MiuixIcons.Symbol.Edit)
                 put("fork", MiuixIcons.Symbol.Share)
                 put("export", MiuixIcons.Symbol.File)
+                put("move", MiuixIcons.Symbol.Folder)
                 put("archive", MiuixIcons.Symbol.File)
                 put("unarchive", MiuixIcons.Symbol.File)
                 put("delete", MiuixIcons.Symbol.Delete)
@@ -859,6 +863,10 @@ private fun SessionRow(
                                                 shareText(context, it, "session-${session.id}")
                                             }
                                         }
+                                        "move" -> {
+                                            movePath = session.directory
+                                            moving = true
+                                        }
                                         "archive" -> model.archiveSession(session.id, true)
                                         "unarchive" -> model.archiveSession(session.id, false)
                                         "delete" -> confirmDelete = true
@@ -871,6 +879,52 @@ private fun SessionRow(
             }
         }
     }
+    }
+
+    if (moving) {
+        val moveState = androidx.compose.foundation.text.input.rememberTextFieldState(movePath)
+        LaunchedEffect(moveState) {
+            snapshotFlow { moveState.text.toString() }.collect { movePath = it }
+        }
+        AppDialog(
+            onDismissRequest = { moving = false },
+            title = { Text("移动会话", style = MiuixTheme.textStyles.title3) },
+            text = {
+                Column {
+                    Text(
+                        "目标目录",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    top.yukonga.miuix.kmp.basic.TextField(
+                        state = moveState,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MiuixTheme.textStyles.footnote1,
+                        insideMargin = androidx.compose.ui.unit.DpSize(12.dp, 10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                        model.moveSession(session.id, movePath)
+                        moving = false
+                    },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("移动", style = MiuixTheme.textStyles.button)
+                }
+            },
+            dismissButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { moving = false },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+            },
+        )
     }
 
     if (confirmDelete) {

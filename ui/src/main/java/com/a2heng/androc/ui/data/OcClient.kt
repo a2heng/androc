@@ -527,6 +527,10 @@ class OcClient(
         patch("/api/session/$id", buildJsonObject { put("archived", JsonPrimitive(archived)) })
     }
 
+    suspend fun moveSession(id: String, directory: String) {
+        post("/api/session/$id/move", buildJsonObject { put("directory", JsonPrimitive(directory)) })
+    }
+
     suspend fun setModel(sessionID: String, model: ModelRef) {
         post(
             "/api/session/$sessionID/model",
