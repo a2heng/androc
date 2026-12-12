@@ -2766,7 +2766,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        if (type.startsWith("permission.")) {
+        if (type.startsWith("permission.") || type == "session.permissions") {
             loadPermissions()
             return
         }
