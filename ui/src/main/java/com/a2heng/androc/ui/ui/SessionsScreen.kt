@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
@@ -419,10 +421,18 @@ fun SessionsScreen(
                     // 用户翻到中间看东西时不受影响。
                     val orderedIds = remember(ordered) { ordered.map { it.id } }
                     LaunchedEffect(orderedIds) {
-                        val info = listState.layoutInfo
+                        // 等第一帧布局出来再判断（首次进入时 layoutInfo 还是空的）
+                        val info = snapshotFlow { listState.layoutInfo }
+                            .first { it.visibleItemsInfo.isNotEmpty() }
                         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
                         if (info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 1) {
                             listState.scrollToItem((totalRows - 1).coerceAtLeast(0))
+                            // 贴底时最上面那行常常只露出一半：往上对齐到整行。
+                            // 列表末尾留了足够的空白，被裁掉的部分落在空白里，最后一行仍然完整。
+                            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                            if (first != null && first.offset < 0) {
+                                listState.scrollBy(-first.offset.toFloat())
+                            }
                         }
                     }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
@@ -440,7 +450,8 @@ fun SessionsScreen(
                                 SessionRow(model, session, nowMs, onOpenCache) { onOpenSession(session) }
                             }
                         }
-                        item { Spacer(Modifier.height(16.dp)) }
+                        // 末尾留白：贴底对齐整行时，被裁掉的部分落在空白里
+                        item { Spacer(Modifier.height(64.dp)) }
                     }
                 }
             }
