@@ -3885,11 +3885,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 )
                 scheduleReload(immediate = true)
             }
-            "session.compaction.failed" -> {
-                statusLine = ""
-                if (!isActive(sid)) sending = false
-                scheduleReload(immediate = true)
-            }
+            "session.compaction.failed" -> scheduleReload(immediate = true)
+            // 压缩事件不占用「思考中」状态行，避免跨会话残留；结果由消息里的压缩产物卡片展示。
+            "session.compaction.started" -> Unit
+            "session.compaction.ended" -> scheduleReload(immediate = true)
             "session.execution.succeeded",
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
@@ -3926,15 +3925,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scheduleReload(immediate = true)
             }
             "session.message.content.updated", "session.message" -> scheduleReload()
-            "session.compaction.started" -> {
-                statusLine = "正在压缩上下文…"
-                sending = true
-            }
-            "session.compaction.ended" -> {
-                statusLine = ""
-                if (!isActive(sid)) sending = false
-                scheduleReload(immediate = true)
-            }
             "session.usage.recorded", "session.usage.updated" -> {
                 scheduleReload()
                 if (cacheTarget?.id == sid) invalidateContextUsage(sid)
@@ -4686,19 +4676,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         val s = current ?: return
         val sid = s.id
-        showNotice("正在压缩上下文…", autoClearMs = 0)
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { c.compact(sid) }
                 if (current?.id != sid) return@launch
-                val msg = when (result.status) {
-                    "completed" -> "上下文已压缩"
-                    "skipped" -> "无需压缩（上下文未到阈值）"
-                    "failed" -> "压缩失败：${result.error ?: "未知错误"}"
-                    else -> "压缩状态：${result.status}"
-                }
-                showNotice(msg, autoClearMs = 6000)
+                // 压缩进度/完成不再弹顶部状态卡，结果由消息里的压缩产物卡片展示。
                 loadMessages(silent = true)
+                if (result.status == "failed") {
+                    showNotice("压缩失败：${result.error ?: "未知错误"}", autoClearMs = 0)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
