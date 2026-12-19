@@ -13,11 +13,19 @@ import com.a2heng.androc.ui.ui.StandalonePage
 class FilesActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_DIR = "directory"
+        private const val EXTRA_SESSION_ID = "session_id"
+        private const val EXTRA_USE_REMEMBERED = "use_remembered"
 
-
-        fun start(context: Context, directory: String? = null) {
+        fun start(
+            context: Context,
+            directory: String? = null,
+            sessionId: String? = null,
+            useRemembered: Boolean = true,
+        ) {
             val intent = Intent(context, FilesActivity::class.java).apply {
                 if (!directory.isNullOrBlank()) putExtra(EXTRA_DIR, directory)
+                if (!sessionId.isNullOrBlank()) putExtra(EXTRA_SESSION_ID, sessionId)
+                putExtra(EXTRA_USE_REMEMBERED, useRemembered)
             }
             context.startActivity(intent)
         }
@@ -33,6 +41,8 @@ class FilesActivity : ComponentActivity() {
                     wide = false,
                     standalone = true,
                     startDir = intent.getStringExtra(EXTRA_DIR),
+                    sessionId = intent.getStringExtra(EXTRA_SESSION_ID),
+                    useRememberedDir = intent.getBooleanExtra(EXTRA_USE_REMEMBERED, true),
                 )
             }
         }

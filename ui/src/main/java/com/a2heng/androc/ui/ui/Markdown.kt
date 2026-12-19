@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -32,6 +33,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -66,10 +69,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.collapseFsPath
 import com.a2heng.androc.ui.data.isAbsolutePath
 import com.a2heng.androc.ui.data.joinPath
 import com.a2heng.androc.ui.data.normPath
 import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Video
+import top.yukonga.miuix.kmp.symbol.Symbol
 
 // ---------------------------------------------------------------------------
 // 一个够用的 Markdown 渲染器（不引第三方库）：
@@ -96,6 +108,9 @@ private sealed interface Line {
 
     /** 独占一行的图片：![alt](src) —— 渲染成可点开缩放的卡片。 */
     data class Image(val alt: String, val src: String) : Line
+
+    /** 独占一行的媒体/文件路径：渲染成可直接点击打开的统一媒体卡片。 */
+    data class MediaLink(val path: String) : Line
     data object Rule : Line
     data object Gap : Line
 }
@@ -214,6 +229,13 @@ private fun parseLines(text: String): List<Line> {
             i++
             continue
         }
+        val media = parseMediaLinkLine(line)
+        if (media != null) {
+            flush()
+            out += Line.MediaLink(media)
+            i++
+            continue
+        }
         para += line
         i++
     }
@@ -268,16 +290,23 @@ private val inlinePattern = Regex(
 
 private val HTTP_LINK_RE = Regex("""^https?://""", RegexOption.IGNORE_CASE)
 
+/** 官方对齐：行内代码路径只有检查函数确认文件存在后才显示为可点链接。 */
+val LocalMarkdownPathChecker = compositionLocalOf<(suspend (String) -> Boolean)?> { null }
+
 private fun isHttpLink(href: String): Boolean = HTTP_LINK_RE.containsMatchIn(href)
 
+/** 显式 Markdown 链接的 href 分类（对齐官方 links::classify）：非协议/非 # 的 href 都按文件链接尝试。 */
 private fun isLikelyFileHref(href: String): Boolean {
-    if (href.isBlank()) return false
-    if (href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return false
-    if (isHttpLink(href)) return false
-    if (href.startsWith("file://")) return true
-    if (href.startsWith("~/") || href.startsWith("/") || href.startsWith("./") || href.startsWith("../")) return true
-    // 形如 foo/bar、foo.md、README —— 常见相对文件引用
-    return href.contains('/') || href.contains('.') && !href.startsWith("?")
+    val s = href.trim()
+    if (s.isEmpty()) return false
+    if (s.startsWith("#")) return false
+    if (isHttpLink(s)) return false
+    if (s.startsWith("mailto:", ignoreCase = true) || s.startsWith("tel:", ignoreCase = true)) return false
+    // 网络共享路径（UNC）官方直接拒绝
+    if (s.startsWith("\\\\") || s.startsWith("//")) return false
+    val scheme = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
+    if (scheme.containsMatchIn(s) && !s.startsWith("file://", ignoreCase = true)) return false
+    return true
 }
 
 private fun inline(
@@ -285,35 +314,51 @@ private fun inline(
     code: Color,
     link: Color,
     onOpenPath: ((String) -> Unit)? = null,
+    verifiedInline: Set<String> = emptySet(),
 ): AnnotatedString = buildAnnotatedString {
     var cursor = 0
     val linkStyle = SpanStyle(color = link, textDecoration = TextDecoration.Underline)
     for (match in inlinePattern.findAll(text)) {
-        if (match.range.first > cursor) append(text.substring(cursor, match.range.first))
+        if (match.range.first > cursor) {
+            appendPlainWithMediaPaths(text.substring(cursor, match.range.first), linkStyle, onOpenPath, verifiedInline)
+        }
         val token = match.value
         when {
             token.startsWith("`") -> {
-                withStyle(
-                    SpanStyle(
-                        fontFamily = FontFamily.Monospace,
-                        color = code,
-                        background = code.copy(alpha = 0.12f),
-                    ),
-                ) { append(token.substring(1, token.length - 1)) }
+                val content = token.substring(1, token.length - 1)
+                val codeStyle = SpanStyle(
+                    fontFamily = FontFamily.Monospace,
+                    color = code,
+                    background = code.copy(alpha = 0.12f),
+                )
+                val trimmed = content.trim()
+                val path = if (onOpenPath != null && trimmed in verifiedInline && readsAsPath(trimmed)) {
+                    stripPathLineSuffix(trimmed)
+                } else {
+                    null
+                }
+                if (path != null && onOpenPath != null) {
+                    val linkCodeStyle = SpanStyle(color = code, textDecoration = TextDecoration.Underline)
+                    withLink(clickableFileLink(path, linkCodeStyle, onOpenPath)) {
+                        withStyle(codeStyle) { append(content) }
+                    }
+                } else {
+                    withStyle(codeStyle) { append(content) }
+                }
             }
             token.startsWith("**") -> {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(inlinePlain(token.substring(2, token.length - 2)))
+                    appendPlainWithMediaPaths(token.substring(2, token.length - 2), linkStyle, onOpenPath, verifiedInline)
                 }
             }
             token.startsWith("~~") -> {
                 withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                    append(inlinePlain(token.substring(2, token.length - 2)))
+                    appendPlainWithMediaPaths(token.substring(2, token.length - 2), linkStyle, onOpenPath, verifiedInline)
                 }
             }
             token.startsWith("*") -> {
                 withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                    append(inlinePlain(token.substring(1, token.length - 1)))
+                    appendPlainWithMediaPaths(token.substring(1, token.length - 1), linkStyle, onOpenPath, verifiedInline)
                 }
             }
             token.startsWith("![") -> {
@@ -332,8 +377,61 @@ private fun inline(
         }
         cursor = match.range.last + 1
     }
+    if (cursor < text.length) {
+        appendPlainWithMediaPaths(text.substring(cursor), linkStyle, onOpenPath, verifiedInline)
+    }
+}
+
+/**
+ * 官方对齐：普通正文不再把所有裸路径做成链接，只把经过存在性校验的已知媒体路径
+ * （音频/视频/图片，如 opus/mp4/png）显示为可点击，对应官方媒体识别范围。
+ */
+private fun AnnotatedString.Builder.appendPlainWithMediaPaths(
+    text: String,
+    linkStyle: SpanStyle,
+    onOpenPath: ((String) -> Unit)?,
+    verifiedMedia: Set<String>,
+) {
+    if (text.isEmpty()) return
+    if (onOpenPath == null || verifiedMedia.isEmpty()) {
+        append(text)
+        return
+    }
+    val matches = filePathMatches(text)
+    if (matches.isEmpty()) {
+        append(text)
+        return
+    }
+    var cursor = 0
+    for (m in matches) {
+        if (m.range.first > cursor) append(text.substring(cursor, m.range.first))
+        val raw = text.substring(m.range.first, m.range.last + 1)
+        val href = cleanMatch(raw)
+        val before = text.getOrNull(m.range.first - 1)
+        if (href.isBlank() || !looksLikeMediaPath(href) || href !in verifiedMedia ||
+            before == '@' || before == '-') {
+            append(raw)
+        } else {
+            withLink(clickableFileLink(href, linkStyle, onOpenPath)) { append(raw) }
+        }
+        cursor = m.range.last + 1
+    }
     if (cursor < text.length) append(text.substring(cursor))
 }
+
+private fun clickableFileLink(
+    href: String,
+    style: SpanStyle,
+    onOpenPath: (String) -> Unit,
+): LinkAnnotation.Clickable = LinkAnnotation.Clickable(
+    tag = href,
+    styles = TextLinkStyles(style = style),
+    linkInteractionListener = object : LinkInteractionListener {
+        override fun onClick(link: LinkAnnotation) {
+            onOpenPath(href)
+        }
+    },
+)
 
 private fun AnnotatedString.Builder.appendLinked(
     label: String,
@@ -354,9 +452,7 @@ private fun AnnotatedString.Builder.appendLinked(
             withLink(ann) { append(label) }
         }
         isLikelyFileHref(href) && onOpenPath != null -> {
-            pushStringAnnotation("FILE_PATH", href)
-            withStyle(linkStyle) { append(label) }
-            pop()
+            withLink(clickableFileLink(href, linkStyle, onOpenPath)) { append(label) }
         }
         isLikelyFileHref(href) -> {
             // 没有回调时也保留样式，至少可见
@@ -394,6 +490,7 @@ private fun MarkdownTable(
     linkColor: Color,
     compact: Boolean,
     onOpenPath: ((String) -> Unit)?,
+    verifiedInline: Set<String>,
 ) {
     val colCount = line.headers.size.coerceAtLeast(1)
     val widths = (0 until colCount).map { c ->
@@ -437,6 +534,7 @@ private fun MarkdownTable(
                     codeColor = codeColor,
                     linkColor = linkColor,
                     onOpenPath = onOpenPath,
+                    verifiedInline = verifiedInline,
                     dividerAbove = false,
                 )
                 if (line.rows.isEmpty()) {
@@ -453,6 +551,7 @@ private fun MarkdownTable(
                         codeColor = codeColor,
                         linkColor = linkColor,
                         onOpenPath = onOpenPath,
+                        verifiedInline = verifiedInline,
                         dividerAbove = true,
                     )
                 }
@@ -470,6 +569,7 @@ private fun MarkdownTable(
                         codeColor = codeColor,
                         linkColor = linkColor,
                         onOpenPath = onOpenPath,
+                        verifiedInline = verifiedInline,
                         dividerAbove = true,
                     )
                 }
@@ -496,6 +596,7 @@ private fun TableRow(
     codeColor: Color,
     linkColor: Color,
     onOpenPath: ((String) -> Unit)?,
+    verifiedInline: Set<String>,
     dividerAbove: Boolean,
 ) {
     Row(
@@ -514,7 +615,7 @@ private fun TableRow(
             }
             Box(Modifier.width(w).fillMaxHeight()) {
                 LinkableText(
-                    inline(cells.getOrElse(c) { "" }, codeColor, linkColor, onOpenPath),
+                    inline(cells.getOrElse(c) { "" }, codeColor, linkColor, onOpenPath, verifiedInline),
                     style = MiuixTheme.textStyles.footnote1.copy(
                         fontSize = fontSize,
                         fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
@@ -539,12 +640,13 @@ private fun rememberInline(
     codeColor: Color,
     linkColor: Color,
     onOpenPath: ((String) -> Unit)?,
+    verifiedInline: Set<String>,
 ): AnnotatedString {
-    // 回调只影响是否加 FILE_PATH 注解；注解本身由 LinkableText 用当前回调处理，
-    // 所以缓存键用「有没有回调」而不是回调实例，滚动复用时不重跑正则。
+    // 回调只影响是否加链接注解；注解本身由当前回调处理，
+    // 所以缓存键用「有没有回调 + 已校验可打开的路径集合」，滚动复用时不重跑正则。
     val canOpen = onOpenPath != null
-    return remember(text, codeColor, linkColor, canOpen) {
-        inline(text, codeColor, linkColor, onOpenPath)
+    return remember(text, codeColor, linkColor, canOpen, verifiedInline) {
+        inline(text, codeColor, linkColor, onOpenPath, verifiedInline)
     }
 }
 
@@ -562,6 +664,27 @@ private fun MarkdownLines(
     } else {
         MiuixTheme.textStyles.body1
     }
+    // 对齐官方 code_paths：路径先做形状判断，再异步确认文件存在后才显示为链接/媒体卡片。
+    val checkPath = LocalMarkdownPathChecker.current
+    val candidates = remember(text) { markdownPathCandidates(text) }
+    var verifiedInline by remember(text) { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(text, checkPath) {
+        if (checkPath == null || candidates.isEmpty()) {
+            verifiedInline = emptySet()
+            return@LaunchedEffect
+        }
+        val found = mutableSetOf<String>()
+        for (candidate in candidates) {
+            val exists = try {
+                checkPath(candidate.query)
+            } catch (_: Exception) {
+                false
+            }
+            if (exists) found += candidate.key
+        }
+        val result = found.toSet()
+        if (verifiedInline != result) verifiedInline = result
+    }
     // 一个文本块只用一个 SelectionContainer：以前每个 Markdown 行一个，
     // 一屏几十个选择容器是滚动时的主要组合开销之一。
     SelectionContainer {
@@ -569,7 +692,7 @@ private fun MarkdownLines(
             lines.forEach { line ->
                 when (line) {
                     is Line.Heading -> LinkableText(
-                        rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                        rememberInline(line.text, codeColor, linkColor, onOpenPath, verifiedInline),
                         style = if (compact) {
                             when (line.level) {
                                 1 -> MiuixTheme.textStyles.subtitle
@@ -600,7 +723,7 @@ private fun MarkdownLines(
                                 .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp)),
                         )
                         LinkableText(
-                            rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                            rememberInline(line.text, codeColor, linkColor, onOpenPath, verifiedInline),
                             style = base,
                             fontStyle = FontStyle.Italic,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -619,18 +742,29 @@ private fun MarkdownLines(
                             modifier = Modifier.width(if (compact) 16.dp else 18.dp),
                         )
                         LinkableText(
-                            rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                            rememberInline(line.text, codeColor, linkColor, onOpenPath, verifiedInline),
                             style = base,
                             modifier = Modifier.weight(1f),
                             onOpenPath = onOpenPath,
                         )
                     }
-                    is Line.Table -> MarkdownTable(line, codeColor, linkColor, compact, onOpenPath)
+                    is Line.Table -> MarkdownTable(line, codeColor, linkColor, compact, onOpenPath, verifiedInline)
                     is Line.Image -> MarkdownImageCard(line.alt, line.src, compact, onOpenPath)
+                    is Line.MediaLink ->
+                        if (line.path in verifiedInline && onOpenPath != null) {
+                            MarkdownMediaLinkCard(line.path, compact, onOpenPath)
+                        } else {
+                            Text(
+                                line.path,
+                                style = base,
+                                fontFamily = FontFamily.Monospace,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
                     Line.Rule -> HorizontalDivider(Modifier.padding(vertical = if (compact) 4.dp else 6.dp))
                     Line.Gap -> Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
                     is Line.Para -> LinkableText(
-                        rememberInline(line.text, codeColor, linkColor, onOpenPath),
+                        rememberInline(line.text, codeColor, linkColor, onOpenPath, verifiedInline),
                         style = base,
                         modifier = Modifier.padding(vertical = 1.dp),
                         onOpenPath = onOpenPath,
@@ -745,6 +879,76 @@ private fun MarkdownImageCard(
     }
 }
 
+/** Markdown 里独占一行的媒体/文件路径：渲染成可直接点开查看器的卡片（音频 opus、视频、图片等）。 */
+@Composable
+private fun MarkdownMediaLinkCard(
+    path: String,
+    compact: Boolean,
+    onOpenPath: ((String) -> Unit)?,
+) {
+    val name = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val icon = when {
+        ext in OFFICIAL_AUDIO_EXTS -> MiuixIcons.Symbol.Music1
+        ext in OFFICIAL_VIDEO_EXTS -> MiuixIcons.Symbol.Video
+        else -> MiuixIcons.Symbol.MiuixImageIcon
+    }
+    val kindLabel = when {
+        ext in OFFICIAL_AUDIO_EXTS -> "音频"
+        ext in OFFICIAL_VIDEO_EXTS -> "视频"
+        else -> "图片"
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = if (compact) 3.dp else 5.dp)
+            .clip(shape)
+            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .border(1.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.20f), shape)
+            .clickableNoRipple { onOpenPath?.invoke(path) }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol(
+                icon,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                style = if (compact) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "$kindLabel · 点击打开",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Symbol(
+            MiuixIcons.Symbol.ChevronForward,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
 @Composable
 fun MarkdownText(
     text: String,
@@ -852,11 +1056,209 @@ private val REL_PATH_RE = Regex(
 
 private val TRAILING_JUNK = charArrayOf('.', ',', ';', ':', ')', ']', '}', '"', '\'', '>', '，', '。', '：', '）', '】', '」')
 
+private val WIN_PATH_RE = Regex("""[A-Za-z]:[\\/][^\s"'`<>)\]]+""")
+
+private val KNOWN_FILE_EXTS: Set<String> = buildSet {
+    addAll(AppModel.AUDIO_EXTS)
+    addAll(AppModel.VIDEO_EXTS)
+    addAll(AppModel.IMAGE_EXTS)
+    addAll(AppModel.ARCHIVE_EXTS)
+    addAll(AppModel.FONT_EXTS)
+    addAll(AppModel.HTML_EXTS)
+    addAll(
+        setOf(
+            "txt", "md", "markdown", "mdx", "rst", "adoc", "tex", "bib", "json", "jsonc",
+            "json5", "yaml", "yml", "toml", "xml", "xsl", "csv", "tsv", "ini", "cfg", "conf",
+            "env", "log", "kt", "kts", "java", "py", "rs", "go", "ts", "tsx", "js", "jsx",
+            "mjs", "cjs", "mts", "cts", "c", "h", "cpp", "hpp", "cs", "sh", "bash", "zsh",
+            "fish", "ps1", "bat", "cmd", "gradle", "groovy", "properties", "sql", "proto",
+            "graphql", "gql", "prisma", "css", "scss", "sass", "less", "vue", "svelte",
+            "astro", "php", "rb", "swift", "scala", "lua", "dart", "ex", "exs", "erl",
+            "hs", "ml", "clj", "r", "pdf", "apk", "aab", "jar", "zip", "tar", "gz", "tgz",
+            "bz2", "xz", "7z", "rar", "diff", "patch", "lock", "sum", "map", "wasm",
+            "sqlite", "sqlite3", "db", "svg", "ttf", "otf", "ttc", "woff", "woff2", "eot",
+            "avif", "ico", "ogv", "tiff", "tif", "flv", "wmv", "m4b", "srt", "vtt", "ass",
+        ),
+    )
+}
+
+/** 官方 media/parse.rs 的媒体扩展名白名单。 */
+private val OFFICIAL_IMAGE_EXTS: Set<String> =
+    setOf("png", "jpeg", "jpg", "gif", "webp", "svg", "avif", "bmp", "ico")
+private val OFFICIAL_VIDEO_EXTS: Set<String> =
+    setOf("mp4", "m4v", "mov", "webm", "ogv")
+private val OFFICIAL_AUDIO_EXTS: Set<String> =
+    setOf("mp3", "wav", "ogg", "opus", "m4a", "aac", "flac")
+private val OFFICIAL_MEDIA_EXTS: Set<String> = OFFICIAL_IMAGE_EXTS + OFFICIAL_VIDEO_EXTS + OFFICIAL_AUDIO_EXTS
+
+private val COMMON_PATH_NAMES: Set<String> = setOf(
+    "CHANGELOG", "CODEOWNERS", "Containerfile", "Dockerfile", "Gemfile", "Justfile",
+    "LICENSE", "Makefile", "Procfile", "README", "Rakefile", "Vagrantfile",
+)
+
+private val HASH_LINE_FRAGMENT = Regex("""^[Ll]\d+(?:[Cc]\d+)?(?:-L?\d+(?:[Cc]\d+)?)?$""")
+private val COLON_LINE_TAIL = Regex("""^\d+(?::\d+)?(?:-\d+(?::\d+)?)?:?$""")
+
+private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
+private fun Char.isAsciiLetterOrDigit(): Boolean = isAsciiLetter() || this in '0'..'9'
+
+/** 官方 code_paths::path_line_suffix：去掉 `#L12`、`#L12C5-L20`、`:12`、`:12:5`、`:12-20`。 */
+private fun stripPathLineSuffix(input: String): String {
+    val hash = input.indexOf('#')
+    if (hash >= 0 && HASH_LINE_FRAGMENT.matches(input.substring(hash + 1))) {
+        return input.substring(0, hash)
+    }
+    var i = input.indexOf(':')
+    while (i >= 0) {
+        val path = input.substring(0, i)
+        val drive = path.length <= 2 && path.isNotEmpty() && path[0].isAsciiLetter() &&
+            path.drop(1).all { it == ':' }
+        if (!drive && COLON_LINE_TAIL.matches(input.substring(i + 1))) {
+            return path
+        }
+        i = input.indexOf(':', i + 1)
+    }
+    return input
+}
+
+private fun hasUrlScheme(text: String): Boolean {
+    val idx = text.indexOf("://")
+    if (idx <= 0) return false
+    val head = text.substring(0, idx)
+    return head.first().isAsciiLetter() && head.drop(1).all { it.isAsciiLetterOrDigit() || it in "+.-" }
+}
+
+private fun isRootPathText(path: String): Boolean {
+    if (path == "/") return true
+    return path.length == 3 && path[0].isAsciiLetter() && path[1] == ':' &&
+        (path[2] == '/' || path[2] == '\\')
+}
+
+/** 官方 code_paths::reads_as_path：行内代码是否像路径（之后仍需存在性校验）。 */
+private fun readsAsPath(text: String): Boolean {
+    if (text.isEmpty() || text.trim() != text) return false
+    if (text.any { it.isWhitespace() && it != ' ' }) return false
+    if (hasUrlScheme(text)) return false
+    if (text.any { it in "{}<>\"'`;=|&*," }) return false
+    val hasSpace = text.contains(' ')
+    if (hasSpace) {
+        if (text.startsWith("- ") || text.startsWith("$ ") || text.contains('?') || text.contains('$')) return false
+        if (listOf(" /", "/ ", " \\", "\\ ", ": ", " -").any { text.contains(it) }) return false
+    }
+    if (text.startsWith("//") || text.startsWith("\\\\")) return false
+    val path = stripPathLineSuffix(text)
+    if (hasSpace) {
+        return (path.contains('/') || path.contains('\\')) && path.any { it.isAsciiLetter() }
+    }
+    if (isRootPathText(path)) return true
+    if (path in COMMON_PATH_NAMES) return true
+    return (path.contains('.') || path.contains('/') || path.contains('\\')) && path.any { it.isAsciiLetter() }
+}
+
+private data class PathCandidate(val key: String, val query: String)
+
+/**
+ * 提取一个 Markdown 文本块里需要做存在性校验的路径：
+ * 1. 行内代码里形状像路径的（官方 reads_as_path）；
+ * 2. 普通正文里出现、扩展名在官方媒体白名单内的裸路径。
+ * 键用于内联渲染判断，query 是实际去查文件系统的路径（去掉 :12 / #L12 行号）。
+ */
+private fun markdownPathCandidates(text: String): List<PathCandidate> {
+    val out = mutableListOf<PathCandidate>()
+    fun add(key: String, query: String = stripPathLineSuffix(key)) {
+        if (key.isNotBlank() && out.none { it.key == key }) out += PathCandidate(key, query)
+    }
+    if (text.contains('`')) {
+        var fenced = false
+        for (line in text.lines()) {
+            val lead = line.trimStart()
+            if (lead.startsWith("```") || lead.startsWith("~~~")) {
+                fenced = !fenced
+                continue
+            }
+            if (fenced) continue
+            val parts = line.split('`')
+            var i = 1
+            while (i + 1 < parts.size) {
+                val code = parts[i].trim()
+                if (readsAsPath(code)) add(code)
+                i += 2
+            }
+        }
+    }
+    for (m in filePathMatches(text)) {
+        val cleaned = cleanMatch(m.value)
+        if (cleaned.isNotBlank() && looksLikeMediaPath(cleaned)) add(cleaned)
+    }
+    return out
+}
+
+private fun looksLikeMediaPath(s: String): Boolean {
+    val compact = stripPathLineSuffix(s.trim()).trimEnd('/')
+    val base = compact.substringAfterLast('/').substringAfterLast('\\')
+    val dot = base.lastIndexOf('.')
+    if (dot <= 0 || dot == base.lastIndex) return false
+    val ext = base.substring(dot + 1).lowercase()
+    return ext in OFFICIAL_MEDIA_EXTS
+}
+
+/** 整行是官方认可媒体路径（可包一层反引号）时返回清理后的路径。 */
+private fun parseMediaLinkLine(line: String): String? {
+    val raw = line.trim()
+    val wrapped = raw.length > 2 && raw.startsWith("`") && raw.endsWith("`")
+    val s = if (wrapped) raw.substring(1, raw.length - 1) else raw
+    if (s.isEmpty() || (!wrapped && s.any { it.isWhitespace() })) return null
+    if (s.startsWith("@") || s.startsWith("-")) return null
+    if (!readsAsPath(s)) return null
+    val path = stripPathLineSuffix(s).trimEnd('/')
+    if (!looksLikeMediaPath(path)) return null
+    return path
+}
+
 private fun cleanMatch(raw: String): String {
     var s = raw
     while (s.isNotEmpty() && s.last() in TRAILING_JUNK) s = s.dropLast(1)
-    // 去掉 :line 或 :line:col 后缀（编辑器跳转格式），保留路径本体用于打开
-    return s.replace(Regex(""":(\d+)(?::\d+)?$"""), "")
+    return stripPathLineSuffix(s)
+}
+
+private fun filePathMatches(text: String): List<MatchResult> {
+    val found = mutableListOf<MatchResult>()
+    val taken = mutableListOf<IntRange>()
+    for (re in listOf(FILE_URI_RE, WIN_PATH_RE, ABS_PATH_RE, REL_PATH_RE)) {
+        for (m in re.findAll(text)) {
+            val range = m.range
+            if (taken.any { it.first <= range.last && range.first <= it.last }) continue
+            val raw = m.value
+            val cleaned = cleanMatch(raw)
+            if (cleaned.isBlank() || cleaned == "." || cleaned == ".." || cleaned.all { it == '/' }) continue
+            if (re === REL_PATH_RE && !looksLikeFilePath(cleaned)) continue
+            val before = text.getOrNull(range.first - 1)
+            if (before != null && (before.isLetterOrDigit() || before == '_')) continue
+            val tokenStart = text.lastIndexOfAny(
+                charArrayOf(' ', '\n', '\t', '\r', '(', '（', '[', '「', '"', '\''),
+                range.first,
+            ) + 1
+            val prefix = text.substring(tokenStart, range.first)
+            val tokenEnd = text.indexOfAny(
+                charArrayOf(' ', '\n', '\t', '\r', ')', '）', ']', '」', '"', '\''),
+                range.last + 1,
+            ).let { if (it < 0) text.length else it }
+            val token = text.substring(tokenStart, tokenEnd)
+            val scheme = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""")
+            if (scheme.containsMatchIn(token) && !token.startsWith("file://")) continue
+            if (prefix.endsWith("/") || prefix.endsWith("\\")) continue
+            if (re === REL_PATH_RE && !raw.contains('/')) {
+                if (raw.contains('@')) continue
+                if (Regex("""^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$""").matches(raw)) {
+                    val ext = raw.substringAfterLast('.').lowercase()
+                    if (ext !in KNOWN_FILE_EXTS) continue
+                }
+            }
+            found += m
+            taken += range
+        }
+    }
+    return found.sortedBy { it.range.first }
 }
 
 /** 返回 offset 落在哪个路径上；优先 file://，其次绝对/家目录，其次相对路径。 */
@@ -876,16 +1278,20 @@ fun pathAt(text: String, offset: Int): String? {
 }
 
 private fun looksLikeFilePath(s: String): Boolean {
-    if (s.startsWith("./") || s.startsWith("../") || s.contains('/')) return true
-    // 单段带扩展名：README.md、build.gradle.kts 等
-    val dot = s.lastIndexOf('.')
-    if (dot > 0 && dot < s.length - 1) {
-        val ext = s.substring(dot + 1).lowercase()
-        // 常见扩展名/后缀白名单倾向：避免把 "v1.2" 当路径
-        if (ext.any { !it.isLetterOrDigit() }) return false
-        if (ext.length in 1..10 && ext.any { it.isLetter() }) return true
-    }
-    return false
+    // 显式路径前缀：绝对路径、家目录、./ ../、Windows 盘符，即使没有扩展名也认。
+    if (s.startsWith("./") || s.startsWith("../") || s.startsWith("~/") ||
+        s.startsWith("/") || s.startsWith("~") ||
+        Regex("""^[A-Za-z]:[\\/]""").containsMatchIn(s)) return true
+    // 相对路径必须像文件：末段带合法扩展名。以前只要含 '/' 就认，
+    // 导致 text/plain、and/or、文本/文本 这类普通词被当成可点开的文件路径。
+    val last = s.substringAfterLast('/').substringAfterLast('\\')
+    if (last.isEmpty()) return false
+    val dot = last.lastIndexOf('.')
+    if (dot <= 0 || dot == last.lastIndex) return false
+    val ext = last.substring(dot + 1).lowercase()
+    if (ext.length !in 1..10) return false
+    if (ext.any { !it.isLetterOrDigit() }) return false
+    return ext.any { it.isLetter() }
 }
 
 /**
@@ -897,14 +1303,16 @@ private fun looksLikeFilePath(s: String): Boolean {
  */
 fun resolveFileRef(raw: String, baseDir: String, homeDir: String): String {
     var s = raw.trim()
-    if (s.startsWith("file://")) {
-        s = s.removePrefix("file://")
+    if (s.startsWith("file://", ignoreCase = true)) {
+        s = s.substring(7)
         // file:///C:/... (Windows 风格)
         if (Regex("""^/[A-Za-z]:""").containsMatchIn(s)) s = s.removePrefix("/")
         s = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrElse { s }
-        s = s.substringBefore('?').substringBefore('#')
+        s = s.substringBefore('?')
     }
-    s = normPath(cleanMatch(s))
+    val hash = s.indexOf('#')
+    if (hash >= 0) s = s.substring(0, hash)
+    s = collapseFsPath(stripPathLineSuffix(cleanMatch(s)))
     val home = normPath(homeDir).trimEnd('/')
     return when {
         s == "~" || s == "~/" -> home.ifBlank { s }

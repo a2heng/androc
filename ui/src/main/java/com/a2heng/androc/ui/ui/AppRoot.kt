@@ -220,6 +220,14 @@ fun MainScreen(
                     }
                 }
             },
+            onCreateScratch = {
+                showNewSession = false
+                model.createScratchSession { s ->
+                    if (!wide || model.sidebarCollapsed) {
+                        com.a2heng.androc.ui.ChatActivity.start(context, s)
+                    }
+                }
+            },
         )
     }
 }

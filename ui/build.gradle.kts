@@ -68,6 +68,10 @@ dependencies {
     // 比自己写 TransformableState 手感好得多，图片和文件预览共用。
     implementation("me.saket.telephoto:zoomable:1.0.0-alpha02")
 
+    // 音视频预览用 Media3 ExoPlayer（缓冲、拖动、倍速、错误回传都比系统 VideoView 完整）。
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
+
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 

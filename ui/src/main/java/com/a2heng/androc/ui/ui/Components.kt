@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,16 +51,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.net.Uri
-import android.widget.FrameLayout
-import android.widget.MediaController
-import android.widget.VideoView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.basic.Icon
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -319,7 +327,8 @@ fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
 }
 
 /**
- * 内嵌媒体预览（视频/音频），基于系统 VideoView + MediaController，无额外依赖。
+ * 内嵌媒体预览（视频/音频），基于 Media3 ExoPlayer：
+ * 视频带完整控制器（播放/暂停、拖动、缓冲转圈、错误回传）；音频用主题色卡片 + 进度条。
  * 文件由 AppModel 写入 cacheDir 并以 file:// Uri 传入。
  */
 @Composable
@@ -330,90 +339,150 @@ fun MediaPreview(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var error by remember(uri) { mutableStateOf<String?>(null) }
     val isVideo = kind == "video"
-
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!isVideo) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-            ) {
-                Symbol(
-                    MiuixIcons.Symbol.Music1,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MiuixTheme.textStyles.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("音频预览", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    var error by remember(uri) { mutableStateOf<String?>(null) }
+    var playing by remember(uri) { mutableStateOf(true) }
+    var durationMs by remember(uri) { mutableStateOf(0L) }
+    var positionMs by remember(uri) { mutableStateOf(0L) }
+    val player = remember(uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(uri))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    error = null
+                    durationMs = player.duration.coerceAtLeast(0L)
                 }
             }
+            override fun onPlayerError(playerError: PlaybackException) {
+                error = "无法播放此${if (isVideo) "视频" else "音频"}（${playerError.errorCodeName}）"
+            }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (isVideo) Modifier.heightIn(min = 180.dp, max = 420.dp) else Modifier.height(72.dp))
-                .background(Color.Black.copy(alpha = if (isVideo) 1f else 0.04f), RoundedCornerShape(12.dp)),
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    FrameLayout(ctx).apply {
-                        val vv = VideoView(ctx)
-                        val mc = MediaController(ctx)
-                        mc.setAnchorView(this)
-                        vv.setMediaController(mc)
-                        vv.setOnPreparedListener { mp ->
-                            mp.isLooping = false
-                            if (!isVideo) mc.show(0)
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(player, playing) {
+        while (playing) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.coerceAtLeast(0L)
+            delay(300)
+        }
+        positionMs = player.currentPosition.coerceAtLeast(0L)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isVideo) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp, max = 440.dp)
+                    .background(Color.Black, RoundedCornerShape(12.dp)),
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = true
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                            this.player = player
                         }
-                        vv.setOnErrorListener { _, _, _ ->
-                            error = "无法播放此${if (isVideo) "视频" else "音频"}（格式可能不受支持）"
-                            true
-                        }
-                        addView(
-                            vv,
-                            FrameLayout.LayoutParams(
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                            ),
-                        )
-                        tag = vv
-                        vv.setVideoURI(uri)
-                        vv.start()
-                    }
-                },
-                update = { frame ->
-                    val vv = frame.tag as? VideoView ?: return@AndroidView
-                    val current = vv.tag as? Uri
-                    if (current != uri) {
-                        vv.tag = uri
-                        vv.setVideoURI(uri)
-                        vv.start()
-                    }
-                },
-                onRelease = { frame ->
-                    (frame.tag as? VideoView)?.stopPlayback()
-                },
-            )
-            if (isVideo) {
-                // 角标提示
-                Text(
-                    "视频",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    },
+                    update = { it.player = player },
                 )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.Music1,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            title,
+                            style = MiuixTheme.textStyles.body1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            when {
+                                error != null -> "播放失败"
+                                playing -> "正在播放"
+                                else -> "已暂停"
+                            },
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = if (error != null) MiuixTheme.colorScheme.error
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                Slider(
+                    value = positionMs.toFloat(),
+                    onValueChange = { raw ->
+                        val target = raw.toLong().coerceIn(0L, durationMs.coerceAtLeast(0L))
+                        positionMs = target
+                        player.seekTo(target)
+                    },
+                    valueRange = 0f..(durationMs.coerceAtLeast(1L)).toFloat(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        formatMediaTime(positionMs),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    IconButton(
+                        onClick = {
+                            if (player.isPlaying) player.pause() else player.play()
+                        },
+                        modifier = Modifier.size(42.dp),
+                    ) {
+                        Symbol(
+                            if (playing) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play,
+                            contentDescription = if (playing) "暂停" else "播放",
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Text(
+                        formatMediaTime(durationMs),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
         if (error != null) {
@@ -424,4 +493,13 @@ fun MediaPreview(
             )
         }
     }
+}
+
+private fun formatMediaTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.ROOT, "%02d:%02d", m, s)
 }

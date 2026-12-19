@@ -32,6 +32,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Compress
 import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.symbol.Symbol
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -842,7 +843,13 @@ internal fun ChatRowContent(
     onOpenSubagent: ((Part.Tool) -> Unit)?,
     onLongPressUser: (Msg) -> Unit,
 ) {
-    when (row) {
+    val pathChecker: suspend (String) -> Boolean = remember(model, baseDir) {
+        { raw -> model.pathExists(raw, baseDir) }
+    }
+    CompositionLocalProvider(
+        LocalMarkdownPathChecker provides pathChecker,
+    ) {
+        when (row) {
         is RunRow.Text -> AssistantTextBlock(row.text, onOpenPath)
         is RunRow.NoneBody -> AssistantTextBlock(row.text, onOpenPath)
         is RunRow.NoneInfo -> top.yukonga.miuix.kmp.basic.Text(
@@ -924,6 +931,7 @@ internal fun ChatRowContent(
                     onOpenSubagent = onOpenSubagent,
                 )
             }
+        }
         }
     }
 }

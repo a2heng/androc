@@ -123,14 +123,12 @@ fun SessionsScreen(
             }
         }
     }
-    val list = remember(model.sessions, query, showArchived) {
-        val base = if (showArchived) model.sessions else model.sessions.filterNot { it.archived }
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter {
-            it.title.lowercase().contains(q) || it.directory.lowercase().contains(q) ||
-                it.agent.lowercase().contains(q)
-        }
+    // 会话搜索/归档过滤走服务端（带 260ms 防抖），不再只过滤本地已加载的列表。
+    LaunchedEffect(query, showArchived) {
+        model.updateSessionFilter(query, showArchived)
+    }
+    val list = remember(model.sessions, showArchived) {
+        if (showArchived) model.sessions else model.sessions.filterNot { it.archived }
     }
 
     // 「活跃」= 正在跑 + 刚结束还在宽限期内（每 15s 走一格，过期后自然落回普通列表）
@@ -180,8 +178,8 @@ fun SessionsScreen(
             barWidth >= 110.dp -> 1
             else -> 0
         }
-        // 「⋯」本身也占一个按钮位：只剩一个动作被收起时直接放出它，不显示「⋯」
-        val firstVisible = (totalActions - visibleCount).let { if (it == 1) 0 else it }
+        // 「⋯」本身也占一个按钮位；归档 / 导入 / 统计永远只在「⋯」里，所以始终显示它。
+        val firstVisible = totalActions - visibleCount
         // 手势导航条是透明浮层：底部内容要避开它，否则最后一行会被遮住一半
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             // 顶部：搜索时整行变成搜索栏，最右侧是关闭叉；
@@ -294,9 +292,8 @@ fun SessionsScreen(
                             com.a2heng.androc.ui.SettingsActivity.start(context)
                         }
                     }
-                    if (firstVisible > 0) {
-                        if (firstVisible <= 5) Spacer(Modifier.width(10.dp))
-                        val moreItems = buildList {
+                    Spacer(Modifier.width(10.dp))
+                    val moreItems = buildList {
                             // 排序是一个按钮/一个开关，收进菜单时也只占一行
                             if (firstVisible > 0) {
                                 if (grouped) add("time" to "按时间排序")
@@ -355,7 +352,7 @@ fun SessionsScreen(
                                             },
                                         )
                                         // 排序是一个开关，和下面的搜索/服务器/新建等动作不是一类
-                                        if (index == 1) {
+                                        if (index == 1 && firstVisible > 0) {
                                             top.yukonga.miuix.kmp.basic.HorizontalDivider(
                                                 Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                                             )
@@ -364,7 +361,6 @@ fun SessionsScreen(
                                 }
                             }
                         }
-                    }
                 }
             }
 
@@ -377,7 +373,11 @@ fun SessionsScreen(
                         CircularProgressIndicator(strokeWidth = 2.dp)
                     }
                 }
-                list.isEmpty() -> EmptyState("还没有会话", "点右上角 + 新建一个，或在电脑上先跑起来")
+                list.isEmpty() -> if (query.isNotBlank()) {
+                    EmptyState("没有匹配的会话", "服务端搜索没有找到「$query」；换个关键词，或确认是否显示了已归档会话")
+                } else {
+                    EmptyState("还没有会话", "点右上角 + 新建一个，或在电脑上先跑起来")
+                }
                 else -> {
                     // 非活动：按最后活动时间，旧的上、新的下。
                     // 活动：严格按持久化的固定顺序（先进入置顶的在前），
@@ -427,11 +427,19 @@ fun SessionsScreen(
                         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
                         if (info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 1) {
                             listState.scrollToItem((totalRows - 1).coerceAtLeast(0))
-                            // 贴底时最上面那行常常只露出一半：往上对齐到整行。
-                            // 列表末尾留了足够的空白，被裁掉的部分落在空白里，最后一行仍然完整。
-                            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-                            if (first != null && first.offset < 0) {
-                                listState.scrollBy(-first.offset.toFloat())
+                        }
+                    }
+                    // 懒加载：滑到旧端（顶部）自动用 cursor 请求更早一页。不提供按钮，
+                    // 没有下一页/正在加载时由 AppModel 自己吞掉，不产生额外 UI 高度。
+                    LaunchedEffect(listState, model.hasMoreSessions) {
+                        if (!model.hasMoreSessions) return@LaunchedEffect
+                        snapshotFlow {
+                            val info = listState.layoutInfo
+                            (info.visibleItemsInfo.firstOrNull()?.index ?: Int.MAX_VALUE) to
+                                info.visibleItemsInfo.size
+                        }.collect { (firstIndex, visibleCount) ->
+                            if (visibleCount > 0 && firstIndex <= 1 && model.hasMoreSessions && !model.loadingMoreSessions) {
+                                model.loadMoreSessions()
                             }
                         }
                     }
@@ -450,8 +458,6 @@ fun SessionsScreen(
                                 SessionRow(model, session, nowMs, onOpenCache) { onOpenSession(session) }
                             }
                         }
-                        // 末尾留白：贴底对齐整行时，被裁掉的部分落在空白里
-                        item { Spacer(Modifier.height(64.dp)) }
                     }
                 }
             }

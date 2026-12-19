@@ -6,8 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.AppModelStore
 import com.a2heng.androc.ui.data.AutomationBridge
@@ -75,14 +73,8 @@ fun OpenCodeMobileRoot(
     }
     model.overrideFsRoot(fsRoot)
     model.setBundled(kernelBundled, toolsBundled)
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        // 回到前台：补保活、同步一次状态；SSE 半开会在这里重连。
-        model.onForeground()
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        // 退到后台：空闲时暂停 SSE 省电；有回合在跑则保持到结束。
-        model.onBackground()
-    }
+    // 前后台生命周期由 AppModel 里的 ActivityLifecycleCallbacks 统一驱动：
+    // 独立 Activity（聊天/文件/缓存…）切上来时，根页面 onStop 不会把整个 App 误判成后台。
     OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
         LaunchedEffect(shared) {
             shared?.let {

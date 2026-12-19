@@ -68,6 +68,12 @@ fun SettingsScreen(model: AppModel) {
     var showModelPicker by remember { mutableStateOf(false) }
     var showAgentPicker by remember { mutableStateOf(false) }
     var showProviderConnect by remember { mutableStateOf(false) }
+    var showMcp by remember { mutableStateOf(false) }
+    var showPlugins by remember { mutableStateOf(false) }
+    var showSkills by remember { mutableStateOf(false) }
+    var showSavedPermissions by remember { mutableStateOf(false) }
+    var showJobs by remember { mutableStateOf(false) }
+    var showAutomations by remember { mutableStateOf(false) }
     // 强调色先选中草稿，在卡片里预览后再应用。
     var pendingTheme by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -115,6 +121,51 @@ fun SettingsScreen(model: AppModel) {
             }
             if (goModel) {
                 GoUsageCard(model, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+
+            // -------------------------------------------------- 服务端扩展
+            SettingGroup {
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "MCP 服务器",
+                    summary = "查看连接状态、连接/断开、添加或删除",
+                    onClick = { showMcp = true },
+                    endActions = { Chevron() },
+                )
+                SettingsDivider()
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "插件",
+                    summary = "服务端插件列表、检查更新与更新",
+                    onClick = { showPlugins = true },
+                    endActions = { Chevron() },
+                )
+                SettingsDivider()
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "技能",
+                    summary = "查看已注册技能与 SKILL.md",
+                    onClick = { showSkills = true },
+                    endActions = { Chevron() },
+                )
+                SettingsDivider()
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "已保存的权限",
+                    summary = "管理「总是允许」记录的权限规则",
+                    onClick = { showSavedPermissions = true },
+                    endActions = { Chevron() },
+                )
+                SettingsDivider()
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "后台任务",
+                    summary = "查看 Job 进度并取消运行中的任务",
+                    onClick = { showJobs = true },
+                    endActions = { Chevron() },
+                )
+                SettingsDivider()
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "自动化",
+                    summary = "定时 / 间隔 / cron 触发提示词、命令或 Code",
+                    onClick = { showAutomations = true },
+                    endActions = { Chevron() },
+                )
             }
 
             // ------------------------------------------------------------ 外观
@@ -378,6 +429,24 @@ fun SettingsScreen(model: AppModel) {
         }
         if (showProviderConnect) {
             ProviderConnectDialog(model) { showProviderConnect = false }
+        }
+        if (showMcp) {
+            McpDialog(model) { showMcp = false }
+        }
+        if (showPlugins) {
+            PluginsDialog(model) { showPlugins = false }
+        }
+        if (showSkills) {
+            SkillsDialog(model) { showSkills = false }
+        }
+        if (showSavedPermissions) {
+            SavedPermissionsDialog(model) { showSavedPermissions = false }
+        }
+        if (showJobs) {
+            JobsDialog(model) { showJobs = false }
+        }
+        if (showAutomations) {
+            AutomationsDialog(model) { showAutomations = false }
         }
         if (pendingTheme) {
             ThemePresetDialog(

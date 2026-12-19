@@ -450,8 +450,10 @@ internal fun ToolDetailCard(
 }
 
 @Composable
-internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit) {
+internal fun FilePreviewCard(model: AppModel, onClose: () -> Unit) {
     val (contentMin, contentMax) = rememberDialogContentHeight()
+    val title = model.openFileTitle.ifBlank { model.openPreviewTarget?.title.orEmpty() }
+    val subtitle = model.openFileSubtitle
     Surface(
         color = MiuixTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
@@ -465,29 +467,32 @@ internal fun FilePreviewCard(model: AppModel, path: String, onClose: () -> Unit)
                 DialogBackButton(onClick = onClose)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    path.substringAfterLast('/'),
+                    title,
                     style = MiuixTheme.textStyles.subtitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                PreviewHeaderActions(model)
             }
-            Text(
-                path.substringBeforeLast('/'),
-                style = MiuixTheme.textStyles.footnote2,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MiuixTheme.textStyles.footnote2,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Box(
                 Modifier
                     .heightIn(min = contentMin, max = contentMax)
                     .padding(vertical = 4.dp),
             ) {
-                FilePreviewContent(model, path, Modifier.fillMaxSize())
+                FilePreviewContent(model, Modifier.fillMaxSize())
             }
         }
     }

@@ -98,19 +98,23 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 
 ### 4.2 底栏
 
-- 状态胶囊一行居中：ctx、命中、显示、Git、文件、终端、花费；Git/文件/终端是图标胶囊，花费固定最右。
+- 状态胶囊一行居中：左边合并的「上下文圆圈 + 命中」框、显示、Git、文件、终端、花费；左半是进度环，圆圈内直接显示上下文占用百分比，右半上方「命中」下方命中率（文字按命中语义色着色），两半都能打开同一张上下文/命中页；Git/文件/终端是图标胶囊，花费固定最右。
 - 不再有 ↑↓ token。
 - 已去掉「Excel 表格」分栏；不要恢复纯黑/纯白边框。
-- 打开文件/终端/Git：输入行隐藏，最底部状态胶囊保持不动；上方内容切换成子页。
-- 点击同一图标回到聊天；系统返回也回聊天。
-- 文件子页默认打开当前会话目录；外层「文件」tab 才默认 home。
+- 打开文件 / 终端 / Git / 会话媒体：各自打开独立 Activity（`FilesActivity` / `TerminalActivity` / `GitActivity` / `MediaActivity`，聊天内入口不改变聊天气泡位置），返回由系统 Activity 预测式转场还原。
+- 文件页和媒体页点击条目都打开独立 `PreviewActivity`（系统 Activity 级转场，返回手势有预测性动画，底层列表的目录/滚动位置保留），不再在同一个 Activity 里原地替换内容。
+- 会话媒体页按服务端顺序直接展示全部资产（图片缩略图 + 视频/音频/文档图标），不再先弹小窗再叠一层预览。
+- 从会话进入文件页首次默认当前会话目录；之后按会话记住上次浏览的目录（切会话各用各的），外层「文件」入口才默认 home。
+- Markdown 输出里的文件/媒体路径（裸路径、行内代码、`[文字](路径)`、独占行的音频/视频/图片路径）可直接点击；音频如 `.opus` 这类独占行显示为可点击音频卡片，点击文件直接进统一 `PreviewActivity` 播放/查看，点击文件夹直接打开 `FilesActivity` 进入该目录（按会话更新文件路径记忆），返回用 Activity 预测性动画回到聊天。
 - 后台任务胶囊**悬浮在正文上、输入栏正上方（右对齐）**，不占布局高度，随输入框/键盘一起上移；单任务显示命令名和已运行时长，多任务显示数量；没有任务或打开子页时隐藏。
 - 运行胶囊与 Pending 组成**底部悬浮胶囊栈**（不占布局高度）：运行任务在最上面，Pending 在下面，再下面是输入栏；Pending 为 28dp 胶囊行，左侧撤回、右侧红色 X。
+- 有 Pending 时点停止：只结束当前这一轮思考，并让服务端继续发送 Pending（官方 `interrupt?resume=true` 语义）；确认弹窗文案随之变化。
+- 「ctx / 命中」已合并为同一张页面（`CacheActivity` + `SessionCacheScreen`），以官方 v2.6.4 Context 面板为主：进度环、比例条、treemap、Session / Setup 明细、原文；唯一差异是不做「新增 / 总计 / 缓存」三态切换，而是把随时间新增、累计增长、缓存命中率三张图卡片直接全展开（窄屏纵向，宽屏三列）。不再保留旧的精简命中面板 / 横向命中卡片 / 逐步文本清单。
 - 气泡位置可在设置里切换：底部=右下角对齐，顶部=右上角对齐；从屏幕边缘向内的顺序固定为 **Pending → 后台 Shell → 目标**。
 - 目标胶囊在 `active / paused / complete` 三种状态都显示，状态灯：蓝=进行中、黄=已暂停、绿=已完成；点开可暂停、恢复或清除（清除有确认）。
 - 手机没有底部导航：文件 / 终端 / 设置从会话列表右上角「⋯」进入，各自是独立 Activity；会话页也是独立 `ChatActivity`，返回由系统做 Activity 预测式转场。
 - 平板模式由设置手动开启（默认关闭，关闭时横屏也是手机布局）：开启后左侧 rail + 分栏，文件/终端同样双列；左下圆形双箭头收起，收起后保留侧边栏，会话改走独立 `ChatActivity`。
-- 悬浮球挂在 `ProcessLifecycleOwner`：任意页面退后台显示、回前台隐藏；点击用 `moveToFront()` 原样回到之前的页面，桌面图标同理（`singleTop`，不清栈）。
+- 悬浮球在最后一个 Activity 停下时立即显示、任意 Activity 回到前台就隐藏（自己维护 started 计数，不等 `ProcessLifecycleOwner` 约 700ms 的防旋转延迟）；点击用 `moveToFront()` 原样回到之前的页面，桌面图标同理（`singleTop`，不清栈）。图标是桌面图标的极简单色抽象，只有背景色、线条色和透明度，没有状态点/文字。位置按可达区（去掉底栏和四周留白）内的相对坐标记忆，横竖屏切换后保持同一相对位置。
 
 ### 4.3 卡片
 
@@ -132,7 +136,7 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
   - 变更：状态字母以 `git status` 为准（新增 A / 修改 M / 删除 D / 重命名 R），路径省略中段，`+N −N`；点文件弹层看 diff（保留 `-U3` 上下文，新文件没有上下文）。
   - 历史：顶部是分支筛选（全部 / 本地分支），Canvas 车道图 + 提交列表；点提交展开文件列表（每行带 `A/M/D/R`），点文件弹层看该提交对这个文件的 diff；分支/标签用 chip 标在提交上。**只读**，不做切换/提交/暂存（操作留给终端或 AI）。
   - 当前目录是独立空仓库时，历史页会提示并给出「查看上级仓库」，避免 workspace 的嵌套 `.git` 挡住 home 的提交。
-  - 远端（OpenCode API 没有 log）仍只有「工作区 / 上一次提交」两段。
+  - 远端（OpenCode API 没有 log）仍只有「工作区 / 上一次提交」两段；分支列表走官方 `/api/vcs/branch`，以只读分支条显示，不改成本地历史看板。
 - 未检测到 Git 时提供「初始化 Git 仓库 / 重新检测」：初始化走 `POST /api/vcs/init`；重新检测走 `POST /api/location/reload` 重建 location 缓存，用于终端里手动 `git init` 后仍显示空的情况（服务端只在 location 建立时判断有没有 VCS）。
 - 子页（文件/终端/Git）顶部不显示返回按钮（用底栏图标或系统返回）。
 
@@ -146,7 +150,7 @@ Androc 的复杂度集中在宿主：启动、挂载、校验、解压、自愈�
 | 详情弹层 | `DetailOverlay` + `ReasoningDetailCard` / `ToolDetailCard` / `GitDiffPopup` |
 | 子页 | `ChatScreen.innerPage`（1 文件 / 2 终端 / 3 Git） |
 | 独立页面 | `ChatActivity` / `FilesActivity` / `TerminalActivity` / `SettingsActivity` / `CacheActivity` + `StandalonePage` |
-| 悬浮球 | `OverlayBubble`（进程级生命周期、moveToFront、配色/透明度/拖动记忆） |
+| 悬浮球 | `OverlayBubble`（Activity 生命周期即时显示、moveToFront、静态单色图标、背景/透明度、可达区相对位置记忆） |
 | 顶栏收纳 | `SessionsScreen`（40dp 统一右对齐，按实测宽度逐级收进「⋯」） |
 | Shell 行数 | `ShellBlock.onLines` 回传渲染行数，输出拿剩余行 |
 | 平板分栏 | `AppRoot.MainScreen`（`tabletMode` / `sidebarCollapsed`），文件/终端共用左侧列 |

@@ -20,7 +20,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -81,13 +80,23 @@ fun FilesScreen(
     standalone: Boolean = false,
     startDir: String? = null,
     listWidth: androidx.compose.ui.unit.Dp = 320.dp,
+    sessionId: String? = null,
+    useRememberedDir: Boolean = true,
 ) {
-    // 对话内打开时直接用当前会话目录；外层「文件」页没给 startDir，保持原行为。
+    // 从会话进入时：首次默认会话目录，之后默认该会话上次浏览的目录（按会话记忆）；
+    // 从文件夹链接进入（useRememberedDir=false）直接打开被点的文件夹并更新记忆。
     LaunchedEffect(Unit) { model.ensureFilesHome() }
-    LaunchedEffect(startDir, model.filesHome) {
+    LaunchedEffect(startDir, model.filesHome, sessionId, useRememberedDir) {
         model.ensureDrives()
-        if (!startDir.isNullOrBlank()) {
-            model.loadDir(startDir)
+        val remembered = model.sessionFsDir(sessionId)
+        val target = when {
+            startDir.isNullOrBlank() -> remembered
+            useRememberedDir -> remembered ?: startDir
+            else -> startDir
+        }
+        if (!target.isNullOrBlank()) {
+            model.rememberSessionFsDir(sessionId, target)
+            model.loadDir(target)
         } else {
             val home = model.filesHome.ifBlank { model.homeDir }
             if (home.isNotBlank()) model.loadDir(home)
@@ -95,50 +104,18 @@ fun FilesScreen(
         }
     }
 
-    val rootBase = model.fsBase()
-    // 打开文件时返回先关预览；没有预览时返回直接退出 Activity。
-    // 上一级只走左上角「上一级」胶囊。
-    BackHandler(enabled = model.openFile != null) {
-        model.closeFile()
+    val openDir: (String?) -> Unit = { dir ->
+        model.rememberSessionFsDir(sessionId, dir)
+        model.loadDir(dir)
     }
-
-    if (wide) {
-        // 横屏：左边目录/文件列表，右边预览，选文件不再把列表顶掉
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(listWidth).fillMaxHeight()) { FsListPane(model) }
-            top.yukonga.miuix.kmp.basic.VerticalDivider(
-                Modifier.fillMaxHeight(),
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
-            )
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val open = model.openFile
-                if (open != null) {
-                    FileViewer(model, open)
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "选一个文件在这里查看",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    val open = model.openFile
-    if (open != null) {
-        FileViewer(model, open)
-        return
-    }
-
-    FsListPane(model)
+    FsListPane(model, onOpenDir = openDir)
 }
 
 @Composable
-private fun FsListPane(model: AppModel) {
+private fun FsListPane(
+    model: AppModel,
+    onOpenDir: (String?) -> Unit,
+) {
     val rootBase = model.fsBase()
     var creatingFolder by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
@@ -174,8 +151,7 @@ private fun FsListPane(model: AppModel) {
                     label = label,
                     selected = model.fsDir.trimEnd('/') == dir.trimEnd('/'),
                 ) {
-                    model.closeFile()
-                    model.loadDir(dir)
+                    onOpenDir(dir)
                 }
             }
         }
@@ -260,10 +236,7 @@ private fun FsListPane(model: AppModel) {
                 contentColor = upColor,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.clickableNoRipple {
-                    up?.let {
-                        model.closeFile()
-                        model.loadDir(it)
-                    }
+                    up?.let { onOpenDir(it) }
                 },
             ) {
                 Row(
@@ -286,8 +259,7 @@ private fun FsListPane(model: AppModel) {
                 base = rootBase,
                 modifier = Modifier.weight(1f),
             ) {
-                model.closeFile()
-                model.loadDir(it)
+                onOpenDir(it)
             }
             if (model.fsLoading) {
                 Spacer(Modifier.width(6.dp))
@@ -315,7 +287,8 @@ private fun FsListPane(model: AppModel) {
                         entry = entry,
                         onClick = {
                             val full = fullPath(model.fsDir.ifBlank { rootBase }, entry.path)
-                            if (entry.isDir) model.loadDir(full) else model.openFile(full)
+                            if (entry.isDir) onOpenDir(full)
+                            else com.a2heng.androc.ui.PreviewActivity.startFile(context, full)
                         },
                         onLongClick = {
                             val full = fullPath(model.fsDir.ifBlank { rootBase }, entry.path)
@@ -621,54 +594,6 @@ private fun FsRow(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FileViewer(model: AppModel, path: String) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            top.yukonga.miuix.kmp.basic.IconButton(
-                onClick = { model.closeFile() },
-                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
-                cornerRadius = 10.dp,
-                minHeight = 36.dp,
-                minWidth = 36.dp,
-            ) {
-                top.yukonga.miuix.kmp.symbol.Symbol(
-                    MiuixIcons.Symbol.Back,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(18.dp),
-                    tint = MiuixTheme.colorScheme.primary,
-                )
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    path.substringAfterLast('/'),
-                    style = MiuixTheme.textStyles.body1,
-                    maxLines = 1,
-                )
-                Text(
-                    path.substringBeforeLast('/', ""),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    maxLines = 1,
-                )
-            }
-            if (model.openFileLoading) {
-                top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 18.dp)
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            FilePreviewContent(model, path, Modifier.fillMaxSize())
         }
     }
 }

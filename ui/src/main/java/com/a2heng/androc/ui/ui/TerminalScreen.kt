@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -116,17 +117,22 @@ private fun PtyList(model: AppModel) {
             Column(Modifier.weight(1f)) {
                 Text("终端会话", style = MiuixTheme.textStyles.body2)
                 Text(
-                    "电脑上开一个 PTY，手机直接敲命令",
+                    when {
+                        !model.hasPersistentPty -> "服务端不支持持久终端（需要 OpenCode 2.6+）"
+                        model.ptyPersistent && model.ptyUsingRecentSession ->
+                            "持久终端：当前未开会话，使用最近会话"
+                        else -> "持久终端：切后台/断线后回来还能接着用"
+                    },
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             top.yukonga.miuix.kmp.basic.TextButton(
-                text = "新建",
-                onClick = {
-                model.createPty()
-                },
+                text = if (model.ptyCreating) "创建中…" else "新建",
+                onClick = { model.createPty() },
+                enabled = !model.ptyCreating && model.hasPersistentPty,
                 modifier = Modifier,
                 textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
             )
@@ -141,14 +147,40 @@ private fun PtyList(model: AppModel) {
             )
         }
 
-        if (model.ptys.isEmpty()) {
-            EmptyState("还没有终端", "点「新建」会在服务端当前目录启动 bash")
-        } else {
+        if (model.ptys.isEmpty() && model.ptyLoading) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                top.yukonga.miuix.kmp.basic.CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    "正在读取终端…",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+            }
+        } else if (model.ptys.isEmpty() && model.ptyError == null) {
+            EmptyState(
+                "还没有终端",
+                if (model.ptyPersistent && model.ptyUsingRecentSession)
+                    "点「新建」会在最近会话里启动一个持久终端（打开任意会话后会切到该会话）"
+                else "点「新建」会在当前会话里启动一个持久终端",
+            )
+        } else if (model.ptys.isNotEmpty()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(model.ptys, key = { it.id }) { pty ->
                     top.yukonga.miuix.kmp.basic.BasicComponent(
                         title = pty.title,
-                        summary = "${pty.command} · pid ${pty.pid} · ${pty.cwd}",
+                        summary = listOfNotNull(
+                            pty.command.takeIf { it.isNotBlank() && it != "shell" },
+                            pty.foregroundProcess?.takeIf { it.isNotBlank() },
+                            pty.cwd.takeIf { it.isNotBlank() },
+                            if (pty.persistent) "持久" else "pid ${pty.pid}".takeIf { pty.pid > 0 },
+                        ).joinToString(" · "),
                         onClick = { model.attachPty(pty) },
                         startAction = {
                             Symbol(
@@ -201,14 +233,52 @@ private val controlKeys = listOf(
 
 @Composable
 private fun TerminalView(model: AppModel, pty: PtyInfo, forceCompactControls: Boolean = false) {
-    TerminalPane(
-        emulator = model.ptyEmulator,
-        fontSize = model.ptyFontSize,
-        onFontSize = model::updatePtyFontSize,
-        onInput = model::sendPty,
-        placeholder = "正在连接终端…",
-        forceCompactControls = forceCompactControls,
-    )
+    LaunchedEffect(pty.id) {
+        if (pty.persistent && !model.ptyConnected && !model.ptyConnecting && pty.status == "running") {
+            model.reattachPty()
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        val err = model.ptyError
+        if (err != null && !model.ptyConnected) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MiuixTheme.colorScheme.error.copy(alpha = 0.10f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    err,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (pty.persistent && pty.status == "running") {
+                    top.yukonga.miuix.kmp.basic.TextButton(
+                        text = "重连",
+                        onClick = { model.reattachPty() },
+                        textStyle = MiuixTheme.textStyles.footnote2,
+                        minWidth = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            TerminalPane(
+                emulator = model.ptyEmulator,
+                fontSize = model.ptyFontSize,
+                onFontSize = model::updatePtyFontSize,
+                onInput = model::sendPty,
+                placeholder = if (model.ptyConnecting) "正在连接终端…" else "终端未连接",
+                forceCompactControls = forceCompactControls,
+            )
+        }
+    }
 }
 
 /**

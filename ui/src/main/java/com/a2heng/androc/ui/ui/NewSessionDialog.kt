@@ -7,6 +7,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
@@ -64,7 +66,10 @@ fun NewSessionDialog(
     model: AppModel,
     onDismiss: () -> Unit,
     onCreate: (String?) -> Unit,
+    onCreateScratch: (() -> Unit)? = null,
 ) {
+    LaunchedEffect(Unit) { model.loadFeatureFlags() }
+    val canScratch = onCreateScratch != null && model.featureFlags["no_project"] == true
     val home = model.homeDir.trimEnd('/')
     val initial = model.expandSessionDir(model.current?.directory)
         ?: model.expandSessionDir(model.sessions.firstOrNull()?.directory)
@@ -103,11 +108,42 @@ fun NewSessionDialog(
     // 重置。`~` / `/` 胶囊负责跳到规范位置，向上仍可自由走到任意祖先。
     val baseRoot = "/"
     val upTarget = sessionParentDir(path, baseRoot)
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    // 横竖屏同一套上下结构；横屏可用高度只有竖屏的一半左右，列表按屏幕收缩、
+    // 目录行行距压紧。按钮和「新建文件夹」合并到同一行，省出一整行高度。
+    val landscape = screenH < 500.dp
+    val listHeight = if (landscape) {
+        (screenH * 0.38f).coerceIn(110.dp, 220.dp)
+    } else {
+        360.dp
+    }
     val recents = remember(model.sessions, home) {
         model.sessions.mapNotNull { model.expandSessionDir(it.directory) }
             .filter { it.isNotBlank() }
             .distinct()
             .take(6)
+    }
+
+    val openDir: (FsEntry) -> Unit = { entry ->
+        path = fullPath(path.ifBlank { baseRoot }, entry.path)
+    }
+    val startCreate = {
+        creatingFolder = true
+        folderName = ""
+    }
+    val cancelCreate = {
+        creatingFolder = false
+        folderName = ""
+    }
+    val createFolder = {
+        val name = folderName.trim()
+        val parent = path.ifBlank { baseRoot }
+        model.createFolder(parent, name) {
+            path = fullPath(parent, name)
+            folderName = ""
+            creatingFolder = false
+            reload++
+        }
     }
 
     AppDialog(
@@ -146,9 +182,12 @@ fun NewSessionDialog(
                     Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 2.dp),
+                        .padding(vertical = if (landscape) 0.dp else 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (canScratch) {
+                        SessionChip("临时（无项目）", false) { onCreateScratch?.invoke() }
+                    }
                     SessionChip("HOME", path.trimEnd('/') == home) {
                         if (home.isNotBlank()) path = home
                     }
@@ -160,143 +199,134 @@ fun NewSessionDialog(
                     }
                 }
                 top.yukonga.miuix.kmp.basic.HorizontalDivider()
-                // 固定高度：列表区域始终 360dp，新建文件夹的输入行在底栏原位替换，卡片不变高。
-                Column(Modifier.fillMaxWidth().height(360.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        when {
-                            loading -> Box(
-                                Modifier.fillMaxWidth().fillMaxHeight(),
-                                contentAlignment = Alignment.Center,
-                            ) { top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 22.dp) }
-                            error != null -> Text(
-                                error ?: "",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.error,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                            dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
-                            else -> LazyColumn {
-                                items(dirs, key = { it.path }) { entry ->
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickableNoRipple {
-                                                path = fullPath(path.ifBlank { baseRoot }, entry.path)
-                                            }
-                                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Symbol(
-                                            MiuixIcons.Symbol.Folder,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(19.dp),
-                                            tint = MiuixTheme.colorScheme.primary,
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            entry.name,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                top.yukonga.miuix.kmp.basic.HorizontalDivider()
-                // 「新建文件夹」直接占用这一行的位置：创建时输入框盖掉按钮和提示，
-                // 取消后原样恢复，卡片高度全程不变。
-                if (creatingFolder) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FolderNameInput(
-                            value = folderName,
-                            onValueChange = { folderName = it },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        top.yukonga.miuix.kmp.basic.Button(
-                            onClick = {
-                            val name = folderName.trim()
-                            val parent = path.ifBlank { baseRoot }
-                            model.createFolder(parent, name) {
-                            path = fullPath(parent, name)
-                            folderName = ""
-                            creatingFolder = false
-                            reload++
-                            }
-                            },
-                            modifier = Modifier,
-                            enabled = folderName.isNotBlank(),
-                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            top.yukonga.miuix.kmp.basic.Text(
-                                text = "创建",
-                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                            )
-                        }
-                        top.yukonga.miuix.kmp.basic.Button(
-                            onClick = {
-                            creatingFolder = false
-                            folderName = ""
-                            },
-                            modifier = Modifier,
-                            enabled = true,
-                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
-                        ) {
-                            top.yukonga.miuix.kmp.basic.Text(
-                                text = "取消",
-                                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                            )
-                        }
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        top.yukonga.miuix.kmp.basic.TextButton(
-                            text = "新建文件夹",
-                            onClick = {
-
-                            creatingFolder = true
-                            folderName = ""
-                            },
-                            modifier = Modifier,
-                            textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                        )
-                        Text(
-                            "会话将在此目录运行",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        )
-                    }
-                }
-                }
-            }
-        },
-        confirmButton = {
-            top.yukonga.miuix.kmp.basic.Button(
-                onClick = { onCreate(model.expandSessionDir(path)) },
-                modifier = Modifier,
-                enabled = path.isNotBlank(),
-                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                top.yukonga.miuix.kmp.basic.Text(
-                    text = "在这里创建",
-                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                // 列表高度固定，新建文件夹和底部按钮合并到同一行。
+                FolderListPane(
+                    loading = loading,
+                    error = error,
+                    dirs = dirs,
+                    onOpen = openDir,
+                    compact = landscape,
+                    modifier = Modifier.fillMaxWidth().height(listHeight),
                 )
             }
         },
-        dismissButton = {
+        confirmButton = {
+            NewSessionBottomRow(
+                creatingFolder = creatingFolder,
+                folderName = folderName,
+                onFolderNameChange = { folderName = it },
+                onStartCreate = startCreate,
+                onCancelCreate = cancelCreate,
+                onCreateFolder = createFolder,
+                onCreateSession = { onCreate(model.expandSessionDir(path)) },
+                canCreateSession = path.isNotBlank(),
+            )
+        },
+        dismissButton = null,
+    )
+}
+
+/** 目录列表：横竖屏共用，高度由外层决定。 */
+@Composable
+private fun FolderListPane(
+    loading: Boolean,
+    error: String?,
+    dirs: List<FsEntry>,
+    onOpen: (FsEntry) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    Box(modifier) {
+        when {
+            loading -> Box(
+                Modifier.fillMaxWidth().fillMaxHeight(),
+                contentAlignment = Alignment.Center,
+            ) { top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 22.dp) }
+            error != null -> Text(
+                error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error,
+                modifier = Modifier.padding(12.dp),
+            )
+            dirs.isEmpty() -> EmptyState("这个目录下没有子文件夹")
+            else -> LazyColumn {
+                items(dirs, key = { it.path }) { entry ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickableNoRipple { onOpen(entry) }
+                            .padding(
+                                vertical = if (compact) 4.dp else 8.dp,
+                                horizontal = 4.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.Folder,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            entry.name,
+                            style = MiuixTheme.textStyles.footnote1,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 底部操作行：平时左边「新建文件夹」，右边「新建会话」；
+ * 创建文件夹时整行变成 输入框 + 创建 / 取消，卡片高度全程不变。
+ *
+ * 按钮用紧凑内边距：窄屏（竖屏手机）一行也放得下，文字不会被挤没。
+ */
+@Composable
+private fun NewSessionBottomRow(
+    creatingFolder: Boolean,
+    folderName: String,
+    onFolderNameChange: (String) -> Unit,
+    onStartCreate: () -> Unit,
+    onCancelCreate: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onCreateSession: () -> Unit,
+    canCreateSession: Boolean,
+) {
+    val compactMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    if (creatingFolder) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FolderNameInput(
+                value = folderName,
+                onValueChange = onFolderNameChange,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
             top.yukonga.miuix.kmp.basic.Button(
-                onClick = onDismiss,
-                modifier = Modifier,
-                enabled = true,
+                onClick = onCreateFolder,
+                minWidth = 0.dp,
+                insideMargin = compactMargin,
+                enabled = folderName.isNotBlank(),
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "创建",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onCancelCreate,
+                minWidth = 0.dp,
+                insideMargin = compactMargin,
                 colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
             ) {
                 top.yukonga.miuix.kmp.basic.Text(
@@ -304,17 +334,65 @@ fun NewSessionDialog(
                     style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                 )
             }
-        },
-    )
+        }
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 窄屏只留操作，提示让位给按钮文字。
+            val showHint = maxWidth >= 400.dp
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "新建文件夹",
+                    onClick = onStartCreate,
+                    minWidth = 0.dp,
+                    insideMargin = compactMargin,
+                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+                if (showHint) {
+                    Text(
+                        "会话将在此目录运行",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = onCreateSession,
+                    minWidth = 0.dp,
+                    insideMargin = compactMargin,
+                    enabled = canCreateSession,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "新建会话",
+                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun SessionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SessionChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Surface(
         color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceVariant,
         contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
         shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.clickableNoRipple(onClick),
+        modifier = modifier.clickableNoRipple(onClick),
     ) {
         Text(
             label,

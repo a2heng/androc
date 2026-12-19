@@ -31,9 +31,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -43,6 +46,29 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (BuildConfig.DEBUG) DebugState.attach(this)
+        // 页面切到独立 Activity（聊天/文件/缓存…）时，根 Activity 会 onStop，
+        // 不能把整个 App 当成退到后台。用进程内 Activity started 计数统一驱动前后台，
+        // 这样所有 Activity 共用同一套 SSE、前台恢复和回前台同步逻辑。
+        app.registerActivityLifecycleCallbacks(
+            object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityStarted(activity: android.app.Activity) {
+                    val wasBackground = startedActivities == 0 && !appVisible
+                    startedActivities++
+                    if (startedActivities == 1) onForeground(returning = wasBackground)
+                }
+
+                override fun onActivityStopped(activity: android.app.Activity) {
+                    startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                    if (startedActivities == 0) onBackground()
+                }
+
+                override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+                override fun onActivityResumed(activity: android.app.Activity) {}
+                override fun onActivityPaused(activity: android.app.Activity) {}
+                override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+                override fun onActivityDestroyed(activity: android.app.Activity) {}
+            },
+        )
     }
 
     private val prefs = app.getSharedPreferences("opencode-mobile", Application.MODE_PRIVATE)
@@ -84,6 +110,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var connectionError by mutableStateOf<String?>(null)
         private set
     var serverVersion by mutableStateOf("")
+        private set
+    /** /api/info 返回的 capabilities（如 persistentPty）。 */
+    var serverCapabilities by mutableStateOf<Map<String, Boolean>>(emptyMap())
+        private set
+    val hasPersistentPty: Boolean get() = serverCapabilities["persistentPty"] == true
+    /** /api/experimental/flag 返回的 UI 能力开关（no_project / mcp_apps 等）。 */
+    var featureFlags by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set
     var homeDir by mutableStateOf("")
     /** 服务器/本机真正用于“Home”胶囊的目录；远程 Windows 取 %USERPROFILE%。 */
@@ -581,6 +614,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     var sessionsLoading by mutableStateOf(false)
         private set
+    var hasMoreSessions by mutableStateOf(false)
+        private set
+    var loadingMoreSessions by mutableStateOf(false)
+        private set
+    private var sessionsNextCursor: String? = null
+    private var sessionsSearch = ""
+    private var sessionsWithArchived = false
+    private var sessionsRefreshGen = 0
+    private var sessionsFilterJob: Job? = null
     var current by mutableStateOf<SessionInfo?>(null)
 
     /** 最近打开过的会话（顶部下拉里展示的“活着的标签页”） */
@@ -627,6 +669,69 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var permissions by mutableStateOf<List<PermissionReq>>(emptyList())
         private set
     var forms by mutableStateOf<List<FormInfo>>(emptyList())
+        private set
+
+    // ---- 会话资产（媒体面板，对齐官方 order=desc&distinct=true&counts=true&limit=24） ----
+    var sessionAssets by mutableStateOf<List<SessionAsset>>(emptyList())
+        private set
+    var sessionAssetsCounts by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+    var sessionAssetsFilter by mutableStateOf("all")
+        private set
+    var sessionAssetsNext by mutableStateOf<String?>(null)
+        private set
+    var sessionAssetsCanNewer by mutableStateOf(false)
+        private set
+    var sessionAssetsLoading by mutableStateOf(false)
+        private set
+    var sessionAssetsError by mutableStateOf<String?>(null)
+        private set
+    private var sessionAssetsFor = ""
+    private var sessionAssetsCursor: String? = null
+    private val sessionAssetsCursors = ArrayDeque<String>()
+    private var sessionAssetsJob: Job? = null
+    private var sessionAssetsGen = 0
+
+    // ---- 服务端管理（MCP / 插件 / 技能 / 已保存权限） ------------------------
+    var mcpServers by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var mcpLoading by mutableStateOf(false)
+        private set
+    var mcpError by mutableStateOf<String?>(null)
+        private set
+    var plugins by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var pluginsLoading by mutableStateOf(false)
+        private set
+    var pluginsMessage by mutableStateOf<String?>(null)
+        private set
+    var skills by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var skillsLoading by mutableStateOf(false)
+        private set
+    var savedPermissions by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var savedPermissionsLoading by mutableStateOf(false)
+        private set
+    var savedPermissionsError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- 后台任务 / 自动化（experimental job & automation） -------------------
+    var jobs by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var jobsLoading by mutableStateOf(false)
+        private set
+    var jobsError by mutableStateOf<String?>(null)
+        private set
+    private var jobsSessionID: String? = null
+    private var jobsRequestGen = 0
+    private var jobsLoaded = false
+
+    var automations by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var automationsLoading by mutableStateOf(false)
+        private set
+    var automationsError by mutableStateOf<String?>(null)
         private set
 
     // ---- 模型 / Agent -------------------------------------------------------
@@ -762,49 +867,186 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---- 上下文用量 ---------------------------------------------------------
     var contextUsage by mutableStateOf<ContextUsage?>(null)
         private set
+    var contextUsageSessionID by mutableStateOf("")
+        private set
     var contextUsageLoading by mutableStateOf(false)
         private set
+    var contextUsageError by mutableStateOf<String?>(null)
+        private set
+    /** 最近看过的会话上下文，切回来先显示缓存再后台刷新；最多保留 6 个（和官方一致）。 */
+    private val contextUsageCache = mutableMapOf<String, ContextUsage>()
+    private var contextUsageJob: Job? = null
 
-    fun loadContextUsage(sessionID: String? = current?.id) {
+    fun loadContextUsage(sessionID: String? = current?.id, force: Boolean = false) {
         val id = sessionID ?: return
         val c = client ?: return
-        if (contextUsageLoading) return
-        contextUsageLoading = true
-        viewModelScope.launch {
+        val cached = contextUsageCache[id]
+        if (contextUsageSessionID != id) {
+            contextUsageSessionID = id
+            contextRaw = null
+            contextRawSessionID = ""
+            contextRawError = null
+            contextUsage = cached
+            contextUsageError = null
+            contextUsageLoading = cached == null
+        } else if (contextUsage == null && cached != null) {
+            contextUsage = cached
+            contextUsageLoading = false
+        }
+        if (!force && cached != null && contextUsageError == null) return
+        contextUsageJob?.cancel()
+        if (cached == null) contextUsageLoading = true
+        contextUsageError = null
+        contextUsageJob = viewModelScope.launch {
             try {
-                contextUsage = withContext(Dispatchers.IO) { c.contextUsage(id) }
+                val fresh = withContext(Dispatchers.IO) { c.contextUsage(id) }
+                if (fresh == null) {
+                    if (contextUsageSessionID == id && cached == null) {
+                        contextUsageError = "服务端没有返回上下文用量"
+                    }
+                    return@launch
+                }
+                if (contextUsageCache.size >= 6 && id !in contextUsageCache) {
+                    contextUsageCache.keys.firstOrNull { it != id && it != current?.id }?.let { contextUsageCache.remove(it) }
+                }
+                contextUsageCache[id] = fresh
+                if (contextUsageSessionID == id) {
+                    contextUsage = fresh
+                    contextUsageError = null
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                lastError = friendlyError(e.message)
+                if (contextUsageSessionID == id) {
+                    contextUsageError = friendlyError(e.message)
+                    if (contextUsage == null) contextUsageError = contextUsageError ?: e.message
+                }
             } finally {
-                contextUsageLoading = false
+                if (contextUsageSessionID == id) contextUsageLoading = false
             }
+        }
+    }
+
+    fun invalidateContextUsage(sessionID: String?) {
+        val id = sessionID ?: return
+        contextUsageCache.remove(id)
+        // 当前正打开的详情页直接强制刷新一次，保持命中率/上下文图和对话同步。
+        if (contextUsageSessionID == id && cacheTarget?.id == id) {
+            loadContextUsage(id, force = true)
         }
     }
 
     var contextRaw by mutableStateOf<ContextRaw?>(null)
         private set
+    var contextRawSessionID by mutableStateOf("")
+        private set
     var contextRawLoading by mutableStateOf(false)
         private set
+    var contextRawError by mutableStateOf<String?>(null)
+        private set
+    private var contextRawJob: Job? = null
 
-    fun loadContextRaw(sessionID: String? = current?.id) {
+    fun loadContextRaw(sessionID: String? = current?.id, force: Boolean = false) {
         val id = sessionID ?: return
         val c = client ?: return
-        if (contextRawLoading) return
+        if (!force && contextRawSessionID == id && contextRaw != null) return
+        if (contextRawSessionID != id) {
+            contextRawSessionID = id
+            contextRaw = null
+            contextRawMessageTexts = emptyMap()
+            contextRawMessageLoading = emptySet()
+            contextRawMessageErrors = emptyMap()
+            contextRawMessageJsonCache.clear()
+        }
+        contextRawJob?.cancel()
         contextRawLoading = true
+        contextRawError = null
+        contextRawJob = viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) { c.contextRaw(id) }
+                if (contextRawSessionID == id) {
+                    contextRaw = fresh
+                    contextRawError = if (fresh == null) "服务端没有返回上下文原文" else null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (contextRawSessionID == id) contextRawError = friendlyError(e.message)
+            } finally {
+                if (contextRawSessionID == id) contextRawLoading = false
+            }
+        }
+    }
+
+    var contextRawMessageTexts by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var contextRawMessageLoading by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var contextRawMessageErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    private val contextRawMessageJsonCache = mutableMapOf<String, JsonObject>()
+
+    fun contextRawRefKey(ref: ContextRef): String =
+        listOf(
+            ref.kind,
+            ref.messageID,
+            ref.partID,
+            ref.index?.toString().orEmpty(),
+            ref.toolName,
+        ).joinToString("|")
+
+    /** 原文弹窗展开 message/part/compaction 项时，按 messageID 懒加载正文并缓存。 */
+    fun loadContextRawMessage(sessionID: String, ref: ContextRef, force: Boolean = false) {
+        val messageID = ref.messageID
+        if (messageID.isBlank()) return
+        val key = contextRawRefKey(ref)
+        if (!force && (contextRawMessageTexts.containsKey(key) || key in contextRawMessageLoading)) return
+        val cacheKey = "$sessionID:$messageID"
+        contextRawMessageJsonCache[cacheKey]?.let { raw ->
+            val text = runCatching { renderContextMessage(raw, ref) }.getOrDefault("")
+            contextRawMessageTexts = contextRawMessageTexts + (key to text)
+            contextRawMessageErrors = contextRawMessageErrors - key
+            return
+        }
+        val c = client ?: return
+        contextRawMessageLoading = contextRawMessageLoading + key
+        contextRawMessageErrors = contextRawMessageErrors - key
         viewModelScope.launch {
             try {
-                contextRaw = withContext(Dispatchers.IO) { c.contextRaw(id) }
+                val raw = withContext(Dispatchers.IO) { c.sessionMessageJson(sessionID, messageID) }
+                if (raw == null) {
+                    contextRawMessageErrors = contextRawMessageErrors + (key to "服务端没有返回这条消息")
+                } else {
+                    contextRawMessageJsonCache[cacheKey] = raw
+                    val text = runCatching { renderContextMessage(raw, ref) }
+                        .getOrElse { it.message ?: "渲染消息失败" }
+                    contextRawMessageTexts = contextRawMessageTexts + (key to text)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                lastError = friendlyError(e.message)
+                contextRawMessageErrors = contextRawMessageErrors + (key to friendlyError(e.message))
             } finally {
-                contextRawLoading = false
+                contextRawMessageLoading = contextRawMessageLoading - key
             }
         }
     }
 
     fun clearContextUsage() {
+        contextUsageJob?.cancel()
+        contextRawJob?.cancel()
         contextUsage = null
+        contextUsageSessionID = ""
+        contextUsageLoading = false
+        contextUsageError = null
         contextRaw = null
+        contextRawSessionID = ""
+        contextRawLoading = false
+        contextRawError = null
+        contextRawMessageTexts = emptyMap()
+        contextRawMessageLoading = emptySet()
+        contextRawMessageErrors = emptyMap()
+        contextRawMessageJsonCache.clear()
     }
 
     var sessionStats by mutableStateOf<SessionStats?>(null)
@@ -863,11 +1105,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun openCache(session: SessionInfo) {
         cacheTarget = session
         loadCacheDetail(session)
+        loadContextUsage(session.id, force = true)
     }
 
     fun closeCache() {
         cacheTarget = null
         clearCacheDetail()
+        clearContextUsage()
     }
 
     // ---- 文件 ---------------------------------------------------------------
@@ -876,6 +1120,75 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var fsDir by mutableStateOf("")
         private set
+    /** 会话 → 上次浏览的目录（按会话记忆，重开会话文件页默认回到这里；首次用会话目录）。 */
+    private val sessionFsCache = mutableMapOf<String, String>()
+    fun sessionFsDir(sessionId: String?): String? {
+        val id = sessionId?.takeIf { it.isNotBlank() } ?: return null
+        return sessionFsCache[id]
+            ?: prefs.getString("fs_dir_$id", null)?.takeIf { it.isNotBlank() }?.also { sessionFsCache[id] = it }
+    }
+
+    fun rememberSessionFsDir(sessionId: String?, path: String?) {
+        val id = sessionId?.takeIf { it.isNotBlank() } ?: return
+        val p = path?.takeIf { it.isNotBlank() } ?: return
+        if (sessionFsCache[id] == p) return
+        sessionFsCache[id] = p
+        prefs.edit().putString("fs_dir_$id", p).apply()
+    }
+
+    private data class PathExistsCache(val exists: Boolean, val isDirectory: Boolean, val at: Long)
+    private val pathExistsCache = mutableMapOf<String, PathExistsCache>()
+
+    /**
+     * 对齐官方 code_paths：路径只有服务端确认存在才显示为链接。
+     * 命中缓存 60 秒、未命中 5 秒；用列父目录判断，不读取文件内容。
+     */
+    suspend fun pathExists(raw: String, baseDir: String = ""): Boolean =
+        resolveFsPathInfo(raw, baseDir)?.let { true } ?: false
+
+    /** 解析路径并检查它是文件还是文件夹（供链接点击时决定进预览还是文件页）。 */
+    suspend fun resolveFsPathInfo(raw: String, baseDir: String = ""): FsPathInfo? {
+        val target = resolveAssetPath(raw.trim(), baseDir) ?: return null
+        val normalized = collapseFsPath(target)
+        val isRoot = normalized == "/" || Regex("^[A-Za-z]:/?$").matches(normalized)
+        val compact = normalized.trimEnd('/')
+        if (compact.isEmpty() && !isRoot) return null
+        val now = System.currentTimeMillis()
+        pathExistsCache[compact]?.let { hit ->
+            val ttl = if (hit.exists) 60_000L else 5_000L
+            if (now - hit.at in 0..ttl) {
+                return if (hit.exists) FsPathInfo(compact, hit.isDirectory) else null
+            }
+        }
+        if (isRoot) {
+            pathExistsCache[compact] = PathExistsCache(true, true, now)
+            return FsPathInfo(if (normalized == "/") "/" else compact + "/", true)
+        }
+        val c = client ?: return null
+        val idx = compact.lastIndexOf('/')
+        val parent = when {
+            idx > 0 -> compact.substring(0, idx)
+            idx == 0 -> "/"
+            else -> ""
+        }
+        val name = compact.substringAfterLast('/')
+        if (name.isBlank()) return null
+        val parentQuery = if (parent.length == 2 && parent[1] == ':') "$parent/" else parent
+        val match = withContext(Dispatchers.IO) {
+            runCatching {
+                val (_, entries) = c.listDir(parentQuery.ifEmpty { null })
+                entries.firstOrNull { e ->
+                    val p = normPath(e.path).trimEnd('/')
+                    p == name || p.endsWith("/$name") || p == compact
+                }
+            }.getOrNull()
+        }
+        val exists = match != null
+        val isDir = match?.isDir == true
+        if (pathExistsCache.size > 512) pathExistsCache.clear()
+        pathExistsCache[compact] = PathExistsCache(exists, isDir, now)
+        return if (exists) FsPathInfo(compact, isDir) else null
+    }
     var fsRoot by mutableStateOf("")
     /** Windows 服务端探测到的盘符根（C:/、D:/…），POSIX 为空。 */
     var fsDrives by mutableStateOf<List<String>>(emptyList())
@@ -888,8 +1201,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Última petición de listado; las respuestas viejas se descartan. */
     private var fsLoadSeq = 0
-    var openFile by mutableStateOf<String?>(null)
+    /** 当前统一预览目标；文件路径、会话媒体资产共用这一套加载状态。 */
+    var openPreviewTarget by mutableStateOf<PreviewTarget?>(null)
         private set
+    /** 兼容旧调用：目标有路径时返回该路径（无路径的 blob 资产为 null）。 */
+    val openFile: String? get() = openPreviewTarget?.path
+    var openFileTitle by mutableStateOf("")
+        private set
+    var openFileSubtitle by mutableStateOf("")
+        private set
+    var openFileError by mutableStateOf<String?>(null)
+        private set
+    private var previewJob: Job? = null
+    private var previewSeq = 0
     var openFileText by mutableStateOf("")
         private set
     var openFileLoading by mutableStateOf(false)
@@ -931,10 +1255,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var gitSelectedFile by mutableStateOf<String?>(null)
         private set
-    var gitMode by mutableStateOf("working") // working | branch
+    var gitMode by mutableStateOf("working") // working | branch | committed
         private set
     var gitBaseLabel by mutableStateOf<String?>(null)
         private set
+    var gitBaseRef by mutableStateOf<String?>(null)
+        private set
+    /** 远端 /api/vcs/branch 返回的分支名；本机 Git 由 LocalGit 直接加载历史/分支。 */
+    var gitBranches by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var gitJob: Job? = null
+    private var gitLoadGen = 0
 
     fun openGit(directory: String) {
         val dir = directory.ifBlank { current?.directory.orEmpty() }.ifBlank { homeDir }
@@ -946,6 +1277,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         gitStatus = emptyList()
         gitDiffFiles = emptyList()
         gitBaseLabel = null
+        gitBaseRef = null
+        gitBranches = emptyList()
         gitMode = "working"
         gitDiagnostic = null
         gitLoading = true
@@ -1008,63 +1341,118 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeGit() {
+        gitLoadGen++
+        gitJob?.cancel()
+        gitJob = null
         gitDiagnostic = null
         gitDirectory = null
         gitSelectedFile = null
         gitError = null
         gitLoading = false
+        gitBranches = emptyList()
+        gitBaseRef = null
     }
 
     fun loadGit(mode: String = gitMode) {
-        val c = client ?: return
-        val dir = gitDirectory ?: return
-        // 本机直接用 proot 里的 git；远端仍走 OpenCode 的 /api/vcs。
+        val c = client
+        val dir = gitDirectory
+        gitJob?.cancel()
+        if (c == null || dir.isNullOrBlank()) {
+            gitLoading = false
+            gitError = if (c == null) "尚未连接服务器，无法读取 Git" else "缺少 Git 目录"
+            return
+        }
+        // 本机直接用 proot 里的 git；远端/LAN 仍走 OpenCode 的 /api/vcs。
         val localGit = LocalGit.available() &&
             (isLocalUrl(serverUrl) || isPhoneLocalDir(dir))
-        viewModelScope.launch {
-            gitLoading = true
-            gitError = null
-            gitMode = mode
-            if (mode == "working") gitStatus = emptyList()
-            gitDiffFiles = emptyList()
+        val gen = ++gitLoadGen
+        gitLoading = true
+        gitError = null
+        gitMode = mode
+        gitJob = viewModelScope.launch {
             try {
-                val (info, base, status, diffs) = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     if (localGit) {
                         val snap = LocalGit.snapshot(dir, mode)
                         gitDiagnostic = if (snap.info.provider.isBlank()) LocalGit.lastOutput else null
-                        return@withContext Quad(snap.info, null, snap.status, snap.diff)
-                    }
-                    val i = runCatching { c.vcsInfo(dir) }.getOrDefault(VcsInfo())
-                    val b = runCatching { c.vcsBase(dir) }.getOrNull()
-                    val s = if (mode == "working") runCatching { c.vcsStatus(dir) }.getOrDefault(emptyList()) else emptyList()
-                    // committed 模式在服务端是「merge-base(base)..HEAD」；传 HEAD~1 才是真正的
-                    // 「上一次提交」差异。单提交仓库没有 HEAD~1，退回服务端默认基线。
-                    val d = runCatching {
-                        if (mode == "committed") {
-                            runCatching { c.vcsDiff(dir, mode, "HEAD~1") }
-                                .getOrElse { c.vcsDiff(dir, mode) }
-                        } else {
-                            c.vcsDiff(dir, mode)
+                        GitLoadResult(snap.info, null, snap.status, snap.diff, emptyList(), emptyList())
+                    } else {
+                        // 并发请求，避免某一项慢/失败把整个 Git 页拖到一直转圈。
+                        val infoDeferred = async { runCatching { c.vcsInfo(dir) } }
+                        val baseDeferred = async { runCatching { c.vcsBase(dir) } }
+                        val branchesDeferred = async { runCatching { c.vcsBranches(dir, limit = 200) } }
+                        val statusDeferred = async {
+                            if (mode == "working") {
+                                runCatching { c.vcsStatus(dir) }
+                            } else {
+                                Result.success(emptyList<VcsFileStatus>())
+                            }
                         }
-                    }.getOrDefault(emptyList())
-                    Quad(i, b, s, d)
+                        val diffDeferred = async {
+                            runCatching {
+                                c.vcsDiff(
+                                    dir,
+                                    mode,
+                                    base = if (mode == "committed") "HEAD~1" else null,
+                                    context = 3,
+                                    untracked = if (mode == "working") "files" else null,
+                                )
+                            }
+                        }
+                        val infoRes = infoDeferred.await()
+                        val baseRes = baseDeferred.await()
+                        val branchesRes = branchesDeferred.await()
+                        val statusRes = statusDeferred.await()
+                        val diffRes = diffDeferred.await()
+                        val warnings = buildList {
+                            infoRes.exceptionOrNull()?.let { add("Git 信息读取失败：${gitErrText(it)}") }
+                            if (mode == "working") {
+                                statusRes.exceptionOrNull()?.let { add("工作区状态读取失败：${gitErrText(it)}") }
+                            }
+                            diffRes.exceptionOrNull()?.let { add("差异内容加载失败：${gitErrText(it)}") }
+                        }
+                        GitLoadResult(
+                            info = infoRes.getOrElse { VcsInfo() },
+                            base = baseRes.getOrNull(),
+                            status = statusRes.getOrElse { emptyList() },
+                            diffs = diffRes.getOrElse { emptyList() },
+                            branches = branchesRes.getOrElse { emptyList() },
+                            warnings = warnings,
+                        )
+                    }
                 }
-                gitInfo = info
-                gitBaseLabel = base?.str("name") ?: base?.str("ref") ?: base?.str("base")
-                gitStatus = status
-                gitDiffFiles = diffs
-                if (gitSelectedFile != null && diffs.none { it.file == gitSelectedFile }) {
-                    gitSelectedFile = diffs.firstOrNull()?.file
+                if (gen != gitLoadGen) return@launch
+                gitInfo = result.info
+                gitBaseLabel = result.base?.str("name") ?: result.base?.str("ref") ?: result.base?.str("base")
+                gitBaseRef = result.base?.str("ref")
+                gitBranches = result.branches
+                gitStatus = result.status
+                gitDiffFiles = result.diffs
+                gitError = result.warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                if (gitSelectedFile != null && result.diffs.none { it.file == gitSelectedFile }) {
+                    gitSelectedFile = result.diffs.firstOrNull()?.file
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                gitError = e.message ?: "加载 Git 信息失败"
+                if (gen == gitLoadGen) gitError = e.message ?: "加载 Git 信息失败"
             } finally {
-                gitLoading = false
+                if (gen == gitLoadGen) gitLoading = false
             }
         }
     }
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private fun gitErrText(t: Throwable): String =
+        (t.message ?: t.javaClass.simpleName).lineSequence().firstOrNull()?.take(240) ?: "未知错误"
+
+    private data class GitLoadResult(
+        val info: VcsInfo,
+        val base: JsonObject?,
+        val status: List<VcsFileStatus>,
+        val diffs: List<VcsDiffFile>,
+        val branches: List<String>,
+        val warnings: List<String>,
+    )
 
     fun selectGitFile(file: String?) {
         gitSelectedFile = file
@@ -1083,13 +1471,45 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var ptyError by mutableStateOf<String?>(null)
         private set
+    /** 终端列表读取中。 */
+    var ptyLoading by mutableStateOf(false)
+        private set
+    /** 正在创建终端（防止连点，并给界面即时反馈）。 */
+    var ptyCreating by mutableStateOf(false)
+        private set
     var ptyEmulator by mutableStateOf<TerminalEmulator?>(null)
+        private set
+    /** 当前列表是否来自持久终端（服务端支持 persistentPty 且打开了会话）。 */
+    var ptyPersistent by mutableStateOf(false)
+        private set
+    /** 当前没有打开会话时，持久终端借用最近会话。 */
+    var ptyUsingRecentSession by mutableStateOf(false)
         private set
     // 终端字号（记住缩放）
     var ptyFontSize by mutableStateOf(prefs.getFloat("pty_font_size", 11f))
         private set
+    private fun ptyOwnerSession(): SessionInfo? =
+        current?.takeIf { it.id.isNotBlank() }
+            ?: sessions.firstOrNull { it.id.isNotBlank() && it.parentID.isBlank() }
+            ?: allSessions.firstOrNull { it.id.isNotBlank() && it.parentID.isBlank() }
     private var ptySocket: WebSocket? = null
     private var ptyDecoding = false
+    private var ptyLoadGen = 0
+    private var ptyCols = 100
+    private var ptyRows = 40
+    /** 终端视图当前布局尺寸（用户希望的大小；重连后仍保留）。 */
+    private var ptyViewCols = 0
+    private var ptyViewRows = 0
+    /** 正在把服务端尺寸应用到 emulator：此时 onResize 不能回发控制帧。 */
+    private var ptyApplyingServerSize = false
+    /** 持久终端：是否已收到 replay_complete（之前缓存输入，等回放完再发）。 */
+    private var ptyReplayComplete = false
+    /** 持久终端是否使用 framed binary input_protocol=1。 */
+    private var ptyFramedInput = true
+    private var ptyIsController = true
+    private val ptyPendingInput = ArrayDeque<ByteArray>()
+    private var ptyPendingBytes = 0
+    private var ptyAttachmentID = ""
 
     // 本机 Termux 终端：进程和 emulator 放在 ViewModel，旋转屏幕/切页不丢。
     var localTerminalOpen by mutableStateOf(false)
@@ -1108,9 +1528,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** 下一次消息刷新最早应该发生的时刻（0 = 没有排队的刷新）。 */
     private var reloadAt = 0L
     /** 最近一次收到 SSE 字节（含心跳）的时间；用于判断连接是否半开。 */
+    @Volatile
     private var lastEventAt = 0L
     /** App 是否在前台；后台且没有运行中的回合时暂停 SSE 省电。 */
-    private var appVisible = false
+    private var appVisible = true
+    private var startedActivities = 0
+    private var backgroundedAt = 0L
+    /** SSE 断流/回前台后，当前回合的流式文本可能有缺口：先屏蔽增量，靠整页同步和全文结束事件补齐。 */
+    private var streamGap = false
+    private var gapPollJob: Job? = null
+    /** 回前台的 /session/active 读取可能和 SSE 状态事件交错，记录读取开始后的增量覆盖。 */
+    private var statusEpoch = 0L
+    private val statusOverrides = mutableMapOf<String, Pair<Long, Boolean>>()
 
     /** App 是否在前台（界面用来决定要不要做周期对账）。 */
     val inForeground: Boolean get() = appVisible
@@ -1229,6 +1658,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 goUsageFetchedAt = 0L
                 goUsageError = null
                 serverVersion = info?.str("version") ?: ""
+                serverCapabilities = info?.obj("capabilities")?.let { cap ->
+                    cap.keys.associateWith { key -> cap.bool(key) }
+                }.orEmpty()
+                featureFlags = emptyMap()
                 runCatching { withContext(Dispatchers.IO) { c.locationRoot() } }
                     .onSuccess { homeDir = it }
                 ensureDrives()
@@ -1248,6 +1681,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 refreshSessions()
                 loadPermissions()
                 loadMeta()
+                loadFeatureFlags()
                 startEvents()
             } catch (e: CancellationException) {
                 throw e
@@ -1310,7 +1744,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         reloadJob = null
         reloadAt = 0L
         lastEventAt = 0L
+        clearStreamGap()
+        statusOverrides.clear()
+        backgroundedAt = 0L
         sessionsJob?.cancel()
+        sessionsFilterJob?.cancel()
+        sessionsNextCursor = null
+        hasMoreSessions = false
+        loadingMoreSessions = false
         detachPty()
         client = null
         connected = false
@@ -1326,6 +1767,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         permissions = emptyList()
         forms = emptyList()
         serverVersion = ""
+        serverCapabilities = emptyMap()
+        featureFlags = emptyMap()
+        jobs = emptyList()
+        jobsLoading = false
+        jobsError = null
+        jobsSessionID = null
+        jobsRequestGen++
+        automations = emptyList()
+        automationsLoading = false
+        automationsError = null
+    }
+
+    fun loadFeatureFlags(directory: String? = null) {
+        val c = client ?: return
+        viewModelScope.launch {
+            val flags = withContext(Dispatchers.IO) {
+                runCatching { c.flags(directory) }.getOrDefault(emptyMap())
+            }
+            if (flags.isNotEmpty()) featureFlags = flags
+        }
     }
 
     fun autoConnect() {
@@ -1902,22 +2363,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      */
     fun reconcileActiveState() {
         if (!connected) return
+        ensureEventsRunning()
         val c = client ?: return
         val cur = current ?: return
         viewModelScope.launch {
+            val startEpoch = statusEpoch
             val active = withContext(Dispatchers.IO) {
                 runCatching { c.activeSessionIds() }.getOrNull()
             } ?: return@launch
-            applyActiveIds(active)
-            if (cur.id == current?.id && cur.id !in active && sending) {
+            applyFetchedActive(active, startEpoch)
+            if (cur.id == current?.id && cur.id !in activeIds && sending) {
                 sending = false
                 liveReasoningActive = false
                 statusLine = ""
+                clearStreamGap()
                 scheduleReload(immediate = true)
+            } else if (cur.id == current?.id && cur.id in activeIds && sending) {
+                // 兜底对账：SSE 还在但漏了结束/工具事件时，也能在几秒内补齐最新一页。
+                scheduleReload()
             }
             // 即使不是 sending，也补一次：可能刚好错过了最后一条消息
-            if (cur.id == current?.id && cur.id !in active) scheduleReload()
+            if (cur.id == current?.id && cur.id !in activeIds && !sending) scheduleReload()
         }
+    }
+
+    private fun noteActiveEvent(sid: String, active: Boolean) {
+        statusEpoch++
+        statusOverrides[sid] = statusEpoch to active
+        if (statusOverrides.size > 64) {
+            statusOverrides.entries.sortedBy { it.value.first }.take(statusOverrides.size - 64)
+                .forEach { statusOverrides.remove(it.key) }
+        }
+        applyActiveIds(if (active) activeIds + sid else activeIds - sid)
+    }
+
+    /** 把 /session/active 的快照应用上；读取期间收到的 SSE 起停事件优先，不被旧快照覆盖。 */
+    private fun applyFetchedActive(fetched: Set<String>, startEpoch: Long) {
+        val merged = fetched.toMutableSet()
+        statusOverrides.forEach { (sid, value) ->
+            if (value.first > startEpoch) {
+                if (value.second) merged.add(sid) else merged.remove(sid)
+            }
+        }
+        statusOverrides.entries.removeAll { it.value.first <= startEpoch }
+        applyActiveIds(merged)
     }
 
     /**
@@ -1932,17 +2421,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         refreshSessions()
         viewModelScope.launch {
+            val startEpoch = statusEpoch
             val active = withContext(Dispatchers.IO) {
                 runCatching { c.activeSessionIds() }.getOrNull()
             }
             if (active != null) {
-                applyActiveIds(active)
+                applyFetchedActive(active, startEpoch)
                 val cur = current
-                if (cur != null && cur.id !in active) {
+                if (cur != null && cur.id !in activeIds) {
                     sending = false
                     liveText = ""
                     liveReasoning = ""
+                    liveReasoningActive = false
+                    liveAssistantID = ""
                     statusLine = ""
+                    clearStreamGap()
+                } else if (cur != null && cur.id in activeIds) {
+                    sending = true
                 }
             }
             loadMessages(silent = true)
@@ -1950,6 +2445,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             refreshShells(current?.directory)
             loadGoal()
             loadMeta(current?.directory)
+            resumePtyIfNeeded()
         }
     }
 
@@ -1988,20 +2484,34 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshSessions() {
+    fun refreshSessions(force: Boolean = false) {
         val c = client ?: return
-        if (sessionsJob?.isActive == true) return
+        if (!force && sessionsJob?.isActive == true) return
+        if (force) sessionsJob?.cancel()
+        sessionsNextCursor = null
+        hasMoreSessions = false
+        loadingMoreSessions = false
+        val query = sessionsSearch
+        val withArchived = sessionsWithArchived
+        val gen = ++sessionsRefreshGen
         sessionsJob = viewModelScope.launch {
             sessionsLoading = true
             try {
-                val (list, active) = withContext(Dispatchers.IO) {
-                    c.sessionList() to c.activeSessionIds()
+                val (page, active) = withContext(Dispatchers.IO) {
+                    c.sessionListPage(
+                        limit = 100,
+                        search = query.takeIf { it.isNotBlank() },
+                        archived = if (withArchived) null else false,
+                    ) to c.activeSessionIds()
                 }
-                val all = list.sortedByDescending { it.updated }.map { fresh ->
+                if (gen != sessionsRefreshGen) return@launch
+                val all = page.sessions.sortedByDescending { it.updated }.map { fresh ->
                     val old = allSessions.firstOrNull { it.id == fresh.id }
                     if (fresh.model == null && old?.model != null) fresh.copy(model = old.model) else fresh
                 }
                 allSessions = all
+                sessionsNextCursor = page.next
+                hasMoreSessions = page.next != null
                 // 子代理会话不出现在会话列表里（它们从 task 卡里点开看）
                 val nextSessions = all.filter { it.parentID.isBlank() }
                 sessionsByServer[serverUrl] = nextSessions
@@ -2018,12 +2528,63 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 restoreOpenSessions()
                 // 请求成功说明连接是好的：清掉之前瞬时失败留下的陈旧连接错误
                 if (connectionError != null) connectionError = null
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // 只在真的连不上时记连接错误；还连着的时候只是单次请求失败，不要提示「断开」
                 if (!connected) connectionError = friendlyError(e.message)
                 else lastError = friendlyError(e.message)
             } finally {
-                sessionsLoading = false
+                if (gen == sessionsRefreshGen) sessionsLoading = false
+            }
+        }
+    }
+
+    /** 会话列表的服务端搜索 / 归档过滤（输入防抖）。 */
+    fun updateSessionFilter(query: String, includeArchived: Boolean) {
+        val nextQuery = query.trim()
+        if (nextQuery == sessionsSearch && includeArchived == sessionsWithArchived) return
+        sessionsSearch = nextQuery
+        sessionsWithArchived = includeArchived
+        sessionsFilterJob?.cancel()
+        sessionsFilterJob = viewModelScope.launch {
+            delay(if (nextQuery.isBlank()) 0 else 260)
+            refreshSessions(force = true)
+        }
+    }
+
+    /** 往更早翻下一 page 会话（服务端游标）。 */
+    fun loadMoreSessions() {
+        val c = client ?: return
+        val cursor = sessionsNextCursor ?: return
+        if (loadingMoreSessions || !hasMoreSessions) return
+        loadingMoreSessions = true
+        val gen = sessionsRefreshGen
+        val query = sessionsSearch
+        val withArchived = sessionsWithArchived
+        viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    c.sessionListPage(
+                        limit = 100,
+                        search = query.takeIf { it.isNotBlank() },
+                        archived = if (withArchived) null else false,
+                        cursor = cursor,
+                    )
+                }
+                if (gen != sessionsRefreshGen || sessionsNextCursor != cursor) return@launch
+                val merged = (allSessions + page.sessions).distinctBy { it.id }.sortedByDescending { it.updated }
+                allSessions = merged
+                sessionsNextCursor = page.next
+                hasMoreSessions = page.next != null
+                val nextSessions = merged.filter { it.parentID.isBlank() }
+                sessionsByServer[serverUrl] = nextSessions
+                if (nextSessions != sessions) sessions = nextSessions
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                loadingMoreSessions = false
             }
         }
     }
@@ -2035,46 +2596,94 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** 最新 ChatActivity 的令牌；旧 Activity 晚销毁时不能清掉新页面。 */
     var activeChatToken: String? = null
 
+    /**
+     * 合并「当前会话 / 命中 / 使用率」两页后，底部合并框都走同一张官方 Context 页，
+     * 统一读取 `session.tokens`（和会话列表同源），不再用最近一页消息拼一个偏高数字。
+     */
     fun openSession(session: SessionInfo, force: Boolean = false) {
         // 已经在当前会话里再点一次列表：不要重新打开、重新拉消息（右侧会闪）。
         // ChatActivity 重开同一个会话时 force=true，必须重新装载，否则旧页被清空后是空白。
         if (!force && current?.id == session.id) return
+        // ChatActivity 的 Intent 只带 id/title/directory；用列表里的完整会话补回
+        // tokens/model/cost 等字段，避免首帧拿不到 session.tokens。
+        val resolved = if (session.tokens == null && session.model == null) {
+            sessionById(session.id) ?: sessions.firstOrNull { it.id == session.id } ?: session
+        } else {
+            session
+        }
+        val previousId = current?.id
         current?.let { prev ->
-            if (prev.id != session.id) {
+            if (prev.id != resolved.id) {
                 saveMessageCache(prev.id)
                 if (fsDir.isNotBlank()) fsDirBySession[prev.id] = fsDir
             }
         }
-        current = session
+        current = resolved
+        // 持久终端按会话隔离：切到别的会话时先断开旧的，避免把上一个会话的终端带过来。
+        if (previousId != resolved.id) {
+            val active = ptyActive
+            if (active != null && active.sessionID != resolved.id) {
+                detachPty()
+                ptys = emptyList()
+            } else if (active == null) {
+                ptys = emptyList()
+            } else {
+                ptyUsingRecentSession = false
+            }
+        }
         // 每个会话保留自己的文件浏览路径，新会话从空路径开始。
-        fsDir = fsDirBySession[session.id] ?: ""
-        openSessions = (listOf(session) + openSessions.filterNot { it.id == session.id }).take(20)
+        fsDir = fsDirBySession[resolved.id] ?: ""
+        openSessions = (listOf(resolved) + openSessions.filterNot { it.id == resolved.id }).take(20)
         persistOpenSessions()
-        val cached = sessionMessageCache[session.id]
-        messages = applyRevertBoundary(cached?.messages ?: emptyList(), session.revertMessageID)
+        val cached = sessionMessageCache[resolved.id]
+        messages = applyRevertBoundary(cached?.messages ?: emptyList(), resolved.revertMessageID)
         olderCursor = cached?.cursor
         hasOlderMessages = olderCursor != null
         loadingOlderMessages = false
         liveText = ""
         liveReasoning = ""
-        sending = isActive(session.id)
+        liveAssistantID = ""
+        liveReasoningActive = false
+        statusLine = ""
+        clearNotice()
+        clearStreamGap()
+        sending = isActive(resolved.id)
         queue = emptyList()
         goal = null
         lastError = null
+        // 列表刷新时 updated 可能已经变了；记下这次打开的是谁，下面的异步只回填同一个会话。
+        val openedID = resolved.id
+        // 首帧就可能显示过期的 tokens：后台取一次单会话最新数据（和 /api/session 列表同结构）。
+        viewModelScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                runCatching { client?.session(openedID) }.getOrNull()
+            } ?: return@launch
+            if (current?.id != openedID) return@launch
+            val cur = current ?: return@launch
+            val merged = fresh.copy(
+                model = fresh.model ?: cur.model,
+                tokens = fresh.tokens ?: cur.tokens,
+            )
+            current = merged
+            sessions = sessions.map { if (it.id == openedID) merged else it }
+            allSessions = allSessions.map { if (it.id == openedID) merged else it }
+            openSessions = openSessions.map { if (it.id == openedID) merged else it }
+        }
         // 有缓存就先显示，再静默刷新最新一页（只拉最新 40 条）
         loadMessages(silent = cached != null)
+        ensureEventsRunning()
         // 让首帧先渲染（消息壳），再拉表单和队列，避免一次挤在同一帧。
         viewModelScope.launch {
             delay(120)
-            if (current?.id == session.id) {
-                loadForms(session.id)
+            if (current?.id == resolved.id) {
+                loadForms(resolved.id)
                 loadInbox()
-                loadGoal(session.id, session.directory)
+                loadGoal(resolved.id, resolved.directory)
                 // 已结束且不是运行中：把这次 idle 标记为已查看
-                if (!session.busy && session.idleAt > 0) {
+                if (!resolved.busy && resolved.idleAt > 0) {
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            client?.markViewed(session.id, session.idleAt)
+                            client?.markViewed(resolved.id, resolved.idleAt)
                         }
                     }
                 }
@@ -2091,6 +2700,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         loadingOlderMessages = false
         liveText = ""
         liveReasoning = ""
+        liveAssistantID = ""
+        liveReasoningActive = false
+        statusLine = ""
+        clearNotice()
+        clearStreamGap()
+        sending = false
         forms = emptyList()
         goal = null
     }
@@ -2153,22 +2768,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val rendered = applyRevertBoundary(merged, current?.revertMessageID)
                 // 只有「当前这一步」的 assistant 消息已经带上了思考/正文，才清掉流式内容；
                 // 用消息时间 >= 流式开始时间判断，避免拿上一步的消息误清，造成卡片消失/闪动。
-                // 只认「当前流式步骤」的那条 assistant 消息，避免拿上一步的消息误清/误留
+                // 只认「当前流式步骤」的那条 assistant 消息，避免拿上一步的消息误清/误留。
+                // 和官方 merge 一致：服务端副本只是流式文本的前缀（比我们已显示的短）时，
+                // 保留已经流式显示的内容，不能回退成更短的一段。
                 val liveMsg = if (liveAssistantID.isNotBlank())
                     rendered.lastOrNull { it.isAssistant && it.id == liveAssistantID }
                 else
                     rendered.lastOrNull { it.isAssistant }
-                val hasReasoningPart = liveMsg?.parts?.any { it is Part.Reasoning && it.text.isNotBlank() } == true
-                val hasTextPart = liveMsg?.parts?.any { it is Part.Text && it.text.isNotBlank() } == true ||
-                    (liveMsg?.text?.isNotBlank() == true)
-                val reasoningSettled = liveReasoning.isBlank() || hasReasoningPart
-                val textSettled = liveText.isBlank() || hasTextPart
+                val fetchedText = liveMsg?.let { msg ->
+                    msg.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }
+                        .ifBlank { msg.text }
+                }.orEmpty()
+                val fetchedReasoning = liveMsg?.let { msg ->
+                    msg.parts.filterIsInstance<Part.Reasoning>().joinToString("\n\n") { it.text }
+                }.orEmpty()
+                val reasoningSettled = liveReasoning.isBlank() ||
+                    (fetchedReasoning.isNotBlank() && fetchedReached(liveReasoning, fetchedReasoning))
+                val textSettled = liveText.isBlank() ||
+                    (fetchedText.isNotBlank() && fetchedReached(liveText, fetchedText))
                 // 消息与流式内容放在**同一个快照**里提交：否则中间会有一帧同时存在两张卡片，
                 // 下一帧流式卡片消失，看起来就是「卡片活了又死、上下间隙忽大忽小」。
                 androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
                     messages = rendered
                     if (reasoningSettled) liveReasoning = ""
                     if (textSettled) liveText = ""
+                }
+                if (streamGap) {
+                    val latestAssistant = rendered.lastOrNull { it.isAssistant }
+                    val curActive = sending || (current?.id?.let { it in activeIds } == true)
+                    if (!curActive || (latestAssistant?.finish != null && liveAssistantID.isBlank())) {
+                        clearStreamGap()
+                    } else {
+                        ensureGapPoll()
+                    }
                 }
                 autoBackgroundIfPending()
                 if (olderCursor == null || merged.size == fresh.size) {
@@ -2194,6 +2826,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (gen == messagesLoadingGen) messagesLoading = false
             }
         }
+    }
+
+    /**
+     * 服务端拉回来的整段文本是否已经追上（>=）本地流式文本。
+     * 比较去掉空白后的前缀，兼容流式拼接时多出来的换行/分段。
+     */
+    private fun fetchedReached(live: String, fetched: String): Boolean {
+        if (live.isBlank()) return true
+        if (fetched.isBlank()) return false
+        if (fetched.startsWith(live) || fetched.contains(live)) return true
+        val l = live.filterNot { it.isWhitespace() }
+        val f = fetched.filterNot { it.isWhitespace() }
+        if (l.isEmpty()) return true
+        return f.isNotEmpty() && (f.startsWith(l) || f.contains(l))
     }
 
     /** 服务端不会替客户端隐藏已回退的消息：从回退边界（含）开始全部不显示。 */
@@ -2286,6 +2932,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val busy = isActive(s.id)
         val mode = if (!busy) "direct" else sendMode
         lastError = null
+        ensureEventsRunning()
         if (mode != "queue" && mode != "steer") {
             sending = true
             liveText = ""
@@ -2339,6 +2986,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val busy = isActive(s.id)
         val mode = if (!busy) "direct" else sendMode
         lastError = null
+        ensureEventsRunning()
         if (mode != "queue" && mode != "steer") {
             sending = true
             liveText = ""
@@ -2499,12 +3147,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 官方停止语义：中断当前回合，并让服务端继续发送等待中的 steer / Pending
+     * （interrupt?resume=true；普通排队的下一轮消息按官方规则仍留在队列里）。
+     */
     fun interrupt() {
         val c = client ?: return
         val s = current ?: return
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { c.interrupt(s.id) }
+                withContext(Dispatchers.IO) { c.interrupt(s.id, resume = true) }
+                // 立刻对账：用户点了 Stop 就应该看到当前回合结束、Pending 被接着发上去。
+                delay(120)
+                if (current?.id == s.id) {
+                    loadInbox()
+                    reconcileActiveState()
+                }
             } catch (e: Exception) {
                 lastError = friendlyError(e.message)
             }
@@ -2518,35 +3176,56 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val dir = expandSessionDir(directory)
                     ?: expandSessionDir(current?.directory)
                     ?: expandSessionDir(sessions.firstOrNull()?.directory)
-                var s = withContext(Dispatchers.IO) { c.createSession(dir) }
-                // 新会话优先用前端“最近使用”，再退到免费的第一个，最后才是服务器默认。
-                if (s != null && s.model == null) {
-                    val chosen = fallbackModel()
-                    if (chosen != null) {
-                        runCatching {
-                            withContext(Dispatchers.IO) { c.setModel(s.id, chosen) }
-                        }
-                        val fresh = withContext(Dispatchers.IO) {
-                            runCatching { c.session(s.id) }.getOrNull()
-                        }
-                        s = fresh ?: s.copy(model = chosen)
-                    }
-                }
-                // 设置里选过的新会话模式，建会话时一次性带上。
-                if (s != null && defaultAgent.isNotBlank() && s.agent.isBlank()) {
-                    runCatching {
-                        withContext(Dispatchers.IO) { c.setAgent(s.id, defaultAgent) }
-                    }
-                    s = s.copy(agent = defaultAgent)
-                }
-                refreshSessions()
-                if (s != null) {
-                    openSession(s)
-                    onCreated?.invoke(s)
-                }
+                createSessionIn(c, dir, onCreated)
             } catch (e: Exception) {
                 lastError = friendlyError(e.message)
             }
+        }
+    }
+
+    /** 无项目会话：先向服务端申请持久 scratch 工作目录，再建会话（需 no_project flag）。 */
+    fun createScratchSession(onCreated: ((SessionInfo) -> Unit)? = null) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                val ref = withContext(Dispatchers.IO) { c.scratchLocation() }
+                val dir = ref?.str("directory") ?: ref?.obj("data")?.str("directory")
+                    ?: throw IllegalStateException("服务端没有返回临时目录")
+                createSessionIn(c, dir, onCreated)
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
+    private suspend fun createSessionIn(
+        c: OcClient,
+        dir: String?,
+        onCreated: ((SessionInfo) -> Unit)?,
+    ) {
+        var s = withContext(Dispatchers.IO) { c.createSession(dir) }
+        if (s != null && s.model == null) {
+            val chosen = fallbackModel()
+            if (chosen != null) {
+                runCatching {
+                    withContext(Dispatchers.IO) { c.setModel(s.id, chosen) }
+                }
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching { c.session(s.id) }.getOrNull()
+                }
+                s = fresh ?: s.copy(model = chosen)
+            }
+        }
+        if (s != null && defaultAgent.isNotBlank() && s.agent.isBlank()) {
+            runCatching {
+                withContext(Dispatchers.IO) { c.setAgent(s.id, defaultAgent) }
+            }
+            s = s.copy(agent = defaultAgent)
+        }
+        refreshSessions()
+        if (s != null) {
+            openSession(s)
+            onCreated?.invoke(s)
         }
     }
 
@@ -2775,9 +3454,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             if (connectionError != null) connectionError = null
                             handleEvent(event)
                         }
+                } catch (cancel: CancellationException) {
+                    throw cancel
                 } catch (_: Exception) {
                 }
                 if (!connected) break
+                // 断流期间可能漏了增量：恢复后走整页同步，不让半截流式文本混进中间。
+                armStreamGap()
                 // 正常断流（服务端 30s 一次连接上限之类）从 1s 重试；
                 // 如果连接刚建立就断，才退避，避免空转。
                 if (System.currentTimeMillis() - before > 20_000) backoff = 1000L
@@ -2788,20 +3471,40 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 回到前台：补保活、补一次同步；SSE 如果半开就立刻重连。 */
-    fun onForeground() {
+    private fun ensureEventsRunning() {
+        if (!connected || !appVisible) return
+        if (eventJob?.isActive != true) startEvents()
+    }
+
+    /** 回到前台：补保活、补一次同步；SSE 如果半开或间隔太久就立刻重连并整页补齐。 */
+    fun onForeground(returning: Boolean = false) {
+        val wasVisible = appVisible
         appVisible = true
+        val now = System.currentTimeMillis()
+        val streamAlive = eventJob?.isActive == true && lastEventAt > 0 && now - lastEventAt <= 20_000L
+        val hadGap = if (returning || !wasVisible) !streamAlive else false
+        backgroundedAt = 0L
         ensureKeepAlive()
+        if (hadGap) armStreamGap()
         refreshOnResume()
-        if (connected && (eventJob?.isActive != true ||
-                System.currentTimeMillis() - lastEventAt > 45_000)) {
-            startEvents()
+        if (connected) {
+            val stale = eventJob?.isActive != true || now - lastEventAt > 20_000L
+            if (hadGap || stale) {
+                if (eventJob?.isActive == true) eventJob?.cancel()
+                eventJob = null
+                startEvents()
+            } else {
+                ensureEventsRunning()
+            }
         }
     }
 
-    /** 退到后台：有回合在跑就保持 SSE；空闲时暂停，回来再重连。 */
+    /** 退到后台：有回合在跑就保持 SSE；空闲时暂停，回来再重连并同步。 */
     fun onBackground() {
         appVisible = false
+        backgroundedAt = System.currentTimeMillis()
+        gapPollJob?.cancel()
+        gapPollJob = null
         maybePauseEvents()
     }
 
@@ -2811,6 +3514,38 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (eventJob?.isActive == true) {
             eventJob?.cancel()
             eventJob = null
+        }
+    }
+
+    private fun armStreamGap() {
+        if (!connected) return
+        streamGap = true
+        ensureGapPoll()
+    }
+
+    private fun clearStreamGap() {
+        if (!streamGap && gapPollJob == null) return
+        streamGap = false
+        gapPollJob?.cancel()
+        gapPollJob = null
+    }
+
+    /**
+     * 断流后整页同步可能仍在运行中：如果当前会话还在生成，就以 1.2s 的节奏补页，
+     * 直到 step/execution 结束事件把缺口封上。定额期间增量事件不直接拼进流式文本，
+     * 避免出现「前半截丢了、后半截从中间开始」的错位。
+     */
+    private fun ensureGapPoll() {
+        if (!streamGap || !connected) return
+        if (gapPollJob?.isActive == true) return
+        gapPollJob = viewModelScope.launch {
+            while (streamGap && connected &&
+                (sending || (current?.id?.let { it in activeIds } == true))
+            ) {
+                delay(1200)
+                if (streamGap && current != null) loadMessages(silent = true)
+            }
+            gapPollJob = null
         }
     }
 
@@ -2876,6 +3611,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // 新版服务端会给 durable 事件带聚合版本后缀，如 session.text.ended.1；
         // 统一去掉末尾的 .<数字>，避免只认旧名字导致整段事件被忽略。
         val type = rawType.replace(Regex("\\.\\d+$"), "")
+        // job 进度事件（带聚合后缀的已在上面剥掉）：直接更新列表，避免频繁全量拉取。
+        if (type == "experimental.job.updated") {
+            val info = (event.obj("data") ?: event.obj("properties"))?.obj("info") ?: event.obj("info")
+            if (info != null) {
+                mergeJob(info)
+            } else {
+                loadJobs(jobsSessionID)
+            }
+            return
+        }
         // 桌面 TUI、工作树、实验空间与移动端无关：显式忽略，而不是漏进 session.* 兜底刷新。
         if (type.startsWith("tui.") || type.startsWith("experimental.") ||
             type.startsWith("worktree.") || type.startsWith("workspace.") ||
@@ -2889,11 +3634,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             sessionID = data.obj("info")?.str("sessionID") ?: data.str("id")
         }
 
+        // 会话媒体索引发生变化：面板正在看同一个会话就刷新。
+        if (type.startsWith("session.asset.")) {
+            val sid = data.str("sessionID") ?: sessionID ?: current?.id ?: return
+            if (sessionAssetsFor == sid) loadSessionAssets(sid, force = true)
+            return
+        }
+
         if (type == "server.connected") {
             clearNotice()
             updateNetworkState(null)
             refreshSessions()
             loadPermissions()
+            loadInbox()
             loadGoal()
             // 重连后补一次消息：断流期间可能漏掉了 delta/工具事件。
             if (current != null) loadMessages(silent = true)
@@ -2921,6 +3674,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 refreshSessions()
                 if (type != "session.revert.staged") loadMessages(silent = true)
             }
+            if (sessionAssetsFor == sid) loadSessionAssets(sid, force = true)
             return
         }
 
@@ -2975,7 +3729,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
 
         // 终端会话增删
-        if (type.startsWith("pty.")) {
+        if (type.startsWith("pty.") || type.startsWith("persistent-pty.")) {
             loadPtys()
             return
         }
@@ -3014,17 +3768,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (current?.id != sid) return
 
         when (type) {
+            // 官方前端直接拿用户消息事件落一行：发送后立刻可见，不用等下一次整页刷新。
+            "session.user.message", "session.prompted" -> {
+                val pid = data.str("messageID") ?: ""
+                val text = data.str("text") ?: ""
+                if (pid.isNotBlank() && messages.none { it.id == pid }) {
+                    val created = data.obj("time")?.long("created")
+                        ?.takeIf { it > 0 } ?: System.currentTimeMillis()
+                    messages = messages + Msg(id = pid, role = "user", created = created, text = text)
+                }
+            }
             "session.text.started" -> {
                 resetLiveIfNewStep(data.str("assistantMessageID"))
                 if (liveText.isNotEmpty() && !liveText.endsWith("\n")) liveText += "\n"
             }
             "session.text.delta" -> {
-                liveText += data.str("delta") ?: ""
+                if (!streamGap) liveText += data.str("delta") ?: ""
             }
             "session.text.ended" -> {
                 data.str("text")?.let { full ->
                     if (liveText.length < full.length) liveText = full
                 }
+                scheduleReload()
             }
             "session.reasoning.started" -> {
                 resetLiveIfNewStep(data.str("assistantMessageID"))
@@ -3034,7 +3799,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scheduleReload(immediate = true)
             }
             "session.reasoning.delta" -> {
-                liveReasoning += data.str("delta") ?: ""
+                if (!streamGap) liveReasoning += data.str("delta") ?: ""
             }
             "session.reasoning.ended" -> {
                 data.str("text")?.let { full ->
@@ -3042,18 +3807,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
                 // 思考已经结束：不再需要空白占位卡（等 shell 时不会再多出一张空思考）
                 liveReasoningActive = false
+                scheduleReload()
             }
             "session.execution.started" -> {
                 sending = true
-                applyActiveIds(activeIds + sid)
+                noteActiveEvent(sid, true)
                 statusLine = "正在思考…"
             }
             "session.step.started" -> {
+                sending = true
+                noteActiveEvent(sid, true)
+                resetLiveIfNewStep(data.str("assistantMessageID"))
                 val n = data.str("ordinal") ?: data.str("step") ?: data.str("index")
                 statusLine = if (n.isNullOrBlank()) "思考中…" else "第 $n 步"
                 scheduleReload(immediate = true)
             }
-            "session.step.ended", "session.step.streamed" -> {
+            "session.step.ended" -> {
+                sending = true
+                clearStreamGap()
+                scheduleReload(immediate = true)
+            }
+            "session.step.streamed" -> {
                 sending = true
                 scheduleReload()
             }
@@ -3063,7 +3837,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     "idle" -> {
                         sending = false
                         liveReasoningActive = false
-                        applyActiveIds(activeIds - sid)
+                        noteActiveEvent(sid, false)
+                        clearStreamGap()
                         statusLine = ""
                         updateNetworkState(null)
                         clearTurnErrors()
@@ -3072,7 +3847,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     }
                     "busy" -> {
                         sending = true
-                        applyActiveIds(activeIds + sid)
+                        noteActiveEvent(sid, true)
                     }
                     "retry" -> scheduleReload(immediate = true)
                 }
@@ -3090,7 +3865,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "session.execution.failed" -> {
                 sending = false
-                applyActiveIds(activeIds - sid)
+                noteActiveEvent(sid, false)
+                clearStreamGap()
                 statusLine = ""
                 val msg = errorDetail(data.obj("error"))
                     .ifBlank { data.str("message") ?: "" }
@@ -3099,12 +3875,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scheduleReload(immediate = true)
                 refreshSessions()
                 maybePauseEvents()
-                if (type == "session.execution.succeeded") OverlayBubble.flash(OverlayBubble.State.Done)
-                else if (type == "session.execution.failed") OverlayBubble.flash(OverlayBubble.State.Error)
-                else OverlayBubble.setState(OverlayBubble.State.Idle)
             }
             "session.retry.scheduled" -> scheduleReload(immediate = true)
             "session.step.failed" -> {
+                clearStreamGap()
                 appendErrorMessage(
                     sid,
                     errorDetail(data.obj("error")).ifBlank { "步骤失败" },
@@ -3120,7 +3894,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
                 liveReasoningActive = false
-                applyActiveIds(activeIds - sid)
+                noteActiveEvent(sid, false)
+                clearStreamGap()
                 statusLine = ""
                 // 本轮结束：临时的重试/网络状态一起收起
                 updateNetworkState(null)
@@ -3139,6 +3914,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             "session.error" -> {
                 sending = false
+                clearStreamGap()
                 val msg = listOf(
                     data.str("message"),
                     data.obj("error")?.str("message"),
@@ -3159,7 +3935,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (!isActive(sid)) sending = false
                 scheduleReload(immediate = true)
             }
-            "session.usage.recorded", "session.usage.updated" -> scheduleReload()
+            "session.usage.recorded", "session.usage.updated" -> {
+                scheduleReload()
+                if (cacheTarget?.id == sid) invalidateContextUsage(sid)
+            }
             else -> {
                 // 兼容本地 runtime 的其它 session.* 事件名：宁可多拉一次最新一页，
                 // 也不要因为不认识事件名而一直停在第一条消息。
@@ -3265,6 +4044,577 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         forms = forms.filterNot { it.id == formID }
     }
 
+    /** 表单取消：通知服务端取消并带上原因（官方 session.form.cancel）。 */
+    fun cancelForm(form: FormInfo, message: String? = null) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.cancelForm(form.sessionID, form.id, message) }
+                forms = forms.filterNot { it.id == form.id }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
+    // =========================================================================
+    // 会话资产 / 服务端管理
+    // =========================================================================
+
+    fun openSessionAssets(sessionID: String) {
+        val sameSwitch = sessionAssetsFor != sessionID
+        sessionAssetsFor = sessionID
+        sessionAssetsFilter = "all"
+        sessionAssetsCursors.clear()
+        sessionAssetsCanNewer = false
+        if (sameSwitch) {
+            sessionAssets = emptyList()
+            sessionAssetsCounts = emptyMap()
+            sessionAssetsNext = null
+            sessionAssetsError = null
+        }
+        loadSessionAssetsPage(sessionID, cursor = null, force = true, clear = true)
+    }
+
+    /** 事件刷新 / 重试：保留当前分类，回到第一页（与官方 reset 一致）。 */
+    fun loadSessionAssets(sessionID: String, force: Boolean = false) {
+        sessionAssetsCursors.clear()
+        sessionAssetsCanNewer = false
+        loadSessionAssetsPage(sessionID, cursor = null, force = force, clear = true)
+    }
+
+    fun setSessionAssetsFilter(sessionID: String, filter: String) {
+        if (sessionAssetsFor == sessionID && sessionAssetsFilter == filter) return
+        sessionAssetsFor = sessionID
+        sessionAssetsFilter = filter
+        sessionAssetsCursors.clear()
+        sessionAssetsCanNewer = false
+        loadSessionAssetsPage(sessionID, cursor = null, force = true, clear = true)
+    }
+
+    fun nextSessionAssetsPage(sessionID: String) {
+        val next = sessionAssetsNext ?: return
+        if (sessionAssetsCursors.size >= 64) sessionAssetsCursors.removeFirst()
+        sessionAssetsCursors.addLast(next)
+        sessionAssetsCanNewer = sessionAssetsCursors.isNotEmpty()
+        loadSessionAssetsPage(sessionID, cursor = next, force = true, clear = true)
+    }
+
+    fun prevSessionAssetsPage(sessionID: String) {
+        if (sessionAssetsCursors.isEmpty()) return
+        sessionAssetsCursors.removeLast()
+        sessionAssetsCanNewer = sessionAssetsCursors.isNotEmpty()
+        loadSessionAssetsPage(sessionID, cursor = sessionAssetsCursors.lastOrNull(), force = true, clear = true)
+    }
+
+    fun retrySessionAssets(sessionID: String) {
+        loadSessionAssetsPage(sessionID, cursor = sessionAssetsCursor, force = true, clear = true)
+    }
+
+    private fun loadSessionAssetsPage(sessionID: String, cursor: String?, force: Boolean, clear: Boolean) {
+        val c = client ?: return
+        var reset = clear
+        if (sessionAssetsFor != sessionID) {
+            sessionAssetsFor = sessionID
+            sessionAssetsFilter = "all"
+            sessionAssetsCursors.clear()
+            sessionAssetsCanNewer = false
+            sessionAssetsCounts = emptyMap()
+            sessionAssetsNext = null
+            reset = true
+        }
+        if (!force && sessionAssetsCursor == cursor && !sessionAssetsLoading &&
+            sessionAssetsError == null && sessionAssets.isNotEmpty()
+        ) return
+        sessionAssetsCursor = cursor
+        val filter = sessionAssetsFilter
+        val gen = ++sessionAssetsGen
+        sessionAssetsJob?.cancel()
+        sessionAssetsLoading = true
+        sessionAssetsError = null
+        if (reset) sessionAssets = emptyList()
+        sessionAssetsJob = viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    c.sessionAssets(
+                        sessionID,
+                        types = if (filter == "all") emptyList() else listOf(filter),
+                        order = "desc",
+                        counts = true,
+                        distinct = true,
+                        limit = 24,
+                        cursor = cursor,
+                    )
+                }
+                if (sessionAssetsGen == gen) {
+                    sessionAssets = page.assets
+                    sessionAssetsCounts = page.counts
+                    sessionAssetsNext = page.next
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (sessionAssetsGen == gen) {
+                    sessionAssets = emptyList()
+                    sessionAssetsNext = null
+                    sessionAssetsError = sessionAssetsErrorText(e)
+                }
+            } finally {
+                if (sessionAssetsGen == gen) sessionAssetsLoading = false
+            }
+        }
+    }
+
+    private fun sessionAssetsErrorText(e: Throwable): String {
+        val raw = e.message.orEmpty()
+        if ((e as? ApiException)?.code == 503 || raw.contains("HTTP 503")) {
+            return if (raw.contains("Session assets are off", ignoreCase = true)) {
+                "服务端未开启会话媒体（session_asset）"
+            } else {
+                "会话媒体暂不可用（503）"
+            }
+        }
+        return friendlyError(raw)
+    }
+
+    /** 会话资产路径解析：file://、~、绝对路径，以及相对会话目录的路径。 */
+    private fun resolveAssetPath(raw: String?, baseDir: String): String? {
+        val path = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val resolved = when {
+            path.startsWith("file://", ignoreCase = true) -> {
+                val decoded = runCatching {
+                    java.net.URLDecoder.decode(path.substring(7), "UTF-8")
+                }.getOrDefault(path.substring(7))
+                normPath(decoded)
+            }
+            path.startsWith("~") -> expandUserPath(path)
+            isAbsolutePath(path) -> normPath(path)
+            baseDir.isNotBlank() -> joinPath(baseDir, path)
+            else -> resolvePath(path)
+        }
+        return resolved?.let(::collapseFsPath)
+    }
+
+    /** 读会话资产字节：blob → 路径 → 旧消息内联 data: URI，任一步成功即返回。 */
+    suspend fun sessionAssetBytes(
+        asset: SessionAsset,
+        baseDir: String = "",
+        sessionID: String = "",
+    ): ByteArray? {
+        val c = client ?: return null
+        if (!asset.blobID.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching { c.blobContent(asset.blobID).bytes }.getOrNull()
+            }?.let { return it }
+        }
+        val resolved = resolveAssetPath(asset.path, baseDir)
+        if (resolved != null) {
+            withContext(Dispatchers.IO) {
+                runCatching { c.readFileRaw(resolved).bytes }.getOrNull()
+            }?.let { return it }
+        }
+        if (sessionID.isNotBlank() && asset.messageID.isNotBlank()) {
+            return withContext(Dispatchers.IO) {
+                try {
+                    inlineAssetBytes(c, sessionID, asset.messageID, asset.key, asset.name, asset.mime)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        return null
+    }
+
+    private data class InlineFileCandidate(val uri: String, val name: String, val mime: String)
+
+    /**
+     * 旧消息（media_blob 开启前写入）的资产索引只有 key/messageID，没有 blobID/path。
+     * 取单条消息原文，从其中的 data: URI 按 sha256 key（其次文件名+MIME）匹配出字节。
+     */
+    private suspend fun inlineAssetBytes(
+        c: OcClient,
+        sessionID: String,
+        messageID: String,
+        assetKey: String,
+        assetName: String,
+        mime: String,
+    ): ByteArray? {
+        val msg = withContext(Dispatchers.IO) { c.sessionMessageJson(sessionID, messageID) } ?: return null
+        val candidates = mutableListOf<InlineFileCandidate>()
+        fun collect(node: JsonElement?) {
+            when (node) {
+                is JsonObject -> {
+                    val type = node.str("type")
+                    val uri = node.str("uri")
+                    if (type == "file" && uri != null && uri.startsWith("data:")) {
+                        candidates += InlineFileCandidate(
+                            uri = uri,
+                            name = node.str("name").orEmpty(),
+                            mime = node.str("mime").orEmpty(),
+                        )
+                    }
+                    node.values.forEach(::collect)
+                }
+                is JsonArray -> node.forEach(::collect)
+                else -> Unit
+            }
+        }
+        collect(msg)
+        if (candidates.isEmpty()) return null
+        val wantedName = assetName.substringAfterLast('/').substringAfterLast('\\')
+        val preferred = candidates.filter { f ->
+            val base = f.name.substringAfterLast('/').substringAfterLast('\\')
+            (wantedName.isNotBlank() && base == wantedName) ||
+                (mime.isNotBlank() && f.mime == mime)
+        }.ifEmpty { candidates }
+        val expectedHash = assetKey.removePrefix("sha256:").lowercase()
+            .takeIf { assetKey.startsWith("sha256:") && it.length == 64 }
+        return withContext(Dispatchers.Default) {
+            var fallback: ByteArray? = null
+            var single: ByteArray? = null
+            for (f in preferred) {
+                val bytes = decodeBase64DataUri(f.uri) ?: continue
+                if (preferred.size == 1) single = bytes
+                if (expectedHash != null && sha256Hex(bytes) == expectedHash) {
+                    return@withContext bytes
+                }
+                if (fallback == null) {
+                    val base = f.name.substringAfterLast('/').substringAfterLast('\\')
+                    if (wantedName.isNotBlank() && base == wantedName &&
+                        (mime.isBlank() || f.mime == mime || f.mime.isBlank())) {
+                        fallback = bytes
+                    }
+                }
+            }
+            fallback ?: single
+        }
+    }
+
+    private fun decodeBase64DataUri(uri: String): ByteArray? {
+        if (!uri.startsWith("data:")) return null
+        val comma = uri.indexOf(',')
+        if (comma < 0) return null
+        val meta = uri.substring(5, comma)
+        if (!meta.contains(";base64", ignoreCase = true)) return null
+        return runCatching {
+            android.util.Base64.decode(uri.substring(comma + 1), android.util.Base64.DEFAULT)
+        }.getOrNull()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            val v = b.toInt() and 0xff
+            sb.append("0123456789abcdef"[v ushr 4])
+            sb.append("0123456789abcdef"[v and 0x0f])
+        }
+        return sb.toString()
+    }
+
+    fun loadMcpServers() {
+        val c = client ?: return
+        mcpLoading = true
+        mcpError = null
+        viewModelScope.launch {
+            try {
+                mcpServers = withContext(Dispatchers.IO) { c.mcpServers(current?.directory) }
+            } catch (e: Exception) {
+                mcpError = friendlyError(e.message)
+            } finally {
+                mcpLoading = false
+            }
+        }
+    }
+
+    fun mcpAction(name: String, action: String, onDone: () -> Unit = {}) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        "connect" -> c.mcpConnect(name, current?.directory)
+                        "disconnect" -> c.mcpDisconnect(name, current?.directory)
+                        "remove" -> c.mcpRemove(name, current?.directory)
+                    }
+                }
+                loadMcpServers()
+                onDone()
+            } catch (e: Exception) {
+                mcpError = friendlyError(e.message)
+            }
+        }
+    }
+
+    fun addMcpServer(name: String, configJson: String, onDone: () -> Unit = {}) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                val config = kotlinx.serialization.json.Json.parseToJsonElement(configJson.trim()) as? JsonObject
+                    ?: throw IllegalArgumentException("配置必须是 JSON 对象")
+                withContext(Dispatchers.IO) { c.mcpAdd(name.trim(), config, current?.directory) }
+                loadMcpServers()
+                onDone()
+            } catch (e: Exception) {
+                mcpError = friendlyError(e.message)
+            }
+        }
+    }
+
+    fun loadPlugins() {
+        val c = client ?: return
+        pluginsLoading = true
+        pluginsMessage = null
+        viewModelScope.launch {
+            try {
+                plugins = withContext(Dispatchers.IO) { c.plugins(current?.directory) }
+            } catch (e: Exception) {
+                pluginsMessage = friendlyError(e.message)
+            } finally {
+                pluginsLoading = false
+            }
+        }
+    }
+
+    fun checkPlugins() {
+        val c = client ?: return
+        pluginsLoading = true
+        pluginsMessage = "正在检查更新…"
+        viewModelScope.launch {
+            try {
+                plugins = withContext(Dispatchers.IO) { c.pluginCheck(current?.directory) }
+                pluginsMessage = "检查完成"
+            } catch (e: Exception) {
+                pluginsMessage = friendlyError(e.message)
+            } finally {
+                pluginsLoading = false
+            }
+        }
+    }
+
+    fun updatePlugins(targets: List<String>) {
+        val c = client ?: return
+        if (targets.isEmpty()) return
+        pluginsLoading = true
+        pluginsMessage = "正在更新…"
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.pluginUpdate(targets, current?.directory) }
+                plugins = withContext(Dispatchers.IO) { c.plugins(current?.directory) }
+                pluginsMessage = "更新完成"
+            } catch (e: Exception) {
+                pluginsMessage = friendlyError(e.message)
+            } finally {
+                pluginsLoading = false
+            }
+        }
+    }
+
+    fun loadSkills() {
+        val c = client ?: return
+        skillsLoading = true
+        viewModelScope.launch {
+            try {
+                skills = withContext(Dispatchers.IO) { c.skills(current?.directory) }
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            } finally {
+                skillsLoading = false
+            }
+        }
+    }
+
+    suspend fun loadSkillFile(skillID: String, path: String): String? {
+        val c = client ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { decodeText(c.skillFile(skillID, path, current?.directory).bytes) }.getOrNull()
+        }
+    }
+
+    fun loadSavedPermissions() {
+        val c = client ?: return
+        savedPermissionsLoading = true
+        savedPermissionsError = null
+        viewModelScope.launch {
+            try {
+                savedPermissions = withContext(Dispatchers.IO) {
+                    c.savedPermissions(directory = current?.directory)
+                }
+            } catch (e: Exception) {
+                savedPermissionsError = friendlyError(e.message)
+            } finally {
+                savedPermissionsLoading = false
+            }
+        }
+    }
+
+    fun removeSavedPermission(id: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.removeSavedPermission(id) }
+                savedPermissions = savedPermissions.filterNot { it.str("id") == id }
+            } catch (e: Exception) {
+                savedPermissionsError = friendlyError(e.message)
+            }
+        }
+    }
+
+    fun updateSavedPermission(id: String, action: String, resource: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    c.updateSavedPermission(id, action.takeIf { it.isNotBlank() }, resource.takeIf { it.isNotBlank() })
+                }
+                if (fresh != null) {
+                    savedPermissions = savedPermissions.map { if (it.str("id") == id) fresh else it }
+                } else {
+                    loadSavedPermissions()
+                }
+            } catch (e: Exception) {
+                savedPermissionsError = friendlyError(e.message)
+            }
+        }
+    }
+
+    // =========================================================================
+    // 后台任务 / 自动化
+    // =========================================================================
+
+    fun loadJobs(sessionID: String? = current?.id) {
+        val c = client ?: return
+        jobsSessionID = sessionID
+        val gen = ++jobsRequestGen
+        jobsLoading = true
+        jobsError = null
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) { c.jobs(sessionID = sessionID) }
+                if (gen == jobsRequestGen) {
+                    jobs = fresh
+                    jobsLoaded = true
+                }
+            } catch (e: Exception) {
+                if (gen == jobsRequestGen) jobsError = friendlyError(e.message)
+            } finally {
+                if (gen == jobsRequestGen) jobsLoading = false
+            }
+        }
+    }
+
+    fun cancelJob(id: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { c.cancelJob(id) }
+                // 本地先标记，事件/轮询随后再补最终状态
+                jobs = jobs.map { job ->
+                    if (job.str("id") == id) {
+                        JsonObject(job + ("status" to JsonPrimitive("cancelled")))
+                    } else job
+                }
+            } catch (e: Exception) {
+                jobsError = friendlyError(e.message)
+            }
+        }
+    }
+
+    private fun mergeJob(info: JsonObject) {
+        val id = info.str("id") ?: return
+        val index = jobs.indexOfFirst { it.str("id") == id }
+        jobs = if (index >= 0) {
+            jobs.toMutableList().also { it[index] = info }
+        } else {
+            jobs + info
+        }
+    }
+
+    fun loadAutomations(directory: String? = current?.directory) {
+        val c = client ?: return
+        automationsLoading = true
+        automationsError = null
+        viewModelScope.launch {
+            try {
+                automations = withContext(Dispatchers.IO) {
+                    c.automations(directory = directory)
+                }
+            } catch (e: Exception) {
+                automationsError = friendlyError(e.message)
+            } finally {
+                automationsLoading = false
+            }
+        }
+    }
+
+    fun clearAutomationsError() {
+        automationsError = null
+    }
+
+    fun createAutomation(
+        name: String,
+        trigger: JsonObject,
+        action: JsonObject,
+        expires: String? = null,
+        timeout: String? = null,
+        onDone: () -> Unit = {},
+    ) {
+        val c = client ?: return
+        val sessionID = current?.id
+        val directory = current?.directory?.takeIf { it.isNotBlank() }
+        automationsLoading = true
+        automationsError = null
+        viewModelScope.launch {
+            try {
+                val payload = buildJsonObject {
+                    put("name", JsonPrimitive(name.trim()))
+                    put("trigger", trigger)
+                    put("action", action)
+                    if (!sessionID.isNullOrBlank()) put("sessionID", JsonPrimitive(sessionID))
+                    if (!directory.isNullOrBlank()) put("directory", JsonPrimitive(directory))
+                    if (!expires.isNullOrBlank()) put("expires", JsonPrimitive(expires.trim()))
+                    if (!timeout.isNullOrBlank()) put("timeout", JsonPrimitive(timeout.trim()))
+                }
+                withContext(Dispatchers.IO) {
+                    c.createAutomation(payload)
+                    c.automations(directory = directory)
+                }.let { fresh -> automations = fresh }
+                onDone()
+            } catch (e: Exception) {
+                automationsError = friendlyError(e.message)
+            } finally {
+                automationsLoading = false
+            }
+        }
+    }
+
+    fun automationAction(id: String, action: String) {
+        val c = client ?: return
+        automationsLoading = true
+        automationsError = null
+        val directory = current?.directory
+        viewModelScope.launch {
+            try {
+                automations = withContext(Dispatchers.IO) {
+                    when (action) {
+                        "pause" -> c.pauseAutomation(id)
+                        "resume" -> c.resumeAutomation(id)
+                        "run" -> c.runAutomation(id)
+                        "delete" -> c.deleteAutomation(id)
+                        "get" -> c.automation(id)
+                    }
+                    c.automations(directory = directory)
+                }
+            } catch (e: Exception) {
+                automationsError = friendlyError(e.message)
+            } finally {
+                automationsLoading = false
+            }
+        }
+    }
+
     // =========================================================================
     // 模型 / Agent
     // =========================================================================
@@ -3335,10 +4685,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun compactSession() {
         val c = client ?: return
         val s = current ?: return
+        val sid = s.id
         showNotice("正在压缩上下文…", autoClearMs = 0)
         viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { c.compact(s.id) }
+                val result = withContext(Dispatchers.IO) { c.compact(sid) }
+                if (current?.id != sid) return@launch
                 val msg = when (result.status) {
                     "completed" -> "上下文已压缩"
                     "skipped" -> "无需压缩（上下文未到阈值）"
@@ -3347,7 +4699,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
                 showNotice(msg, autoClearMs = 6000)
                 loadMessages(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (current?.id != sid) return@launch
                 lastError = friendlyError(e.message)
                 showNotice("压缩失败：${e.message ?: "未知错误"}", autoClearMs = 0)
             }
@@ -3687,79 +5042,212 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 文件页 / 聊天文件引用 / Markdown 文件链接统一走这里。 */
     fun openFile(path: String) {
-        val c = client ?: return
         val filePath = resolvePath(path) ?: return
-        openFile = filePath
+        openPreview(
+            PreviewTarget(
+                title = filePath.substringAfterLast('/').ifBlank { filePath },
+                subtitle = filePath.substringBeforeLast('/', ""),
+                path = filePath,
+                baseDir = filePath.substringBeforeLast('/', ""),
+            ),
+        )
+    }
+
+    /**
+     * 会话媒体面板点击任意资产：blobID 优先读 /api/experimental/blob/:id/content，
+     * 失败或无 blob 时回退服务端路径，路径也没有但带文本的资产直接展示文本。
+     * 与 openFile 共用同一套加载与预览状态。
+     */
+    fun openSessionAsset(session: SessionInfo, asset: SessionAsset) {
+        val resolvedPath = resolveAssetPath(asset.path, session.directory)
+        val textSummary = asset.text
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.isNotEmpty() }
+            ?.take(60)
+        val fallbackTitle = listOfNotNull(
+            textSummary,
+            asset.name.takeIf { it.isNotBlank() },
+            asset.mime.takeIf { it.isNotBlank() },
+            asset.type.takeIf { it.isNotBlank() },
+        ).firstOrNull() ?: "会话媒体"
+        val title = asset.name.ifBlank { fallbackTitle }
+        val subtitle = listOfNotNull(
+            session.shortTitle,
+            asset.source.takeIf { it.isNotBlank() }?.let { "来源 $it" },
+            asset.type.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        openPreview(
+            PreviewTarget(
+                title = title,
+                subtitle = subtitle,
+                path = resolvedPath,
+                blobID = asset.blobID,
+                mimeHint = asset.mime,
+                sizeHint = asset.bytes ?: 0L,
+                kindHint = asset.type,
+                textHint = asset.text,
+                sessionID = session.id,
+                messageID = asset.messageID,
+                assetKey = asset.key,
+                assetName = asset.name,
+                baseDir = session.directory,
+            ),
+        )
+    }
+
+    fun retryOpenPreview() {
+        openPreviewTarget?.let(::openPreview)
+    }
+
+    private fun openPreview(target: PreviewTarget) {
+        val c = client
+        val seq = ++previewSeq
+        previewJob?.cancel()
+        openPreviewTarget = target
+        openFileTitle = target.title
+        openFileSubtitle = target.subtitle
+        openFileError = null
         openFileText = ""
         openFileImage = null
         openFileBinary = false
         openFileMarkdown = false
-        openFileMime = ""
+        openFileMime = target.mimeHint
         openFileMediaUri = null
         openFileMediaKind = null
-        openFileBytesSize = 0L
+        openFileBytesSize = target.sizeHint
         openFileSpecial = null
         openFileLoading = true
-        viewModelScope.launch {
+        previewJob = viewModelScope.launch {
             try {
-                val file = withContext(Dispatchers.IO) { c.readFileRaw(filePath) }
-                openFileMime = file.mime
-                openFileBytesSize = file.bytes.size.toLong()
-                val lower = filePath.substringAfterLast('.', "").lowercase()
+                if (c == null) throw IllegalStateException("尚未连接服务器")
+                var mime = target.mimeHint.trim()
+                var bytes: ByteArray? = null
+                var blobError: String? = null
+                var pathError: String? = null
+                var inlineError: String? = null
+                if (!target.blobID.isNullOrBlank()) {
+                    try {
+                        val f = withContext(Dispatchers.IO) { c.blobContent(target.blobID) }
+                        bytes = f.bytes
+                        if (mime.isBlank()) mime = f.mime
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        blobError = friendlyError(e.message)
+                    }
+                }
+                if (bytes == null && !target.path.isNullOrBlank()) {
+                    try {
+                        val f = withContext(Dispatchers.IO) { c.readFileRaw(target.path) }
+                        bytes = f.bytes
+                        if (mime.isBlank()) mime = f.mime
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        pathError = friendlyError(e.message)
+                    }
+                }
+                // 旧消息（media_blob 开启前写入）资产索引只有 key/messageID：从消息原文的 data: URI 提取。
+                if (bytes == null && !target.sessionID.isNullOrBlank() && !target.messageID.isNullOrBlank()) {
+                    try {
+                        val inline = inlineAssetBytes(
+                            c = c,
+                            sessionID = target.sessionID,
+                            messageID = target.messageID,
+                            assetKey = target.assetKey,
+                            assetName = target.assetName,
+                            mime = target.mimeHint,
+                        )
+                        if (inline != null) bytes = inline
+                        else inlineError = "消息原文中未找到对应内联内容"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        inlineError = friendlyError(e.message)
+                    }
+                }
+                if (bytes == null) {
+                    val hint = target.textHint
+                    if (!hint.isNullOrBlank()) {
+                        bytes = hint.toByteArray(Charsets.UTF_8)
+                        if (mime.isBlank()) mime = "text/plain"
+                    }
+                }
+                val data = bytes ?: run {
+                    val detail = listOfNotNull(
+                        blobError?.let { "blob：$it" },
+                        pathError?.let { "路径：$it" },
+                        inlineError?.takeIf { !target.blobID.isNullOrBlank() || !target.path.isNullOrBlank() || target.messageID != null }
+                            ?.let { "消息：$it" },
+                    ).distinct().joinToString("；")
+                    throw IllegalStateException(detail.ifBlank { "该资产没有可读取的内容" })
+                }
+                if (seq != previewSeq) return@launch
+                val lower = previewExt(target, mime)
+                val effectiveMime = mime.ifBlank { mimeOfExt(lower) }
+                openFileMime = effectiveMime
+                openFileBytesSize = data.size.toLong()
                 val mediaKind = when {
-                    file.mime.startsWith("video/") || lower in VIDEO_EXTS -> "video"
-                    file.mime.startsWith("audio/") || lower in AUDIO_EXTS -> "audio"
+                    target.kindHint.equals("video", ignoreCase = true) ||
+                        effectiveMime.startsWith("video/") || lower in VIDEO_EXTS -> "video"
+                    target.kindHint.equals("audio", ignoreCase = true) ||
+                        effectiveMime.startsWith("audio/") || lower in AUDIO_EXTS -> "audio"
                     else -> null
                 }
+                val sourceKey = target.path ?: target.title
                 when {
                     mediaKind != null -> {
-                        val uri = withContext(Dispatchers.IO) { writeMediaCache(filePath, file.bytes, lower) }
+                        val uri = withContext(Dispatchers.IO) {
+                            writeMediaCache(sourceKey, data, lower.ifBlank { "bin" })
+                        }
                         if (uri != null) {
                             openFileMediaKind = mediaKind
                             openFileMediaUri = uri
                         } else {
                             openFileBinary = true
-                            openFileText = "无法准备${if (mediaKind == "video") "视频" else "音频"}预览（${file.bytes.size / 1024} KB）"
+                            openFileText = "无法准备${if (mediaKind == "video") "视频" else "音频"}预览（${data.size / 1024} KB）"
                         }
                     }
-                    lower == "svg" || file.mime == "image/svg+xml" -> {
+                    lower == "svg" || effectiveMime == "image/svg+xml" -> {
                         openFileSpecial = SpecialPreview.Html(
-                            withContext(Dispatchers.Default) { decodeText(file.bytes) },
+                            withContext(Dispatchers.Default) { decodeText(data) },
                             svg = true,
                         )
                     }
-                    lower == "pdf" || file.mime == "application/pdf" -> {
-                        val f = withContext(Dispatchers.IO) { writeMediaCache(filePath, file.bytes, "pdf") }
+                    lower == "pdf" || effectiveMime == "application/pdf" -> {
+                        val f = withContext(Dispatchers.IO) { writeMediaCache(sourceKey, data, "pdf") }
                         if (f != null) {
                             openFileSpecial = SpecialPreview.Pdf(java.io.File(f.path))
                         } else {
                             openFileBinary = true
-                            openFileText = "PDF 预览准备失败（${file.bytes.size / 1024} KB）"
+                            openFileText = "PDF 预览准备失败（${data.size / 1024} KB）"
                         }
                     }
                     lower in APK_EXTS -> {
                         openFileSpecial = withContext(Dispatchers.IO) {
-                            buildApkPreview(filePath, file.bytes)
+                            buildApkPreview(sourceKey, data)
                         }
                     }
                     lower in ARCHIVE_EXTS -> {
                         openFileSpecial = withContext(Dispatchers.Default) {
-                            buildArchivePreview(lower, file.bytes)
+                            buildArchivePreview(lower, data)
                         }
                     }
                     lower in FONT_EXTS -> {
-                        val f = withContext(Dispatchers.IO) { writeMediaCache(filePath, file.bytes, lower) }
+                        val f = withContext(Dispatchers.IO) { writeMediaCache(sourceKey, data, lower) }
                         if (f != null) openFileSpecial = SpecialPreview.Font(java.io.File(f.path))
                     }
-                    lower in HTML_EXTS || file.mime == "text/html" -> {
+                    lower in HTML_EXTS || effectiveMime == "text/html" -> {
                         openFileSpecial = SpecialPreview.Html(
-                            withContext(Dispatchers.Default) { decodeText(file.bytes).take(300_000) },
+                            withContext(Dispatchers.Default) { decodeText(data).take(300_000) },
                             svg = false,
                         )
                     }
                     lower == "json" -> {
-                        val raw = withContext(Dispatchers.Default) { decodeText(file.bytes) }
+                        val raw = withContext(Dispatchers.Default) { decodeText(data) }
                         val pretty = withContext(Dispatchers.Default) {
                             runCatching {
                                 val el = kotlinx.serialization.json.Json
@@ -3774,21 +5262,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             openFileText = raw.take(400_000)
                         }
                     }
-                    file.mime.startsWith("image/") || lower in IMAGE_EXTS -> {
-                        val bmp = withContext(Dispatchers.Default) { decodeBitmapCapped(file.bytes, 4096) }
+                    effectiveMime.startsWith("image/") || lower in IMAGE_EXTS ||
+                        target.kindHint.equals("image", ignoreCase = true) -> {
+                        val bmp = withContext(Dispatchers.Default) { decodeBitmapCapped(data, 4096) }
                         if (bmp != null) {
                             openFileImage = bmp
                         } else {
                             openFileBinary = true
-                            openFileText = "图片无法解码（${file.bytes.size / 1024} KB）"
+                            openFileText = "图片无法解码（${data.size / 1024} KB）"
                         }
                     }
-                    looksBinary(file.bytes) -> {
-                        openFileSpecial = SpecialPreview.Hex(hexDump(file.bytes))
+                    looksBinary(data) -> {
+                        openFileSpecial = SpecialPreview.Hex(hexDump(data))
                     }
                     else -> {
-                        val text = withContext(Dispatchers.Default) { decodeText(file.bytes) }
-                        openFileMarkdown = lower in setOf("md", "markdown", "mdx")
+                        val text = withContext(Dispatchers.Default) { decodeText(data) }
+                        openFileMarkdown = lower in setOf("md", "markdown", "mdx") ||
+                            effectiveMime == "text/markdown" || effectiveMime == "text/x-markdown"
                         openFileText = if (text.length > 400_000) {
                             text.take(400_000) + "\n\n…（文件过大，已截断）"
                         } else {
@@ -3796,16 +5286,92 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                openFileText = "读取失败：" + (e.message ?: "")
+                if (seq == previewSeq) {
+                    openFileError = friendlyError(e.message)
+                }
             } finally {
-                openFileLoading = false
+                if (seq == previewSeq) openFileLoading = false
             }
         }
     }
 
+    /** 预览扩展名：先看路径/标题后缀，再用 MIME 推断（无路径的会话 blob 只能靠 MIME）。 */
+    private fun previewExt(target: PreviewTarget, mime: String): String {
+        fun fromName(name: String): String? {
+            val base = name.substringAfterLast('/').substringAfterLast('\\')
+            val dot = base.lastIndexOf('.')
+            if (dot <= 0 || dot == base.lastIndex) return null
+            val ext = base.substring(dot + 1).lowercase()
+            return ext.takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
+        }
+        fromName(target.path.orEmpty())?.let { return it }
+        fromName(target.title)?.let { return it }
+        val m = mime.substringBefore(';').trim().lowercase()
+        return when {
+            m == "image/jpeg" -> "jpg"
+            m == "image/svg+xml" -> "svg"
+            m == "image/png" -> "png"
+            m == "image/gif" -> "gif"
+            m == "image/webp" -> "webp"
+            m == "image/bmp" -> "bmp"
+            m == "image/heic" || m == "image/heif" -> "heic"
+            m == "video/mp4" -> "mp4"
+            m == "video/webm" -> "webm"
+            m == "video/quicktime" -> "mov"
+            m == "video/x-matroska" -> "mkv"
+            m == "audio/mpeg" -> "mp3"
+            m == "audio/wav" || m == "audio/x-wav" -> "wav"
+            m == "audio/mp4" || m == "audio/m4a" -> "m4a"
+            m == "audio/aac" -> "aac"
+            m == "audio/ogg" -> "ogg"
+            m == "audio/flac" -> "flac"
+            m == "application/pdf" -> "pdf"
+            m == "text/markdown" || m == "text/x-markdown" -> "md"
+            m == "text/html" -> "html"
+            m == "application/json" -> "json"
+            m == "application/zip" -> "zip"
+            else -> ""
+        }
+    }
+
+    private fun mimeOfExt(ext: String): String = when (ext) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "heic", "heif" -> "image/heic"
+        "svg" -> "image/svg+xml"
+        "mp4", "m4v" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mov" -> "video/quicktime"
+        "mkv" -> "video/x-matroska"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg", "oga" -> "audio/ogg"
+        "flac" -> "audio/flac"
+        "opus" -> "audio/opus"
+        "pdf" -> "application/pdf"
+        "md", "markdown", "mdx" -> "text/markdown"
+        "html", "htm" -> "text/html"
+        "json" -> "application/json"
+        "zip", "jar", "apk", "aab" -> "application/zip"
+        else -> ""
+    }
+
     fun closeFile() {
-        openFile = null
+        previewSeq++
+        previewJob?.cancel()
+        previewJob = null
+        openPreviewTarget = null
+        openFileTitle = ""
+        openFileSubtitle = ""
+        openFileError = null
         openFileText = ""
         openFileImage = null
         openFileBinary = false
@@ -3815,6 +5381,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileMediaKind = null
         openFileBytesSize = 0L
         openFileSpecial = null
+        openFileLoading = false
     }
 
     /** 按 max 边长采样解码，避免 4K 图片直接把内存打爆。 */
@@ -3977,11 +5544,41 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun loadPtys() {
         val c = client ?: return
+        if (!hasPersistentPty) {
+            ptys = emptyList()
+            ptyPersistent = false
+            ptyUsingRecentSession = false
+            ptyError = "当前服务端不支持持久终端（需要 OpenCode 2.6+）"
+            return
+        }
+        val owner = ptyOwnerSession()
+        val sessionID = owner?.id?.takeIf { it.isNotBlank() }
+        val gen = ++ptyLoadGen
+        ptyLoading = true
         viewModelScope.launch {
             try {
-                ptys = withContext(Dispatchers.IO) { c.ptyList() }
+                if (sessionID == null) {
+                    if (gen != ptyLoadGen) return@launch
+                    ptys = emptyList()
+                    ptyPersistent = true
+                    ptyUsingRecentSession = false
+                    ptyError = "还没有可用会话，请先打开或新建一个会话"
+                    return@launch
+                }
+                val list = withContext(Dispatchers.IO) {
+                    c.persistentPtys(sessionID).map(::parsePersistentPty)
+                }
+                if (gen != ptyLoadGen) return@launch
+                ptys = list
+                ptyPersistent = true
+                ptyUsingRecentSession = current?.id.isNullOrBlank()
+                ptyError = null
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                ptyError = e.message
+                if (gen == ptyLoadGen) ptyError = "读取终端失败：${gitErrText(e)}"
+            } finally {
+                if (gen == ptyLoadGen) ptyLoading = false
             }
         }
     }
@@ -4069,90 +5666,216 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun createPty() {
         val c = client ?: return
+        if (ptyCreating) return
+        if (!hasPersistentPty) {
+            ptyError = "当前服务端不支持持久终端（需要 OpenCode 2.6+）"
+            return
+        }
+        val owner = ptyOwnerSession()
+        val sessionID = owner?.id?.takeIf { it.isNotBlank() }
+        if (sessionID == null) {
+            ptyError = "还没有可用会话，请先打开或新建一个会话"
+            return
+        }
+        ptyCreating = true
+        ptyError = null
         viewModelScope.launch {
-            ptyError = null
-            val cwd = expandSessionDir(current?.directory)
-            // 先让服务端用自己的默认 shell（Windows 上是 Git Bash / cmd.exe）；
-            // 旧服务端不认「无 command」时再退回 bash。
-            // Androc 本机终端不走这里：宿主注入 Termux/proot shell，和远端 PTY 是两条路。
-            val created = withContext(Dispatchers.IO) {
-                runCatching { c.ptyCreate(null, cwd) }
-                    .recoverCatching { c.ptyCreate("bash", cwd) }
-            }
-            val p = created.getOrNull()
-            if (p != null) {
-                loadPtys()
+            try {
+                val cwd = expandSessionDir(current?.directory) ?: expandSessionDir(owner?.directory)
+                val rows = ptyViewRows.takeIf { it > 0 } ?: ptyRows
+                val cols = ptyViewCols.takeIf { it > 0 } ?: ptyCols
+                val p = withContext(Dispatchers.IO) {
+                    c.createPersistentPty(
+                        sessionID,
+                        title = "终端",
+                        cwd = cwd,
+                        rows = rows,
+                        cols = cols,
+                    )?.let(::parsePersistentPty)
+                }
+                if (p == null) {
+                    ptyError = "创建终端失败：服务端没有返回终端"
+                    return@launch
+                }
+                ptyPersistent = true
+                ptyUsingRecentSession = current?.id.isNullOrBlank()
+                ptys = ptys.filterNot { it.id == p.id } + p
                 attachPty(p)
-            } else {
-                val detail = created.exceptionOrNull()?.message
-                    ?: "服务端没有返回终端"
-                ptyError = "创建终端失败：$detail"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ptyError = "创建终端失败：${gitErrText(e)}"
+            } finally {
+                ptyCreating = false
             }
         }
     }
 
     fun attachPty(pty: PtyInfo) {
         val c = client ?: return
+        if (!hasPersistentPty || !pty.persistent) {
+            ptyError = if (!hasPersistentPty) "当前服务端不支持持久终端（需要 OpenCode 2.6+）" else "不是持久终端，无法连接"
+            ptyConnecting = false
+            return
+        }
         detachPty()
         ptyActive = pty
         ptyOutput = ""
         ptyError = null
         ptyConnecting = true
-        // termlib（libvterm）负责真正的 VT100/xterm 解析：watch / vim / htop 才能正常显示
+        ptyReplayComplete = false
+        ptyFramedInput = true
+        ptyIsController = true
+        ptyAttachmentID = ""
+        ptyPendingInput.clear()
+        ptyPendingBytes = 0
+        ptyCols = pty.cols.takeIf { it > 0 } ?: ptyViewCols.takeIf { it > 0 } ?: 100
+        ptyRows = pty.rows.takeIf { it > 0 } ?: ptyViewRows.takeIf { it > 0 } ?: 40
+        // 新 emulator 的布局尺寸要等 Compose 首次测量后再确定；不要把上一次的尺寸当成当前视图。
+        ptyViewCols = 0
+        ptyViewRows = 0
+        ptyApplyingServerSize = false
         val emu = TerminalEmulatorFactory.create(
             looper = Looper.getMainLooper(),
-            initialRows = 40,
-            initialCols = 100,
+            initialRows = ptyRows,
+            initialCols = ptyCols,
             defaultForeground = Color(0xFFE6EDF3),
             defaultBackground = Color(0xFF0E1116),
-            onKeyboardInput = { bytes: ByteArray -> ptySocket?.send(ByteString.of(*bytes)) },
+            onKeyboardInput = { bytes: ByteArray -> sendPtyBytes(bytes) },
             onResize = { dims: TerminalDimensions ->
-                android.util.Log.d("PtySize", "view rows=${dims.rows} cols=${dims.columns} w=${dims.widthPixels} h=${dims.heightPixels}")
-                viewModelScope.launch(Dispatchers.IO) {
-                    runCatching {
-                        c.ptyResize(pty.id, dims.rows, dims.columns)
-                        android.util.Log.d("PtySize", "sent resize rows=${dims.rows} cols=${dims.columns}")
-                    }
+                if (!ptyApplyingServerSize) {
+                    // 只有 Compose 布局驱动的 resize 才是客户端的期望尺寸；服务端回包应用给
+                    // emulator 的 resize 不能反过来再发给服务端，否则会和布局尺寸互相回声。
+                    ptyViewCols = dims.columns.coerceAtLeast(1)
+                    ptyViewRows = dims.rows.coerceAtLeast(1)
+                    // 回放结束前不发 resize：等 replay_complete 后统一发送控制帧。
+                    if (ptyReplayComplete) sendPersistentControl()
                 }
             },
         )
         ptyEmulator = emu
+        attachPersistentPty(c, pty)
+    }
+
+    /** 当前持久终端断线后手动/回前台重连：重新取 snapshot 并恢复屏幕。 */
+    fun reattachPty() {
+        val active = ptyActive ?: return
+        if (ptyConnecting) return
+        if (active.status != "running") return
+        if (active.persistent && hasPersistentPty) attachPty(active)
+    }
+
+    /** 回前台：持久终端的 socket 若已断开，自动按 snapshot 恢复。 */
+    private fun resumePtyIfNeeded() {
+        val active = ptyActive ?: return
+        if (!active.persistent || !hasPersistentPty) return
+        if (active.status != "running") return
+        if (ptyConnected || ptyConnecting) return
+        attachPty(active)
+    }
+
+    private fun attachPersistentPty(c: OcClient, pty: PtyInfo) {
         viewModelScope.launch {
             try {
-                val ticket = withContext(Dispatchers.IO) { c.ptyTicket(pty.id) }
-                if (ticket == null) {
-                    ptyError = "服务端没有返回终端票据"
+                val snapshot = withContext(Dispatchers.IO) { c.persistentPtySnapshot(pty.id) }
+                if (snapshot == null) {
+                    ptyError = "读取终端快照失败"
                     ptyConnecting = false
                     return@launch
                 }
-                val socket = c.ptySocket(pty.id, ticket, object : WebSocketListener() {
-                    override fun onOpen(webSocket: WebSocket, response: Response) {
-                        ptyConnected = true
-                        ptyConnecting = false
-                        // 尺寸交给 termlib：视图布局后通过 onResize 回调同步给服务端
+                val infoObj = snapshot.obj("info") ?: snapshot
+                val info = parsePersistentPty(infoObj)
+                ptyActive = info
+                info.cols.takeIf { it > 0 }?.let {
+                    ptyCols = it
+                    ptyEmulator?.resize(info.rows.takeIf { r -> r > 0 } ?: ptyRows, it)
+                }
+                info.rows.takeIf { it > 0 }?.let { ptyRows = it }
+                val head = infoObj.obj("output")?.long("head") ?: 0L
+                val tail = infoObj.obj("output")?.long("tail") ?: 0L
+                val cursor: Int
+                if (head == 0L) {
+                    // 服务端还保留着全部输出：从 0 回放，不喂 checkpoint，保留完整 scrollback。
+                    cursor = 0
+                } else {
+                    val checkpoint = snapshot.str("checkpoint")
+                    if (!checkpoint.isNullOrBlank()) {
+                        val bytes = runCatching { android.util.Base64.decode(checkpoint, android.util.Base64.DEFAULT) }.getOrNull()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            writePtyOutput("\u001bc".toByteArray())
+                            writePtyOutput(bytes)
+                        }
                     }
+                    cursor = tail.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                }
+                val ticket = withContext(Dispatchers.IO) { c.persistentPtyTicket(pty.id) }
+                if (ticket == null) {
+                    ptyError = "服务端没有返回持久终端票据"
+                    ptyConnecting = false
+                    return@launch
+                }
+                ptyAttachmentID = "android-" + java.util.UUID.randomUUID().toString().take(12)
+                val socket = c.persistentPtySocket(
+                    ptyID = pty.id,
+                    ticket = ticket,
+                    listener = object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            mainHandler.post {
+                                if (ptySocket !== webSocket) return@post
+                                ptyConnected = true
+                                ptyConnecting = false
+                            }
+                        }
 
-                    override fun onMessage(webSocket: WebSocket, text: String) {
-                        writePtyOutput(text.toByteArray())
-                    }
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (ptySocket !== webSocket) return
+                            mainHandler.post {
+                                if (ptySocket !== webSocket) return@post
+                                handlePersistentPtyMessage(pty.id, text)
+                            }
+                        }
 
-                    override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                        // 控制帧：0x00 + JSON {cursor}
-                        if (bytes.size > 1 && bytes[0] == 0.toByte()) return
-                        writePtyOutput(bytes.toByteArray())
-                    }
+                        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                            if (ptySocket !== webSocket) return
+                            writePtyOutput(bytes.toByteArray())
+                        }
 
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        ptyConnected = false
-                        ptyConnecting = false
-                        ptyError = t.message ?: "终端连接失败"
-                    }
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            mainHandler.post {
+                                if (ptySocket !== webSocket) return@post
+                                ptyConnected = false
+                                ptyConnecting = false
+                                ptyReplayComplete = false
+                                ptyPendingInput.clear()
+                                ptyPendingBytes = 0
+                                ptyError = t.message ?: "终端连接失败"
+                            }
+                        }
 
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                        ptyConnected = false
-                        ptyConnecting = false
-                    }
-                })
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            mainHandler.post {
+                                if (ptySocket !== webSocket) return@post
+                                ptyConnected = false
+                                ptyConnecting = false
+                                ptyReplayComplete = false
+                                ptyPendingInput.clear()
+                                ptyPendingBytes = 0
+                                if (ptyActive?.status == "running") {
+                                    ptyError = if (code == 4404) "终端已退出" else "终端连接已断开"
+                                    if (code == 4404) {
+                                        ptyActive = ptyActive?.copy(status = "exited")
+                                        ptys = ptys.map { if (it.id == pty.id) it.copy(status = "exited") else it }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    attachmentID = ptyAttachmentID,
+                    cursor = cursor,
+                    role = "controller",
+                    takeover = true,
+                    inputProtocol = true,
+                )
                 ptySocket = socket
             } catch (e: Exception) {
                 ptyConnecting = false
@@ -4161,8 +5884,174 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 处理持久终端文本控制消息；在主线程调用，保证和二进制输出写入顺序一致。 */
+    private fun handlePersistentPtyMessage(ptyID: String, text: String) {
+        val msg = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
+        when (msg.str("type")) {
+            "attached" -> {
+                ptyAttachmentID = msg.str("attachmentID")?.takeIf { it.isNotBlank() } ?: ptyAttachmentID
+                val protocol = (msg["inputProtocol"] as? JsonPrimitive)?.content?.toIntOrNull()
+                ptyFramedInput = protocol == null || protocol == 1
+                msg.str("role")?.let { ptyIsController = it == "controller" }
+                msg.obj("info")?.let { rawInfo ->
+                    val fresh = parsePersistentPty(rawInfo)
+                    ptyActive = fresh
+                    fresh.cols.takeIf { it > 0 }?.let { cols ->
+                        ptyCols = cols
+                        val rows = fresh.rows.takeIf { it > 0 } ?: ptyRows
+                        ptyRows = rows
+                        // 控制器以 Compose 布局尺寸为准；布局还没测出时先用服务端尺寸，
+                        // 观察者则始终跟随服务端的规范尺寸。
+                        if (!ptyIsController || ptyViewCols <= 0 || ptyViewRows <= 0) {
+                            applyPtyServerSize(rows, cols)
+                        }
+                    }
+                    fresh.title.takeIf { it.isNotBlank() }?.let { title ->
+                        ptys = ptys.map { if (it.id == ptyID) it.copy(title = title) else it }
+                    }
+                }
+            }
+            "replay_complete" -> {
+                ptyReplayComplete = true
+                sendPersistentControl()
+                flushPendingPersistentInput()
+            }
+            "resized" -> {
+                val cols = msg.long("cols").toInt()
+                val rows = msg.long("rows").toInt()
+                var acceptCheckpoint = true
+                if (cols > 0 && rows > 0) {
+                    ptyCols = cols
+                    ptyRows = rows
+                    val layoutKnown = ptyViewCols > 0 && ptyViewRows > 0
+                    val matchesLayout = layoutKnown && rows == ptyViewRows && cols == ptyViewCols
+                    if (ptyIsController && layoutKnown) {
+                        // 布局尺寸已经发给服务端：与期望一致的 resized 不需要再改
+                        // emulator；不一致的多半是旧控制帧的滞后广播，等下一封确认。
+                        if (!matchesLayout) acceptCheckpoint = false
+                    } else {
+                        applyPtyServerSize(rows, cols)
+                    }
+                }
+                val cp = msg.str("checkpoint")
+                if (acceptCheckpoint && !cp.isNullOrBlank()) {
+                    val bytes = runCatching { android.util.Base64.decode(cp, android.util.Base64.DEFAULT) }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        ptyEmulator?.writeInput("\u001bc".toByteArray())
+                        ptyEmulator?.writeInput(bytes)
+                    }
+                }
+            }
+            "controller_changed" -> {
+                val owner = msg.str("attachmentID") ?: msg.str("attachment_id")
+                val wasController = ptyIsController
+                ptyIsController = owner == null || owner == ptyAttachmentID
+                if (!wasController && ptyIsController && ptyReplayComplete) {
+                    sendPersistentControl()
+                }
+            }
+            "title_changed" -> {
+                val title = msg.str("title") ?: return
+                ptyActive = ptyActive?.copy(title = title)
+                ptys = ptys.map { if (it.id == ptyID) it.copy(title = title) else it }
+            }
+            "foreground_process_changed" -> {
+                val process = msg.str("process")
+                ptyActive = ptyActive?.copy(foregroundProcess = process)
+                ptys = ptys.map { if (it.id == ptyID) it.copy(foregroundProcess = process) else it }
+            }
+            "exited" -> {
+                ptyConnected = false
+                ptyConnecting = false
+                ptyReplayComplete = false
+                ptyPendingInput.clear()
+                ptyPendingBytes = 0
+                val code = msg["exitCode"]?.let {
+                    (it as? JsonPrimitive)?.takeIf { p -> p !is kotlinx.serialization.json.JsonNull }?.content
+                }
+                ptyActive = ptyActive?.copy(status = "exited")
+                ptys = ptys.map { if (it.id == ptyID) it.copy(status = "exited") else it }
+                ptyError = if (code != null) "终端已退出（$code）" else "终端已退出"
+            }
+        }
+    }
+
+    /** 把服务端规范尺寸应用到本地 emulator，但不触发 onResize 回控制帧。 */
+    private fun applyPtyServerSize(rows: Int, cols: Int) {
+        val emu = ptyEmulator ?: return
+        ptyApplyingServerSize = true
+        try {
+            emu.resize(rows, cols)
+        } finally {
+            ptyApplyingServerSize = false
+        }
+    }
+
+    private fun desiredPtyCols(): Int =
+        (ptyViewCols.takeIf { it > 0 } ?: ptyCols).coerceIn(1, 65535)
+
+    private fun desiredPtyRows(): Int =
+        (ptyViewRows.takeIf { it > 0 } ?: ptyRows).coerceIn(1, 65535)
+
+    private fun persistentFrame(data: ByteArray?): ByteArray {
+        val cols = desiredPtyCols()
+        val rows = desiredPtyRows()
+        val out = ByteArray(5 + (data?.size ?: 0))
+        out[0] = if (data != null) 1 else 0
+        out[1] = ((cols shr 8) and 0xFF).toByte()
+        out[2] = (cols and 0xFF).toByte()
+        out[3] = ((rows shr 8) and 0xFF).toByte()
+        out[4] = (rows and 0xFF).toByte()
+        if (data != null) System.arraycopy(data, 0, out, 5, data.size)
+        return out
+    }
+
+    private fun sendPersistentControl() {
+        val socket = ptySocket ?: return
+        if (!ptyIsController) return
+        if (ptyFramedInput) {
+            socket.send(ByteString.of(*persistentFrame(null)))
+        }
+    }
+
+    private fun sendPersistentData(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val socket = ptySocket ?: return
+        if (ptyFramedInput) {
+            socket.send(ByteString.of(*persistentFrame(bytes)))
+        } else {
+            socket.send(ByteString.of(*bytes))
+        }
+    }
+
+    private fun queuePersistentInput(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        if (ptyPendingBytes + bytes.size > 64 * 1024) return
+        if (ptyPendingInput.size >= 256) return
+        ptyPendingInput.addLast(bytes.copyOf())
+        ptyPendingBytes += bytes.size
+    }
+
+    private fun flushPendingPersistentInput() {
+        if (ptyPendingInput.isEmpty()) return
+        if (ptyIsController) sendPersistentControl()
+        while (ptyPendingInput.isNotEmpty()) {
+            sendPersistentData(ptyPendingInput.removeFirst())
+        }
+        ptyPendingBytes = 0
+    }
+
+    fun sendPtyBytes(bytes: ByteArray) {
+        if (bytes.isEmpty() || !hasPersistentPty) return
+        if (!ptyReplayComplete) {
+            queuePersistentInput(bytes)
+            return
+        }
+        sendPersistentData(bytes)
+    }
+
     fun sendPty(text: String) {
-        ptySocket?.send(text)
+        sendPtyBytes(text.toByteArray())
     }
 
     /**
@@ -4186,6 +6075,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {
         }
         ptySocket = null
+        ptyAttachmentID = ""
+        ptyReplayComplete = false
+        ptyFramedInput = true
+        ptyIsController = true
+        ptyPendingInput.clear()
+        ptyPendingBytes = 0
+        ptyApplyingServerSize = false
         ptyEmulator?.close()
         ptyEmulator = null
         ptyActive = null
@@ -4199,7 +6095,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (ptyActive?.id == id) detachPty()
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { c.ptyRemove(id) }
+                withContext(Dispatchers.IO) { c.removePersistentPty(id) }
                 loadPtys()
             } catch (e: Exception) {
                 ptyError = e.message

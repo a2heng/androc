@@ -42,7 +42,7 @@ include(":ui")
 | 保存连接 | `ConnectScreen.kt` + `AppModel.savedConnections` | 只有 ping 通过才写入；登录页「最近连接」可直接重连、可删除；改地址/密码或取消立即 `cancelConnect()`；每条带 `Local/Lan/Remote` 来源 |
 | 远程配对 | `AppModel.connectPairingLink` + `Pairing.kt` + `QrScanDialog.kt` | 与官方一致：`…/auth/connect/<code>` 或 `{code,urls}` JSON；`GET` 兑换出 30 天令牌当密码保存；code 一次性，401 提示过期；多地址逐个尝试；扫码只在本地解码，拒绝相机权限时保留粘贴 |
 | 连接重试 | `AppModel.connect` | 登录页第一次连不上停在原地（`hadConnected=false`），用过之后掉线才退避重连；`ON_RESUME` 补一次 |
-| 后台保活 | `ConnectionService.kt` + `OpenCodeRoot.kt` | 连上后前台服务保持 SSE；`ON_RESUME` 调 `ensureKeepAlive()` 补启动（宿主在 `onCreate` 自动连接时可能被系统拒绝 FGS） |
+| 后台保活 | `ConnectionService.kt` + `AppModel` | 连上后前台服务保持 SSE；`AppModel` 用进程内 Activity 生命周期计数统一驱动前后台（独立 Activity 切上来不会把根页面 `onStop` 误判成退后台），回前台补保活、同步消息/运行状态/表单/队列并重启半开 SSE |
 | 路径统一 | `Models.kt` → `normPath` / `isAbsolutePath` / `joinPath` | 服务端返回的 `\` 统一成 `/`；`C:` 的上一级是 `C:/` |
 | 相对路径 | `AppModel.resolvePath` / `Markdown.resolveFileRef` | 不以 `/` 开头的路径按「会话目录 → HOME → 文件页根」补全，避免 `/api/fs/read` 按服务端 cwd 解析（404/打开错文件） |
 | 文件页上一级 | `FilesScreen.kt` / `NewSessionDialog.kt` / `FileMentionDialog.kt` | 根路径（`/`、`C:/`）不再往上；相对 `fsDir` 先补到基准根再切父目录 |
@@ -50,10 +50,23 @@ include(":ui")
 | 会话列表去重 | `SessionsScreen.kt` | 时间视图必须用 `groupedRest`（`recent` 已从 `rest` 取走前 3 条），否则同一会话出现两次 |
 | 键盘跟随滚动 | `ChatScreen.kt` | 只处理**往下滚**：手指向下滑动 ≥28dp 时 `hide()` 收起键盘；往上滚不做任何事，不再“滑出键盘”。只看用户手势，流式内容/程序滚动不管；系统 IME 不能逐像素跟手 |
 | 流式内容不顶行 | `ChatScreen.kt` | 不在底部时冻结 live 气泡（文本/思考），避免生成中的文字不断改变底部 item 高度、把用户正在看的行顶下去；回到底部自动解冻 |
-| 远程实时更新 | `OcClient.events` + `AppModel.handleEvent` | 优先 SSE 推送；事件名去掉 `.<数字>` 聚合后缀再匹配；60 秒无心跳（含 `: heartbeat`）视为半开并重连；`scheduleReload` 用 350ms 固定节流，不能取消后重等；后台空闲暂停 SSE，有回合时保持到结束 |
-| PTY | `AppModel.createPty` | 远端终端先让服务端用自己的默认 shell（Windows 上是 Git Bash/cmd），旧服务端再退回 `bash`；**Androc 本机终端不走这里**，由宿主注入本机 proot shell |
-| 文件预览只此一份 | `FilePreview.kt` + `ImageViewer.kt` | 聊天里的文件卡片、文件页、Markdown 里的文件引用都调 `FilePreviewContent`；图片统一 `ClickableBitmap` → `ZoomableImageDialog`（手势用 Telephoto），不要在各页面里再写一份 |
-| Markdown 渲染 | `Markdown.kt` | 表格网格线只有一套 1dp（每格各画 0.5dp 会叠成粗细不齐的接缝）；代码块右上角有复制；独占一行的 `![alt](src)` 渲染成图片卡片，点击全屏缩放 |
+| 远程实时更新 | `OcClient.events` + `AppModel.handleEvent` | 优先 SSE 推送；事件名去掉 `.<数字>` 聚合后缀再匹配；45 秒无任何字节（服务端每 15 秒 `: heartbeat`）视为半开并重连；`scheduleReload` 用 350ms 固定节流，不能取消后重等；后台空闲暂停 SSE，有回合时保持到结束。发送后用户消息事件直接落地，合并整页时保留比服务端副本更新的流式文本；断流/回前台先整页同步并按 1.2s 补页封住缺口；回合中每 5 秒对账一次兜底；`/session/active` 结果不被读取期间到达的 SSE 起停事件覆盖 |
+| 停止与 Pending | `AppModel.interrupt` + `OcClient.interrupt` | Stop 调 `POST /api/session/:id/interrupt?resume=true`：只停止当前回合，等待中的 steer / Pending 由服务端继续发送（和官方一致；如果是普通 queue 下一轮消息仍留在队列里） |
+| 上下文 / 命中面板 | `SessionCacheScreen.kt` + `ContextAnalysis.kt` + `ContextUsage`/`ContextRaw` | 合并为一张以官方 v2.6.4 Context 面板为主的页面：数据对齐 `/context/usage`、`/context/raw` 全字段（window.measured、compactionTrigger、cache last/session/misses、media、prompt、buckets(items)、steps）。进度环、比例条、treemap、Session/Setup 明细、原文全部保留；官方原「新增 / 总计 / 缓存」三态切换直接平铺成三张图表卡片（窄屏纵向、宽屏并排），因此旧的精简命中面板已删除。底部合并框左半圆内显示上下文百分比，右半上方「命中」下方命中率（文字按语义色着色），左右都进这张页；顶栏「原文 / 刷新」是标准文字按钮 |
+| 会话列表命中率 | `SessionsScreen.kt` + `CacheActivity` | 点命中率进入同一张上下文/命中页；会话级命中率仍用 `session.tokens.cache.read / (input + cache.read)` 口径 |
+| 终端 PTY | `AppModel.loadPtys/createPty/attachPty` + `TerminalScreen.kt` | 仅走官方 v2.6.x 持久终端 `/api/experimental/session/:id/terminal`（服务端需声明 `capabilities.persistentPty`）；从列表进入且没开会话时借用最近顶层会话并在 UI 明示，不再回退经典 `/api/pty`。**手机端布局（物理宽度/高度 + 字号缩放后的行列数）是唯一尺寸标准**：只有 Compose 布局驱动的 emulator resize 才更新 `ptyViewCols/Rows` 并发控制帧；`attached`/`resized` 回包应用给 emulator 时加 `ptyApplyingServerSize` 守卫，不反推回控制帧；控制器已有布局尺寸时忽略滞后的 `resized` 广播与旧 checkpoint，观察者/布局未测量时才跟随服务端规范尺寸。snapshot `head==0` 从 cursor=0 全量回放，否则回放 checkpoint + `tail`；socket 等 `attached`/`replay_complete` 后再发 framed binary 输入与 resize 控制帧，`resized` 的 checkpoint 重置屏幕；回前台检测断线自动重连；列表/创建失败如实显示错误，创建期间按钮显示「创建中…」防连点。`persistent-pty.*` 事件刷新列表；**Androc 本机终端不走这里**，由宿主注入本机 proot shell |
+| 会话媒体 / 资产 | `MediaPanel.kt` + `MediaActivity` + `AppModel.openSessionAssets/openSessionAsset` | 聊天顶栏图片按钮像 Git/文件/终端一样打开独立 `MediaActivity`（不再弹小窗/叠层）：列表按服务端返回顺序（`order=desc&distinct=true&counts=true&limit=24`，最近/引用使用在前）直接铺开，图片行带缩略图（blob 优先、路径回退），视频/音频/文档用语义图标并显示类型、MIME、大小、时长、时间、来源；分类过滤走 `type=`，游标分页保留「较新 / 加载更早」（游标栈 64）。点任意条目打开独立 `PreviewActivity`（系统 Activity 级打开/退出转场 + 返回手势预测性动画），返回回列表继续看别的；（`PreviewTarget`：blob 失败回退路径，旧消息无 blob/path 时从单条消息原文的 data: URI 按 sha256 key 匹配，无路径但有文本可直接显示），返回回列表；503 `Session assets are off` 明确提示服务端未开启 `session_asset`，失败可重试；`session.asset.*` 与 revert 事件刷新当前分类 |
+| 服务端管理 | `SettingsScreen.kt` + `ServerManagementDialogs.kt` | 设置页提供 MCP 服务器（列表/连接/断开/添加/删除）、插件（列表/检查更新/按 package target 更新）、技能（列表/查看 SKILL.md）、已保存权限（列表/编辑/删除，按当前会话目录 location 查询） |
+| 会话列表搜索/分页/归档 | `SessionsScreen.kt` + `AppModel` | `search/archived/cursor` 走服务端（输入 260ms 防抖）；分页只做懒加载：滑到旧端（顶部）自动用游标取上一页，不显示「加载更早」按钮/底部空占位；刷新/过滤变化丢弃旧分页；归档/恢复后重新拉列表；「显示已归档 / 导入 / 统计」始终在「⋯」菜单里，宽屏也不丢 |
+| 压缩状态隔离 | `AppModel.compactSession/openSession` | 压缩状态条/运行状态只在所属会话显示；切换或关闭会话时清空 `statusNotice/statusLine/流式状态`，压缩请求返回后若已切走也丢弃结果，不会显示到另一个对话 |
+| 临时 / 无项目会话 | `NewSessionDialog.kt` + `AppModel.createScratchSession` | 服务端 flags 的 `no_project` 为真时，新建会话弹窗显示「临时（无项目）」胶囊；先 `POST /api/experimental/location/scratch` 拿持久 scratch 目录，再用它创建会话 |
+| Git 本地 / 远端 | `GitScreen.kt` + `AppModel.loadGit` + `LocalGit.kt` | 本机保留独立完整的 LocalGit：变更、历史（Canvas 车道图、分支筛选、提交文件与 diff）、分支标签三段；远端只走官方 `/api/vcs`：工作区 / 上一次提交（`context=3`、工作区 `untracked=files`、committed `base=HEAD~1`）并显示 `/api/vcs/branch` 分支条。VCS 读取并发执行且不自动重试；5xx/4xx/网络错误如实显示在 Git 页，不再静默成空列表或回退旧请求参数 |
+| 表单增强 | `ChatScreen.kt FormDialog` + `Models.kt` | 按官方 `Form` 语义求值：`when` 条件只引用前面字段、未回答视为不满足；`hidden` 字段不展示但把默认值带入答案；`external` 字段展示链接并可打开（提交需确认）；字符串支持 `format` 键盘；必填 / 数字校验；取消时填可选原因并调 `session.form.cancel?message` |
+| 后台任务 / 自动化 | `ServerManagementDialogs.kt JobsDialog/AutomationsDialog` + `AppModel` | 后台任务显示 `/api/experimental/job` 状态、进度、阶段/ETA，可取消运行中任务，并用 `experimental.job.updated` 增量合并；自动化支持 `/api/experimental/automation` 列表、创建（at/every/cron + prompt/shell/code）、暂停/恢复/立即运行/删除（删除有确认，创建需当前会话归属） |
+| Context 原文懒加载 | `AppModel.loadContextRawMessage` + `SessionCacheScreen.kt` | `/context/raw?includePrompt=true` 已含 system/tools 原文；`message`/`part`/`compaction` 片段展开时按 `ref.messageID` 懒加载 `/api/session/:id/message/:id` 并按 part 过滤渲染，结果按会话 + ref 缓存，失败可重试 |
+| 文件/资产预览只此一份 | `FilePreview.kt` + `PreviewActivity` + `AppModel.openPreviewTarget` + `ImageViewer.kt` + `MediaPanel.kt` | 文件页、媒体页点击条目、聊天里 Markdown 文件/媒体链接都打开独立 `PreviewActivity`（系统 Activity 打开/退出转场，系统返回手势有预测性动画；底层列表保留目录/滚动位置）；全部经 `PreviewTarget` → `openPreview` 统一读字节（会话资产 blobID 优先失败回退路径，旧消息无 blob/path 时从单条消息原文的 data: URI 按 sha256 key 匹配，无路径文本兜底），再渲染 `FilePreviewContent`（独立预览页用 `PreviewPage`）；加载中有标题，失败有明确错误 + 重试。查看器：图片 Telephoto 双指缩放/双击 + 全屏查看器的分享、保存相册（Android 10+ MediaStore）、尺寸信息；视频/音频用 Media3 ExoPlayer（缓冲、拖动、播放/暂停、进度/错误回传）；文本/代码有行号、换行切换、可选中和复制；PDF 惰性逐页渲染；头部统一提供复制/保存/分享，不重复写第二份预览 |
+| 会话文件目录记忆 | `AppModel.sessionFsDir/rememberSessionFsDir` + `FilesActivity` + `FilesScreen` | 从会话进入文件页首次默认 `session.directory`；之后按会话记住上次浏览目录（SharedPreferences 持久化，切会话各用各的），离开预览/返回再打开该会话文件回到上次目录；外层「文件」入口仍默认 home |
+| Markdown 渲染 | `Markdown.kt` + `AppModel.pathExists` | 表格网格线只有一套 1dp（每格各画 0.5dp 会叠成粗细不齐的接缝）；代码块右上角有复制；独占一行的 `![alt](src)` 渲染成图片卡片，点击全屏缩放。路径识别对齐官方：① 显式 `[label](href)` / `![alt](href)` 的 href 按链接处理（`#`/mailto/tel/URL 除外，UNC 拒绝，`file://`、相对、绝对、`~/`、盘符都进文件预览）；② 行内代码先按官方 `reads_as_path` 形状判断（无外层空格/特殊代码字符/URL scheme，根路径或常见文件名或含 `.` `/` `\` + ASCII 字母），再异步调 `AppModel.pathExists`（列父目录校验存在性，命中缓存 60s、未命中 5s）确认存在后才变成可点击链接；③ 普通正文不再把所有裸路径变成链接，只把经存在性校验、扩展名在官方白名单（图片 png/jpeg/jpg/gif/webp/svg/avif/bmp/ico、视频 mp4/m4v/mov/webm/ogv、音频 mp3/wav/ogg/opus/m4a/aac/flac）里的媒体路径做成链接，独占一行的媒体路径经存在性校验后渲染成媒体卡片（如 `.opus` 音频卡片 → 音频播放器）；`text/plain`、`and/or`、`文本/文本` 等不会被误判，URL/邮箱不误识别，支持 `#L12`/`:12` 等行号后缀清理；点击经 `resolveFileRef` 解析后：文件打开统一 `PreviewActivity`，文件夹（`AppModel.resolveFsPathInfo` 判定 `isDirectory`）直接用 `FilesActivity` 打开该目录并记住为会话路径，不再报“无法读取文件夹”；使用 Compose `LinkAnnotation.Clickable`，保留长按选择/复制 |
 | Go 额度 | `GoUsageCard.kt` + `AppModel.loadGoUsage` | 只在 `providerID == "opencode-go"` 时显示：设置页在模型/模式卡片下、对话 `/usage`、以及命中率右侧的消费胶囊（Go 会话 cost=0 时改用本月额度百分比）；Credential 只在内存里用于读 Console 每日用量，不持久化 |
 | 页面导航 | `AppRoot.kt` + `ChatActivity/FilesActivity/TerminalActivity/SettingsActivity/CacheActivity` | 会话、文件、终端、设置、命中率都是独立 Activity，返回走系统 Activity 级预测式转场；手机无底栏，统一从会话列表右上角「⋯」进入；`AppModelStore` 让这些 Activity 共用同一份 `AppModel` |
 | 平板模式 | `AppRoot.MainScreen` + `AppModel.tabletMode/sidebarCollapsed` | 设置手动开启（默认关）；关闭时横屏也是手机布局；展开侧栏 = 列表 + 内嵌聊天双栏，收起 = rail + 完整手机版（会话走独立 Activity）；窄列按实际宽度把顶栏按钮逐级收进「⋯」，自动隐藏命中率/菜单 |
@@ -63,6 +76,24 @@ include(":ui")
 | 子代理任务 | `ChatScreen.kt` + `AppModel.subagentSession` + `SubagentActivity` | `task` / `subagent` / `agent` 派生的子会话不进会话列表（按 `parentID` 过滤）；会话内显示整宽任务卡，点开是只读页（默认小档、无输入框、不能选模型/模式）；定位子会话：工具输出里的 `ses_` id → 父会话 + 标题 |
 | 活跃宽限 | `AppModel.isHot` + `SessionsScreen` | 结束 24 小时内仍算「活跃」：分组、排序、行高亮都用同一套判断，不会一结束就掉下去、也不会因为另一个会话停止而互换位置；页面每 15s 刷新一次 |
 | 回退 | `AppModel.revertTo/clearRevert/commitRevert` | 和官方一致：只 stage，消息从边界起隐藏、文本回填输入框、可撤销；发送新消息/切模型/切 Agent 时才 commit（永久删除） |
+
+## OpenCode API 覆盖（对齐 v2.6.4）
+
+- 官方参考子模块 `reference/opencode` 已更新到 `v2.6.4`；`opencode.version` 同为 `2.6.4`。
+- v2.6.3 新增接口均已进 `OcClient`：`session.asset`、`location.scratch`、`automation.update`、
+  `generate.speech`、`generate.transcription`；2.6.4 保持接口兼容。
+- 同时补齐了 v2.5 时代就已有但移动端没封装的接口：会话分页/过滤、单条消息与活跃上下文、
+  上下文 usage/raw 参数（`topItems`、`includeText`、`includePrompt=true`）、diff 回合范围、
+  统计时间范围、消息 type 过滤、session inbox 投递方式、permission saved/session 接口、
+  表单 create/get/cancel、配置 shells/update/flags、provider/agent 单个查询、skills、
+  MCP、plugins、websearch、credentials、integrations external/command、VCS branches/diff context、
+  PTY location 参数与 persistent PTY、Blob/Media、Job、Voice 等。
+- 已有移动端 UI 的 v2.6.3+ 能力：会话媒体/资产（`MediaPanel`）、无项目 scratch 会话
+  （`NewSessionDialog`，受 `no_project` flag 控制）、持久终端（`TerminalScreen`，只走官方持久终端 API）、
+  MCP / 插件 / 技能 / 已保存权限、后台 Job 进度与取消、自动化管理、服务端搜索/分页/归档、
+  表单条件/隐藏/外部链接/取消原因、Context 原文消息懒加载。
+- 桌面/实验性面（artifacts、machines、space、worktree、browser-tunnel、debug 等）没有移动端入口，
+  不强行加入 UI；需要时按官方协议继续在 `OcClient` 补薄封装即可。
 
 ## 0.8 最终确认状态（2026-12-05）
 
@@ -83,8 +114,12 @@ include(":ui")
   **不清栈**。之前停在列表就回列表，停在会话就回会话。
 - 悬浮球点击用 `ActivityManager.appTasks.first().moveToFront()`，同样原样恢复栈顶页面；
   不要用 launcher intent 重新进入。
-- 悬浮球挂在 `ProcessLifecycleOwner` 上：任意页面退后台显示、回前台隐藏；黑 / 白 / 跟随主题，
-  三档透明度，可拖动并记忆位置，限定安全区；状态点 Idle / Running / Done / Error / Offline。
+- 悬浮球在最后一个 Activity 停下时立即显示、回到前台立即隐藏（自己的 started 计数，
+  不走 `ProcessLifecycleOwner` 的 700ms 延迟）；图标是桌面图标的极简单色抽象，
+  没有状态点/文字，只有背景色、线条色和三档透明度可调，可拖动并记忆位置，限定安全区。
+  位置按「可达区（屏幕去掉底栏和四周留白）内的相对坐标」记忆，留白按屏幕比例计算，
+  横竖屏两个矩形保持同一比例：旋转后最右侧仍在最右侧，DisplayManager 尺寸变化时立即重映射，
+  来回旋转也不会漂移。
 
 ### 顶栏与列表
 
@@ -95,8 +130,10 @@ include(":ui")
 
 ### 新建文件夹
 
-- 新建会话对话框：点「新建文件夹」后，输入行**原位替换**底栏按钮和「会话将在此目录运行」提示，
-  取消恢复，卡片高度不变。
+- 新建会话对话框：底部操作行左侧是「新建文件夹」，右侧是「新建会话」（相当于确认，
+  不再单独放「取消」；返回键/点外面即可关闭），窄屏时中间提示「会话将在此目录运行」自动让位；
+  点「新建文件夹」后整行变成 输入框 + 创建 / 取消，取消恢复，卡片高度不变。
+- 横竖屏是同一套上下结构：横屏时列表高度按屏幕收缩、目录行行距压紧；竖屏列表固定 360dp。
 - 文件页：路径与快捷目录之间常驻一行，右侧「新建文件夹」胶囊按钮；点开原地变胶囊输入 +
   创建 / 取消，行高固定 46dp。
 - 两处共用 `FolderNameInput`。

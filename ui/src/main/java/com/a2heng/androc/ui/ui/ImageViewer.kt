@@ -1,8 +1,11 @@
 package com.a2heng.androc.ui.ui
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -46,12 +49,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -154,13 +160,14 @@ suspend fun loadImageBitmap(src: String, maxSide: Int = 1600): Bitmap? {
     return bitmap
 }
 
-/** 全屏图片浏览：黑底 + 关闭按钮 + 缩放提示，手势全部交给 Telephoto。 */
+/** 全屏图片浏览：黑底 + 顶部标题/关闭 + 底部分享/保存栏，手势全部交给 Telephoto。 */
 @Composable
 fun ZoomableImageDialog(
     bitmap: Bitmap,
     title: String? = null,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(
@@ -171,7 +178,7 @@ fun ZoomableImageDialog(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.95f)),
+                .background(Color.Black),
         ) {
             key(bitmap) {
                 val zoomState = rememberZoomableState()
@@ -184,34 +191,110 @@ fun ZoomableImageDialog(
                         .zoomable(zoomState),
                 )
             }
-            Row(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(Color.White.copy(alpha = 0.14f), CircleShape),
-                ) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.72f),
+                            0.22f to Color.Transparent,
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
                     Symbol(MiuixIcons.Symbol.Close1, contentDescription = "关闭", tint = Color.White)
                 }
-            }
-            Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                 if (!title.isNullOrBlank()) {
                     Text(
                         title,
                         style = MiuixTheme.textStyles.body2,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = 0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 18.dp)
+                    .background(Color(0xFF1F1F22), RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = { shareImage(context, bitmap, title ?: "image") },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Symbol(
+                        MiuixIcons.Symbol.Share,
+                        contentDescription = "分享图片",
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val ok = saveImageToGallery(context, bitmap, title ?: "image")
+                        android.widget.Toast.makeText(
+                            context,
+                            if (ok) "已保存到相册 Pictures/Androc" else "保存失败",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Symbol(
+                        MiuixIcons.Symbol.Download,
+                        contentDescription = "保存图片",
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 Text(
-                    "双指缩放 · 双击放大 · 拖动查看",
+                    "${bitmap.width} × ${bitmap.height}",
                     style = MiuixTheme.textStyles.footnote2,
                     fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.padding(start = 4.dp, end = 10.dp),
                 )
             }
         }
+    }
+}
+
+/** 保存到系统相册（Android 10+ 走 MediaStore，无需存储权限）。 */
+fun saveImageToGallery(context: Context, bitmap: Bitmap, name: String = "image"): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    return try {
+        val fileName = "androc-${safeShareName(name)}-${System.currentTimeMillis()}.png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/Androc")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        val written = resolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        } ?: false
+        if (!written) {
+            resolver.delete(uri, null, null)
+            return false
+        }
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        true
+    } catch (_: Exception) {
+        false
     }
 }
 
@@ -231,7 +314,7 @@ private fun safeShareName(name: String): String =
     name.ifBlank { "androc" }.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
 
 /** 把 cache/share 里的文件交给系统分享面板。 */
-private fun shareFile(context: Context, file: File, mime: String, label: String) {
+internal fun shareFile(context: Context, file: File, mime: String, label: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = mime
@@ -303,6 +386,7 @@ fun ZoomableImagePagerDialog(
 ) {
     if (uris.isEmpty()) return
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(
@@ -313,11 +397,14 @@ fun ZoomableImagePagerDialog(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.95f)),
+                .background(Color.Black),
         ) {
             val pager = rememberPagerState(
                 initialPage = initialIndex.coerceIn(0, uris.lastIndex),
             ) { uris.size }
+            val currentBitmap = rememberImageBitmapState(
+                uris[pager.currentPage.coerceIn(0, uris.lastIndex)],
+            ).bitmap
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
@@ -377,6 +464,37 @@ fun ZoomableImagePagerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(top = 12.dp),
                 )
+                if (currentBitmap != null) {
+                    IconButton(
+                        onClick = { shareImage(context, currentBitmap, title) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.Share,
+                            contentDescription = "分享图片",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val ok = saveImageToGallery(context, currentBitmap, title)
+                            android.widget.Toast.makeText(
+                                context,
+                                if (ok) "已保存到相册 Pictures/Androc" else "保存失败",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.Download,
+                            contentDescription = "保存图片",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 if (uris.size > 1) {
                     Surface(
                         color = Color(0xFF1F1F22),

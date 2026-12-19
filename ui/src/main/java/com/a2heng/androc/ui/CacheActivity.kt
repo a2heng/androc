@@ -6,15 +6,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.a2heng.androc.ui.data.AppModelStore
 import com.a2heng.androc.ui.data.SessionInfo
 import com.a2heng.androc.ui.ui.OcTheme
 import com.a2heng.androc.ui.ui.SessionCacheScreen
+import com.a2heng.androc.ui.ui.StandalonePage
 
-/** 独立缓存页：会话列表和会话里点命中率都走这里，返回由系统 Activity 转场收回。 */
+/** 独立上下文 / 缓存页：会话列表、对话底栏的「ctx」和「命中」都打开同一张官方 Context 页。 */
 class CacheActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ID = "session_id"
@@ -39,25 +39,21 @@ class CacheActivity : ComponentActivity() {
             title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
             directory = intent.getStringExtra(EXTRA_DIR).orEmpty(),
         )
-        model.openCache(session)
+        // 用列表里的完整会话（tokens/model/cost）补全，避免首帧只拿到裸 id。
+        val full = model.sessionById(session.id) ?: model.sessions.firstOrNull { it.id == session.id }
+        val target = full?.copy(
+            title = session.title.ifBlank { full.title },
+            directory = session.directory.ifBlank { full.directory },
+        ) ?: session
+        model.openCache(target)
         setContent {
-            OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MiuixTheme.colorScheme.background,
-                    contentColor = MiuixTheme.colorScheme.onBackground,
-                ) {
-                    SessionCacheScreen(
-                        model = model,
-                        session = model.cacheTarget ?: session,
-                        standalone = true,
-                        onBack = { finish() },
-                        onOpenChat = { target ->
-                            if (model.current?.id != target.id) ChatActivity.start(this, target)
-                            finish()
-                        },
-                    )
-                }
+            StandalonePage(model) {
+                SessionCacheScreen(
+                    model = model,
+                    session = model.cacheTarget ?: target,
+                    standalone = true,
+                    onBack = { finish() },
+                )
             }
         }
     }

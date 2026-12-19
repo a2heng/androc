@@ -101,6 +101,86 @@ data class MessagesPage(
     val next: String?,
 )
 
+/** 官方 `/api/session` 分页响应（游标可前后翻）。 */
+data class SessionsPage(
+    val sessions: List<SessionInfo>,
+    val next: String? = null,
+    val previous: String? = null,
+)
+
+/** 官方 v2.6.3 `/api/experimental/session/:id/asset` 索引里的一项。 */
+data class SessionAsset(
+    val id: String,
+    val sessionID: String,
+    val messageID: String,
+    val source: String,
+    val type: String,
+    val mime: String,
+    val name: String = "",
+    val key: String = "",
+    val blobID: String? = null,
+    val path: String? = null,
+    val environmentID: String? = null,
+    val bytes: Long? = null,
+    val durationMs: Long? = null,
+    val text: String? = null,
+    val created: Long = 0,
+    val updated: Long = 0,
+) {
+    companion object {
+        fun from(o: JsonObject): SessionAsset? {
+            val id = o.str("id") ?: return null
+            val time = o.obj("time")
+            return SessionAsset(
+                id = id,
+                sessionID = o.str("sessionID") ?: "",
+                messageID = o.str("messageID") ?: "",
+                source = o.str("source") ?: "",
+                type = o.str("type") ?: "",
+                mime = o.str("mime") ?: "",
+                name = o.str("name") ?: "",
+                key = o.str("key") ?: "",
+                blobID = o.str("blobID"),
+                path = o.str("path"),
+                environmentID = o.str("environmentID"),
+                bytes = (o["bytes"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull,
+                durationMs = (o["durationMs"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull,
+                text = o.str("text"),
+                created = time?.long("created") ?: 0L,
+                updated = time?.long("updated") ?: 0L,
+            )
+        }
+    }
+}
+
+data class SessionAssetsPage(
+    val assets: List<SessionAsset>,
+    val next: String? = null,
+    val counts: Map<String, Long> = emptyMap(),
+)
+
+/**
+ * 统一预览目标：文件页路径、聊天文件引用、会话媒体资产（blob 或路径）都归到这里，
+ * 由 AppModel.openPreview 统一读取字节并交给 FilePreviewContent 渲染。
+ */
+data class PreviewTarget(
+    val title: String,
+    val subtitle: String = "",
+    val path: String? = null,
+    val blobID: String? = null,
+    val mimeHint: String = "",
+    val sizeHint: Long = 0L,
+    val kindHint: String = "",
+    val textHint: String? = null,
+    val sessionID: String? = null,
+    /** 旧消息（media_blob 开启前）资产没有 blobID，按 messageID 从消息原文的 data: URI 兜底取字节。 */
+    val messageID: String? = null,
+    val assetKey: String = "",
+    val assetName: String = "",
+    /** 相对路径 / Markdown 文件引用补全时的基准目录。 */
+    val baseDir: String = "",
+)
+
 data class SessionInfo(
     val id: String = "",
     /** 子代理会话的父会话 id；顶层会话为空。子会话不进会话列表，只在 task 卡里打开。 */
@@ -157,41 +237,223 @@ data class SessionInfo(
 // 上下文用量（/api/experimental/session/:id/context/usage）
 // ---------------------------------------------------------------------------
 
-data class ContextBucket(val id: String, val tokens: Long, val count: Int)
+data class ContextCacheTokens(
+    val input: Long = 0,
+    val cacheRead: Long = 0,
+    val cacheWrite: Long = 0,
+) {
+    val total: Long get() = input + cacheRead + cacheWrite
+
+    companion object {
+        fun from(o: JsonObject?): ContextCacheTokens? =
+            o?.let {
+                ContextCacheTokens(
+                    input = it.long("input"),
+                    cacheRead = it.long("cacheRead"),
+                    cacheWrite = it.long("cacheWrite"),
+                )
+            }
+    }
+}
+
+data class ContextMediaDim(val width: Long, val height: Long, val mime: String)
+
+data class ContextMedia(
+    val count: Int = 0,
+    val bytes: Long = 0,
+    val dims: List<ContextMediaDim> = emptyList(),
+)
+
+data class ContextPromptPart(
+    val label: String = "",
+    val source: String = "",
+    val chars: Long = 0,
+    val tokens: Long = 0,
+    val text: String? = null,
+)
+
+data class ContextPrompt(
+    val source: String = "",
+    val system: List<ContextPromptPart> = emptyList(),
+    val tools: List<ContextPromptPart> = emptyList(),
+)
+
+data class ContextRef(
+    val kind: String = "",
+    val source: String = "",
+    val messageID: String = "",
+    val partID: String = "",
+    val index: Int? = null,
+    val name: String = "",
+    val toolName: String = "",
+)
+
+data class ContextBucketItem(
+    val id: String = "",
+    val label: String = "",
+    val tokens: Long = 0,
+    val chars: Long = 0,
+    val ref: ContextRef? = null,
+    val inTok: Long? = null,
+    val outTok: Long? = null,
+)
+
+data class ContextBucket(
+    val id: String,
+    val tokens: Long,
+    val count: Int = 0,
+    val items: List<ContextBucketItem> = emptyList(),
+    val inTok: Long? = null,
+    val outTok: Long? = null,
+)
+
+data class ContextStep(
+    val seq: Int = 0,
+    val messageID: String = "",
+    val prompt: Long = 0,
+    val input: Long = 0,
+    val output: Long = 0,
+    val reasoning: Long = 0,
+    val cacheRead: Long = 0,
+    val cacheWrite: Long = 0,
+    val delta: Long = 0,
+    val primary: String = "",
+    val label: String = "",
+)
+
+private fun parseContextRef(o: JsonObject?): ContextRef? {
+    o ?: return null
+    val kind = o.str("kind") ?: return null
+    return ContextRef(
+        kind = kind,
+        source = o.str("source") ?: "",
+        messageID = o.str("messageID") ?: "",
+        partID = o.str("partID") ?: "",
+        index = (o["index"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toIntOrNull(),
+        name = o.str("name") ?: "",
+        toolName = o.str("toolName") ?: "",
+    )
+}
+
+private fun parsePromptPart(item: JsonElement): ContextPromptPart? {
+    val p = item as? JsonObject ?: return null
+    return ContextPromptPart(
+        label = p.str("label") ?: "",
+        source = p.str("source") ?: "",
+        chars = p.long("chars"),
+        tokens = p.long("tokens"),
+        text = p.str("text"),
+    )
+}
 
 data class ContextUsage(
     val estimatedTotal: Long,
     val limit: Long,
+    val measured: Long = 0,
+    val compactionTrigger: Long = 0,
+    val reserve: Long = 0,
+    val lastOutput: Long = 0,
+    val lastReasoning: Long = 0,
     val model: String,
+    val providerID: String = "",
     val compacted: Boolean,
     val compactionCount: Int,
     val buckets: List<ContextBucket>,
-    val cacheInput: Long,
-    val cacheRead: Long,
+    val cacheLast: ContextCacheTokens = ContextCacheTokens(),
+    val cacheSession: ContextCacheTokens = ContextCacheTokens(),
+    val cacheMisses: Int = 0,
+    val media: ContextMedia = ContextMedia(),
+    val prompt: ContextPrompt = ContextPrompt(),
+    val steps: List<ContextStep> = emptyList(),
+    val throughSeq: Long = 0,
 ) {
-    val percent: Double get() = if (limit <= 0) 0.0 else estimatedTotal * 100.0 / limit
+    /** 兼容旧界面/旧测试的会话级缓存口径。 */
+    val cacheInput: Long get() = cacheSession.input
+    val cacheRead: Long get() = cacheSession.cacheRead
+    val activeTotal: Long get() = if (measured > 0) measured else estimatedTotal
+    val percent: Double get() = if (limit <= 0) 0.0 else activeTotal * 100.0 / limit
 
     companion object {
         fun from(o: JsonObject): ContextUsage {
             val window = o.obj("window")
             val model = window?.obj("model")
-            val cache = o.obj("cache")?.obj("session")
+            val cacheObj = o.obj("cache")
+            val cacheLast = ContextCacheTokens.from(cacheObj?.obj("last")) ?: ContextCacheTokens()
+            val cacheSession = ContextCacheTokens.from(cacheObj?.obj("session")) ?: ContextCacheTokens()
+            val mediaObj = o.obj("media")
+            val promptObj = o.obj("prompt")
+            val buckets = o.arr("buckets").mapNotNull { item ->
+                val b = item as? JsonObject ?: return@mapNotNull null
+                ContextBucket(
+                    id = b.str("id") ?: "",
+                    tokens = b.long("tokens"),
+                    count = b.long("count").toInt(),
+                    items = b.arr("items").mapNotNull { rawItem ->
+                        val it = rawItem as? JsonObject ?: return@mapNotNull null
+                        ContextBucketItem(
+                            id = it.str("id") ?: "",
+                            label = it.str("label") ?: "",
+                            tokens = it.long("tokens"),
+                            chars = it.long("chars"),
+                            ref = parseContextRef(it.obj("ref")),
+                            inTok = (it["inTok"] as? JsonPrimitive)?.takeIf { v -> v !is JsonNull }?.longOrNull,
+                            outTok = (it["outTok"] as? JsonPrimitive)?.takeIf { v -> v !is JsonNull }?.longOrNull,
+                        )
+                    },
+                    inTok = (b["inTok"] as? JsonPrimitive)?.takeIf { v -> v !is JsonNull }?.longOrNull,
+                    outTok = (b["outTok"] as? JsonPrimitive)?.takeIf { v -> v !is JsonNull }?.longOrNull,
+                )
+            }.sortedByDescending { it.tokens }
             return ContextUsage(
                 estimatedTotal = o.long("estimatedTotal"),
                 limit = window?.long("limit") ?: 0,
+                measured = window?.long("measured") ?: 0,
+                compactionTrigger = window?.long("compactionTrigger") ?: 0,
+                reserve = window?.long("reserve") ?: 0,
+                lastOutput = window?.long("lastOutput") ?: 0,
+                lastReasoning = window?.long("lastReasoning") ?: 0,
                 model = model?.str("modelID") ?: model?.str("id") ?: "",
+                providerID = model?.str("providerID") ?: "",
                 compacted = o.bool("compacted"),
                 compactionCount = o.long("compactionCount").toInt(),
-                buckets = o.arr("buckets").mapNotNull { item ->
-                    val b = item as? JsonObject ?: return@mapNotNull null
-                    ContextBucket(
-                        id = b.str("id") ?: "",
-                        tokens = b.long("tokens"),
-                        count = b.long("count").toInt(),
+                buckets = buckets,
+                cacheLast = cacheLast,
+                cacheSession = cacheSession,
+                cacheMisses = cacheObj?.long("misses")?.toInt() ?: 0,
+                media = ContextMedia(
+                    count = mediaObj?.long("count")?.toInt() ?: 0,
+                    bytes = mediaObj?.long("bytes") ?: 0,
+                    dims = mediaObj?.arr("dims")?.mapNotNull { d ->
+                        val dim = d as? JsonObject ?: return@mapNotNull null
+                        ContextMediaDim(
+                            width = dim.long("width"),
+                            height = dim.long("height"),
+                            mime = dim.str("mime") ?: "",
+                        )
+                    }.orEmpty(),
+                ),
+                prompt = ContextPrompt(
+                    source = promptObj?.str("source") ?: "",
+                    system = promptObj?.arr("system")?.mapNotNull(::parsePromptPart).orEmpty(),
+                    tools = promptObj?.arr("tools")?.mapNotNull(::parsePromptPart).orEmpty(),
+                ),
+                steps = o.arr("steps").mapNotNull { item ->
+                    val s = item as? JsonObject ?: return@mapNotNull null
+                    ContextStep(
+                        seq = s.long("seq").toInt(),
+                        messageID = s.str("messageID") ?: "",
+                        prompt = s.long("prompt"),
+                        input = s.long("input"),
+                        output = s.long("output"),
+                        reasoning = s.long("reasoning"),
+                        cacheRead = s.long("cacheRead"),
+                        cacheWrite = s.long("cacheWrite"),
+                        delta = s.long("delta"),
+                        primary = s.str("primary") ?: "",
+                        label = s.str("label") ?: "",
                     )
-                }.sortedByDescending { it.tokens },
-                cacheInput = cache?.long("input") ?: 0,
-                cacheRead = cache?.long("cacheRead") ?: 0,
+                },
+                throughSeq = o.long("throughSeq"),
             )
         }
     }
@@ -227,12 +489,21 @@ data class ContextRawPart(
     val role: String,
     val title: String,
     val tokens: Long,
+    val chars: Long = 0,
+    val wire: String = "",
+    val category: String = "",
+    val offsetTokens: Long = 0,
+    val meta: String = "",
+    val ref: ContextRef? = null,
+    val text: String? = null,
 )
 
 data class ContextRaw(
     val measuredPrompt: Long,
     val source: String,
     val parts: List<ContextRawPart>,
+    val throughSeq: Long = 0,
+    val model: String = "",
 ) {
     companion object {
         fun from(o: JsonObject): ContextRaw = ContextRaw(
@@ -246,8 +517,17 @@ data class ContextRaw(
                     role = p.str("role") ?: "",
                     title = p.str("title") ?: "",
                     tokens = p.long("tokens"),
+                    chars = p.long("chars"),
+                    wire = p.str("wire") ?: "",
+                    category = p.str("category") ?: "",
+                    offsetTokens = p.long("offsetTokens"),
+                    meta = p.str("meta") ?: "",
+                    ref = parseContextRef(p.obj("ref")),
+                    text = p.str("text"),
                 )
             },
+            throughSeq = o.long("throughSeq"),
+            model = o.obj("model")?.let { "${it.str("providerID").orEmpty()}/${it.str("id").orEmpty()}".trim('/') } ?: "",
         )
     }
 }
@@ -545,6 +825,8 @@ fun parsePermission(o: JsonObject) = PermissionReq(
 
 data class FormOption(val value: String, val label: String, val description: String)
 
+data class FormCondition(val key: String, val op: String, val value: String)
+
 data class FormField(
     val key: String,
     val type: String,
@@ -555,6 +837,12 @@ data class FormField(
     val defaultText: String?,
     val defaultBool: Boolean?,
     val placeholder: String,
+    val hidden: Boolean = false,
+    val externalUrl: String = "",
+    val format: String = "",
+    val whenConditions: List<FormCondition> = emptyList(),
+    val defaultList: List<String> = emptyList(),
+    val custom: Boolean = false,
 )
 
 data class FormInfo(
@@ -587,6 +875,22 @@ fun parseForm(o: JsonObject) = FormInfo(
             defaultText = (f["default"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content,
             defaultBool = (f["default"] as? JsonPrimitive)?.booleanOrNull,
             placeholder = f.str("placeholder") ?: "",
+            hidden = f.bool("hidden"),
+            externalUrl = f.str("url") ?: "",
+            format = f.str("format") ?: "",
+            custom = f.bool("custom"),
+            defaultList = (f["default"] as? JsonArray)?.mapNotNull {
+                (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.content
+            }.orEmpty(),
+            whenConditions = f.arr("when").mapNotNull { cond ->
+                val c = cond as? JsonObject ?: return@mapNotNull null
+                val key = c.str("key") ?: return@mapNotNull null
+                FormCondition(
+                    key = key,
+                    op = c.str("op") ?: "eq",
+                    value = (c["value"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content ?: "",
+                )
+            },
         )
     },
 )
@@ -602,6 +906,41 @@ fun normPath(raw: String): String {
     var s = raw.replace('\\', '/')
     while (s.contains("//")) s = s.replace("//", "/")
     return if (unc) "/$s" else s
+}
+
+/** 折叠路径里的 `.` 和可消的 `..` 段，保留根/盘符（输入按 / 分隔）。 */
+fun collapseFsPath(raw: String): String {
+    val p = normPath(raw)
+    if (!p.contains("/.")) return p
+    val drive = Regex("^[A-Za-z]:").find(p)?.value
+    val root = when {
+        p.startsWith("/") -> "/"
+        drive != null -> "$drive/"
+        else -> ""
+    }
+    val rest = when {
+        p.startsWith("/") -> p.drop(1)
+        drive != null -> p.removePrefix("$drive/")
+        else -> p
+    }
+    val parts = ArrayDeque<String>()
+    for (part in rest.split('/')) {
+        when (part) {
+            "", "." -> {}
+            ".." -> if (parts.isNotEmpty() && parts.last() != "..") {
+                parts.removeLast()
+            } else if (root.isEmpty()) {
+                parts.addLast("..")
+            }
+            else -> parts.addLast(part)
+        }
+    }
+    val joined = parts.joinToString("/")
+    return when {
+        root == "/" -> "/$joined"
+        root.isNotEmpty() -> if (joined.isEmpty()) root else root + joined
+        else -> joined
+    }
 }
 
 /** 绝对路径：`/...`、Windows 盘符 `C:/...` 或 UNC（已由 normPath 转成 `//...`）。 */
@@ -623,6 +962,9 @@ data class FsEntry(val path: String, val type: String) {
     val name: String get() = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
     val isDir: Boolean get() = type == "directory"
 }
+
+/** 解析后的路径信息：用于区分文件（进预览）和文件夹（进文件页浏览）。 */
+data class FsPathInfo(val path: String, val isDirectory: Boolean)
 
 /** `/api/fs/read` 返回的原始内容（服务端是流式字节 + MIME，不是 JSON）。 */
 data class FsFile(val mime: String, val bytes: ByteArray)
@@ -748,17 +1090,37 @@ data class PtyInfo(
     val pid: Long,
     val cwd: String,
     val exitCode: Long,
+    val sessionID: String = "",
+    val persistent: Boolean = false,
+    val userTitle: String? = null,
+    val foregroundProcess: String? = null,
+    val cols: Int = 0,
+    val rows: Int = 0,
+    val outputTail: Long = 0,
+    val outputHead: Long = 0,
 )
 
-fun parsePty(o: JsonObject) = PtyInfo(
-    id = o.str("id") ?: "",
-    title = o.str("title") ?: o.str("command") ?: "terminal",
-    command = o.str("command") ?: "bash",
-    status = o.str("status") ?: "running",
-    pid = o.long("pid"),
-    cwd = o.str("cwd") ?: "",
-    exitCode = o.long("exitCode"),
-)
+fun parsePersistentPty(o: JsonObject): PtyInfo {
+    val size = o.obj("size")
+    val output = o.obj("output")
+    return PtyInfo(
+        id = o.str("id") ?: "",
+        title = o.str("title") ?: o.str("command") ?: "终端",
+        command = o.str("command") ?: "shell",
+        status = o.str("status") ?: "running",
+        pid = o.long("pid"),
+        cwd = o.str("cwd") ?: "",
+        exitCode = o.long("exitCode"),
+        sessionID = o.str("sessionID") ?: "",
+        persistent = true,
+        userTitle = o.str("userTitle"),
+        foregroundProcess = o.str("foregroundProcess"),
+        cols = size?.long("cols")?.toInt() ?: 0,
+        rows = size?.long("rows")?.toInt() ?: 0,
+        outputTail = output?.long("tail") ?: 0L,
+        outputHead = output?.long("head") ?: 0L,
+    )
+}
 
 // ---------------------------------------------------------------------------
 // 缓存统计（App 内直连计算，规则与 42003 看板一致）
@@ -1037,6 +1399,77 @@ fun parseVcsDiffFile(o: JsonObject): VcsDiffFile = VcsDiffFile(
     status = o.str("status") ?: "",
     more = o.bool("more"),
 )
+
+/**
+ * 把单条消息 JSON 渲染成原文弹窗里的文本；按 ref 优先截取对应 part。
+ * 官方 context/raw 的消息项不内嵌正文，移动端在展开时懒加载 /api/session/:id/message/:mid。
+ */
+fun renderContextMessage(o: JsonObject, ref: ContextRef?): String {
+    val type = o.str("type") ?: ""
+    if (type == "user") {
+        val text = o.str("text").orEmpty()
+        val files = o.arr("files").mapNotNull { item ->
+            val f = item as? JsonObject ?: return@mapNotNull null
+            f.str("name")?.takeIf { it.isNotBlank() }
+                ?: f.str("filename")?.takeIf { it.isNotBlank() }
+                ?: f.str("mime")?.takeIf { it.isNotBlank() }
+        }
+        return buildString {
+            append(text)
+            if (files.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("附件：").append(files.joinToString("、"))
+            }
+        }.ifBlank { "(空消息)" }
+    }
+    if (type == "compaction") {
+        return o.str("summary") ?: o.str("text") ?: o.toString()
+    }
+    val content = o.arr("content").filterIsInstance<JsonObject>()
+    if (content.isNotEmpty() && (type == "assistant" || o["content"] != null)) {
+        val selected: List<JsonObject> = when {
+            ref?.kind == "part" && !ref.partID.isNullOrBlank() ->
+                content.filter { it.str("id") == ref.partID }.ifEmpty { content }
+            ref?.kind == "part" && ref.index != null ->
+                content.getOrNull(ref.index)?.let(::listOf) ?: content
+            ref?.kind == "part" && !ref.toolName.isNullOrBlank() ->
+                content.filter {
+                    it.str("type") == "tool" && it.str("name") == ref.toolName
+                }.ifEmpty { content }
+            else -> content
+        }
+        return selected.joinToString("\n\n") { part ->
+            val pType = part.str("type").orEmpty()
+            when (pType) {
+                "text" -> part.str("text").orEmpty()
+                "reasoning" -> "[思考]\n" + part.str("text").orEmpty()
+                "tool" -> {
+                    val state = part.obj("state")
+                    val name = part.str("name") ?: "tool"
+                    buildString {
+                        append("工具：").append(name)
+                        state?.obj("input")?.let { input ->
+                            val text = prettyJson(input)
+                            if (text.isNotBlank() && text != "{}") append("\n输入：").append(text)
+                        }
+                        val out = state?.let { toolContentText(it) }.orEmpty()
+                        if (out.isNotBlank()) append("\n输出：").append(out)
+                        val err = state?.obj("error")?.str("message") ?: state?.str("error")
+                        if (!err.isNullOrBlank()) append("\n错误：").append(err)
+                    }
+                }
+                "compaction" -> part.str("text").orEmpty()
+                else -> prettyJson(part)
+            }
+        }.ifBlank { "(空消息)" }
+    }
+    return o.str("text") ?: o.str("summary") ?: o.str("message")
+        ?: o.obj("content")?.let { prettyJson(it) } ?: prettyJson(o).ifBlank { "(空消息)" }
+}
+
+private fun prettyJson(o: JsonObject): String = runCatching {
+    kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), o)
+}.getOrElse { o.toString() }
 
 /**
  * 文本解码：先严格 UTF-8，失败再按国标 GB18030（兼容 GBK/GB2312），最后宽松 UTF-8 兜底。

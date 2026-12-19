@@ -71,11 +71,11 @@ fun AppDialog(
         onDismissRequest = onDismissRequest,
         outsideMargin = androidx.compose.ui.unit.DpSize(
             outerHorizontalPadding,
-            if (short) 12.dp else outerTopPadding,
+            if (short) 8.dp else outerTopPadding,
         ),
         insideMargin = androidx.compose.ui.unit.DpSize(
-            if (short) 16.dp else contentPadding,
-            if (short) 16.dp else contentPadding,
+            if (short) 12.dp else contentPadding,
+            if (short) 12.dp else contentPadding,
         ),
         maxWidth = 520.dp,
         // 对话框是最外层表面，用最强的一档
@@ -85,7 +85,7 @@ fun AppDialog(
             title()
             Column(
                 Modifier
-                    .padding(top = titleSpacing)
+                    .padding(top = if (short) minOf(titleSpacing, 8.dp) else titleSpacing)
                     .then(
                         if (contentHeight != null) {
                             Modifier.height(minOf(contentHeight, contentMax))
@@ -99,7 +99,7 @@ fun AppDialog(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 16.dp),
+                        .padding(top = if (short) 8.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // 次要操作单独一行：三个按钮挤一行时「应用」会被压成竖排。

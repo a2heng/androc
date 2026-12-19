@@ -71,12 +71,89 @@ class SessionInfoTest {
         val r = ContextRaw.from(
             Json.parseToJsonElement(
                 """{"measuredPrompt":99,"source":"live","parts":[
-                   {"index":0,"slot":"system","role":"system","title":"base","tokens":10}]}""",
+                   {"index":0,"slot":"system","role":"system","title":"base","tokens":10,"chars":42,
+                    "category":"baseline","meta":"m","text":"hello"}]}""",
             ).jsonObject,
         )
         assertEquals(99L, r.measuredPrompt)
         assertEquals(1, r.parts.size)
         assertEquals("system", r.parts[0].slot)
         assertEquals(10L, r.parts[0].tokens)
+        assertEquals(42L, r.parts[0].chars)
+        assertEquals("baseline", r.parts[0].category)
+        assertEquals("hello", r.parts[0].text)
+    }
+
+    @Test
+    fun `session asset parses v2-6 index entry`() {
+        val a = SessionAsset.from(
+            Json.parseToJsonElement(
+                """{"id":"msg_1:file:0","sessionID":"ses_1","messageID":"msg_1","source":"user",
+                   "type":"image","mime":"image/png","name":"a.png","key":"sha256:abc","blobID":"blob_1",
+                   "path":"/tmp/a.png","bytes":123,"time":{"created":11,"updated":12}}""",
+            ).jsonObject,
+        )!!
+        assertEquals("msg_1", a.messageID)
+        assertEquals("image", a.type)
+        assertEquals("blob_1", a.blobID)
+        assertEquals(123L, a.bytes)
+        assertEquals(12L, a.updated)
+    }
+
+    @Test
+    fun `form parses when hidden external and multiselect defaults`() {
+        val form = parseForm(
+            Json.parseToJsonElement(
+                """{"id":"frm_1","sessionID":"ses_1","title":"登录","fields":[
+                   {"key":"mode","type":"string","title":"方式","options":[{"value":"token","label":"Token"}],"default":"token"},
+                   {"key":"token","type":"string","title":"Token","when":[{"key":"mode","op":"eq","value":"token"}],"hidden":true,"default":"secret"},
+                   {"key":"tags","type":"multiselect","title":"标签","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}],"default":["a","b"]},
+                   {"key":"auth","type":"external","url":"https://example.com/auth","title":"浏览器授权"}
+                ]}""",
+            ).jsonObject,
+        )
+        assertEquals(4, form.fields.size)
+        val token = form.fields[1]
+        assertEquals("mode", token.whenConditions.single().key)
+        assertEquals("token", token.whenConditions.single().value)
+        assertTrue(token.hidden)
+        assertEquals(listOf("a", "b"), form.fields[2].defaultList)
+        assertEquals("external", form.fields[3].type)
+        assertEquals("https://example.com/auth", form.fields[3].externalUrl)
+    }
+
+    @Test
+    fun `render context message narrows to referenced part`() {
+        val raw = Json.parseToJsonElement(
+            """{"id":"msg_a","type":"assistant","content":[
+               {"type":"reasoning","text":"think"},
+               {"type":"text","text":"hello"},
+               {"type":"tool","id":"call_1","name":"read","state":{"status":"completed","input":{"path":"a.txt"},"content":[{"type":"text","text":"body"}]}}
+            ]}""",
+        ).jsonObject
+        val all = renderContextMessage(raw, null)
+        assertTrue(all.contains("think") && all.contains("hello") && all.contains("read"))
+        val textPart = renderContextMessage(raw, ContextRef(kind = "part", messageID = "msg_a", index = 1))
+        assertEquals("hello", textPart)
+        val toolPart = renderContextMessage(raw, ContextRef(kind = "part", messageID = "msg_a", partID = "call_1"))
+        assertTrue(toolPart.contains("read") && toolPart.contains("body"))
+    }
+
+    @Test
+    fun `persistent pty parses session size and output offsets`() {
+        val pty = parsePersistentPty(
+            Json.parseToJsonElement(
+                """{"id":"pty_1","title":"bash","command":"/bin/bash","cwd":"/tmp","status":"running",
+                   "pid":42,"sessionID":"ses_1","userTitle":null,"foregroundProcess":"vim",
+                   "size":{"cols":80,"rows":24},"output":{"head":10,"tail":20}}""",
+            ).jsonObject,
+        )
+        assertEquals("ses_1", pty.sessionID)
+        assertTrue(pty.persistent)
+        assertEquals("vim", pty.foregroundProcess)
+        assertEquals(80, pty.cols)
+        assertEquals(24, pty.rows)
+        assertEquals(10L, pty.outputHead)
+        assertEquals(20L, pty.outputTail)
     }
 }

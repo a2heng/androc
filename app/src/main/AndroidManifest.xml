@@ -112,6 +112,16 @@
             android:theme="@style/AppTheme"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <activity
+            android:name="com.a2heng.androc.ui.MediaActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+        <activity
+            android:name="com.a2heng.androc.ui.PreviewActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+        <activity
             android:name="com.a2heng.androc.ui.CacheActivity"
             android:exported="false"
             android:theme="@style/AppTheme"

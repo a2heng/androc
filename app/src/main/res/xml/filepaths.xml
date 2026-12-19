@@ -8,4 +8,6 @@
     <cache-path name="share" path="share/" />
     <!-- 应用自更新：cache/update/androc-<ver>.apk -->
     <cache-path name="update" path="update/" />
+    <!-- 音视频预览缓存：分享时直接交给 FileProvider -->
+    <cache-path name="media" path="media-preview/" />
 </paths>

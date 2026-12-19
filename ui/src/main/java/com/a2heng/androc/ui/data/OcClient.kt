@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -77,14 +78,18 @@ class OcClient(
      * 普通请求带整体超时：SSE 用无限 readTimeout 可以，但普通 GET/POST 如果碰上
      * 半开的局域网连接，没有超时就会永远挂着（界面一直「同步中」）。
      */
-    private suspend fun execute(req: Request, timeoutMs: Long = 30_000L): Response {
+    private suspend fun execute(
+        req: Request,
+        timeoutMs: Long = 30_000L,
+        maxRetries: Int = MAX_RETRIES,
+    ): Response {
         var attempt = 0
         while (true) {
             try {
                 val call = http.newCall(req)
                 call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
                 val resp = call.execute()
-                if (isRetryable(resp.code) && attempt < MAX_RETRIES) {
+                if (isRetryable(resp.code) && attempt < maxRetries) {
                     val retryAfter = resp.header("Retry-After")
                         ?.toLongOrNull()?.times(1000)?.coerceIn(200L, 10_000L)
                     resp.close()
@@ -98,9 +103,9 @@ class OcClient(
                 return resp
             } catch (e: IOException) {
                 // 超时说明连接多半已经死了：只再试一次，别让界面等上几分钟
-                val maxAttempts = if (e is java.net.SocketTimeoutException) 1 else MAX_RETRIES
+                val maxAttempts = if (e is java.net.SocketTimeoutException) minOf(1, maxRetries) else maxRetries
                 if (attempt >= maxAttempts) {
-                    onRetryEnd?.invoke()
+                    if (attempt > 0) onRetryEnd?.invoke()
                     throw e
                 }
                 val wait = backoff(attempt)
@@ -117,8 +122,8 @@ class OcClient(
     private fun backoff(attempt: Int): Long =
         minOf(1000L shl attempt, 8000L) + kotlin.random.Random.nextLong(0, 250)
 
-    suspend fun get(path: String): JsonElement {
-        val resp = execute(request(path).get().build())
+    suspend fun get(path: String, maxRetries: Int = MAX_RETRIES): JsonElement {
+        val resp = execute(request(path).get().build(), maxRetries = maxRetries)
         return resp.use { readJson(it) }
     }
 
@@ -126,12 +131,13 @@ class OcClient(
         path: String,
         body: JsonElement? = null,
         timeoutMs: Long = 30_000L,
+        maxRetries: Int = MAX_RETRIES,
     ): JsonElement? {
         val payload = (body ?: JsonObject(emptyMap())).toString()
         val req = request(path)
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = execute(req, timeoutMs)
+        val resp = execute(req, timeoutMs, maxRetries)
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val text = r.body?.string().orEmpty()
@@ -139,11 +145,11 @@ class OcClient(
         }
     }
 
-    suspend fun put(path: String, body: JsonElement): JsonElement? {
+    suspend fun put(path: String, body: JsonElement, maxRetries: Int = MAX_RETRIES): JsonElement? {
         val req = request(path)
             .put(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = execute(req)
+        val resp = execute(req, maxRetries = maxRetries)
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val text = r.body?.string().orEmpty()
@@ -151,11 +157,11 @@ class OcClient(
         }
     }
 
-    suspend fun patch(path: String, body: JsonElement): JsonElement? {
+    suspend fun patch(path: String, body: JsonElement, maxRetries: Int = MAX_RETRIES): JsonElement? {
         val req = request(path)
             .patch(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = execute(req)
+        val resp = execute(req, maxRetries = maxRetries)
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val text = r.body?.string().orEmpty()
@@ -163,8 +169,8 @@ class OcClient(
         }
     }
 
-    suspend fun delete(path: String) {
-        val resp = execute(request(path).delete().build())
+    suspend fun delete(path: String, maxRetries: Int = MAX_RETRIES) {
+        val resp = execute(request(path).delete().build(), maxRetries = maxRetries)
         resp.use { r -> if (!r.isSuccessful) throw errorOf(r) }
     }
 
@@ -196,9 +202,6 @@ class OcClient(
 
     // ---- 便捷接口 -----------------------------------------------------------
 
-    suspend fun sessionList(): List<SessionInfo> =
-        unwrapArray(get("/api/session")).mapNotNull { (it as? JsonObject)?.let(SessionInfo::from) }
-
     /** 服务端的根目录（/api/location 的 directory），用来显示 ~ 相对路径。 */
     suspend fun locationRoot(): String =
         normPath((get("/api/location") as? JsonObject)?.str("directory") ?: "")
@@ -226,6 +229,7 @@ class OcClient(
         limit: Int = 40,
         order: String = "desc",
         cursor: String? = null,
+        type: String? = null,
     ): MessagesPage {
         val query = buildString {
             append("?limit=").append(limit)
@@ -234,6 +238,7 @@ class OcClient(
             } else {
                 append("&order=").append(order)
             }
+            if (!type.isNullOrBlank()) append("&type=").append(urlEncode(type))
         }
         val body = get("/api/session/$sessionID/message$query") as? JsonObject
             ?: return MessagesPage(emptyList(), null)
@@ -261,10 +266,22 @@ class OcClient(
         text: String,
         delivery: String? = null,
         attachments: List<Attachment> = emptyList(),
+        id: String? = null,
+        skills: List<String> = emptyList(),
+        agents: List<JsonElement> = emptyList(),
+        metadata: JsonObject? = null,
+        resume: Boolean? = null,
     ) {
         val body = buildJsonObject {
+            if (!id.isNullOrBlank()) put("id", JsonPrimitive(id))
             put("text", JsonPrimitive(text))
             if (delivery != null) put("delivery", JsonPrimitive(delivery))
+            if (resume != null) put("resume", JsonPrimitive(resume))
+            if (metadata != null) put("metadata", metadata)
+            if (skills.isNotEmpty()) {
+                put("skills", buildJsonArray { skills.forEach { add(buildJsonObject { put("id", JsonPrimitive(it)) }) } })
+            }
+            if (agents.isNotEmpty()) put("agents", JsonArray(agents))
             if (attachments.isNotEmpty()) {
                 put(
                     "files",
@@ -290,12 +307,143 @@ class OcClient(
     suspend fun inbox(sessionID: String): List<JsonObject> =
         unwrapArray(get("/api/session/$sessionID/inbox")).mapNotNull { it as? JsonObject }
 
-    suspend fun commands(directory: String? = null): List<CommandInfo> {
-        val query = if (directory.isNullOrBlank()) {
-            ""
-        } else {
-            "?location[directory]=" + urlEncode(directory)
+    /** 更改待发送项的投递方式（queue / steer）；steer 会唤醒当前会话。 */
+    suspend fun updateInbox(sessionID: String, inboxID: String, delivery: String) {
+        patch(
+            "/api/session/$sessionID/inbox/$inboxID",
+            buildJsonObject { put("delivery", JsonPrimitive(delivery)) },
+        )
+    }
+
+    /** 单条消息（官方上下文明细懒加载片段用）。 */
+    suspend fun sessionMessage(sessionID: String, messageID: String): Msg? =
+        unwrapObject(get("/api/session/$sessionID/message/$messageID"))
+            ?.let(::parseMessage)
+
+    /** 单条消息的原始 JSON（原文弹窗按 ref 精确取文本）。 */
+    suspend fun sessionMessageJson(sessionID: String, messageID: String): JsonObject? =
+        unwrapObject(get("/api/session/$sessionID/message/$messageID"))
+
+    /** 最近一次压缩之后的活跃上下文消息。 */
+    suspend fun sessionContext(sessionID: String): List<Msg> =
+        unwrapArray(get("/api/session/$sessionID/context"))
+            .mapNotNull { (it as? JsonObject)?.let(::parseMessage) }
+
+    /** v2.6.3 新 API：会话展示过的图片/视频/音频/文档资产索引（需 session_asset flag）。 */
+    suspend fun sessionAssets(
+        sessionID: String,
+        types: List<String> = emptyList(),
+        order: String? = null,
+        counts: Boolean? = null,
+        source: String? = null,
+        messageID: String? = null,
+        distinct: Boolean? = null,
+        limit: Int? = null,
+        cursor: String? = null,
+    ): SessionAssetsPage {
+        val params = mutableListOf<Pair<String, String?>>()
+        if (order != null) params.add("order" to order)
+        if (counts != null) params.add("counts" to if (counts) "true" else "false")
+        if (source != null) params.add("source" to source)
+        if (messageID != null) params.add("messageID" to messageID)
+        if (distinct != null) params.add("distinct" to if (distinct) "true" else "false")
+        if (limit != null) params.add("limit" to limit.toString())
+        if (cursor != null) params.add("cursor" to cursor)
+        val base = encodeQuery(params)
+        val typeQuery = if (types.isEmpty()) "" else types.joinToString("&") { "type=" + urlEncode(it) }
+        val q = when {
+            base.isBlank() && typeQuery.isBlank() -> ""
+            base.isBlank() -> "?$typeQuery"
+            typeQuery.isBlank() -> base
+            else -> "$base&$typeQuery"
         }
+        val body = get("/api/experimental/session/$sessionID/asset$q") as? JsonObject
+            ?: return SessionAssetsPage(emptyList())
+        val assets = body.arr("data").mapNotNull { (it as? JsonObject)?.let(SessionAsset::from) }
+        val next = body.obj("cursor")?.str("next")
+        val countsMap = body.obj("counts")?.let { obj ->
+            obj.keys.associateWith { key -> obj.long(key) }
+        }.orEmpty()
+        return SessionAssetsPage(assets, next, countsMap)
+    }
+
+    /** 等会话空闲（官方 /experimental/session/:id/wait），超时交给调用方的协程。 */
+    suspend fun waitSession(sessionID: String, timeoutMs: Long = 10 * 60 * 1000L) {
+        post("/api/experimental/session/$sessionID/wait", timeoutMs = timeoutMs)
+    }
+
+    /** 不改历史地临时生成一段文本（官方 session.generate，带 files/skills）。 */
+    suspend fun sessionGenerate(
+        sessionID: String,
+        prompt: String,
+        attachments: List<Attachment> = emptyList(),
+        skills: List<String> = emptyList(),
+    ): JsonObject? {
+        val body = buildJsonObject {
+            put("prompt", JsonPrimitive(prompt))
+            if (attachments.isNotEmpty()) {
+                put("files", buildJsonArray {
+                    attachments.forEach { a ->
+                        add(buildJsonObject {
+                            put("uri", JsonPrimitive("data:${a.mime};base64,${a.base64}"))
+                            put("mime", JsonPrimitive(a.mime))
+                            put("name", JsonPrimitive(a.name))
+                        })
+                    }
+                })
+            }
+            if (skills.isNotEmpty()) {
+                put("skills", buildJsonArray { skills.forEach { add(buildJsonObject { put("id", JsonPrimitive(it)) }) } })
+            }
+        }
+        val resp = post("/api/session/$sessionID/generate", body)
+        return (resp as? JsonObject)?.obj("data") ?: (resp as? JsonObject)
+    }
+
+    suspend fun activateSkill(sessionID: String, skillID: String, resume: Boolean? = null) {
+        post(
+            "/api/experimental/session/$sessionID/skill",
+            buildJsonObject {
+                put("id", JsonPrimitive(skillID))
+                if (resume != null) put("resume", JsonPrimitive(resume))
+            },
+        )
+    }
+
+    suspend fun addSynthetic(sessionID: String, payload: JsonObject) {
+        post("/api/session/$sessionID/synthetic", payload)
+    }
+
+    /** 在会话上下文中运行一条 shell 命令（结果会出现在会话记录里）。 */
+    suspend fun sessionShell(sessionID: String, payload: JsonObject) {
+        post("/api/session/$sessionID/shell", payload)
+    }
+
+    suspend fun setSessionEnvironment(sessionID: String, variables: Map<String, String>) {
+        put(
+            "/api/session/$sessionID/environment",
+            buildJsonObject {
+                put("variables", buildJsonObject { variables.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
+            },
+        )
+    }
+
+    suspend fun instructionEntries(sessionID: String): List<JsonObject> =
+        unwrapArray(get("/api/experimental/session/$sessionID/instructions/entries")).mapNotNull { it as? JsonObject }
+
+    suspend fun putInstructionEntry(sessionID: String, key: String, value: JsonElement) {
+        put(
+            "/api/experimental/session/$sessionID/instructions/entries/${urlEncode(key)}",
+            buildJsonObject { put("value", value) },
+        )
+    }
+
+    suspend fun removeInstructionEntry(sessionID: String, key: String) {
+        delete("/api/experimental/session/$sessionID/instructions/entries/${urlEncode(key)}")
+    }
+
+    suspend fun commands(directory: String? = null): List<CommandInfo> {
+        val query = encodeQuery(listOf("location[directory]" to directory))
         return unwrapArray(get("/api/command$query")).mapNotNull { item ->
             val o = item as? JsonObject ?: return@mapNotNull null
             val name = o.str("name") ?: return@mapNotNull null
@@ -324,36 +472,126 @@ class OcClient(
     }
 
     /** 在项目目录初始化 Git；已经有仓库时服务端返回 409。 */
-    suspend fun initVcs(directory: String) {
-        post("/api/vcs/init" + locationQuery(directory))
+    suspend fun initVcs(directory: String? = null, provider: String? = null) {
+        val q = encodeQuery(
+            listOf(
+                "location[directory]" to directory,
+                "provider" to provider,
+            ),
+        )
+        post("/api/vcs/init$q")
     }
 
     private fun locationQuery(directory: String?): String =
         if (directory.isNullOrBlank()) "" else
-            "?location%5Bdirectory%5D=" + java.net.URLEncoder.encode(directory, "UTF-8")
+            "?location%5Bdirectory%5D=" + urlEncode(directory)
 
-    // ---- VCS / Git（location 作用域）----------------------------------------
+    private fun encodeQuery(params: List<Pair<String, String?>>): String {
+        val encoded = params.mapNotNull { (key, value) ->
+            value?.takeIf { it.isNotBlank() }?.let { urlEncode(key) + "=" + urlEncode(it) }
+        }
+        return if (encoded.isEmpty()) "" else "?" + encoded.joinToString("&")
+    }
+
+    private suspend fun deleteJson(path: String, body: JsonElement?) {
+        val payload = body?.toString().orEmpty()
+        val req = if (body == null) {
+            request(path).delete().build()
+        } else {
+            request(path).delete(payload.toRequestBody("application/json".toMediaType())).build()
+        }
+        val resp = execute(req)
+        resp.use { if (!it.isSuccessful) throw errorOf(it) }
+    }
+
+    // ---- 便捷接口 -----------------------------------------------------------
+
+    /**
+     * 会话列表分页（官方 v2.6.3 支持 limit/search/archived/directory/subpath/cursor）。
+     * 不传过滤条件时保持旧行为；cursor 会自带上一页的过滤与排序。
+     */
+    suspend fun sessionListPage(
+        limit: Int? = null,
+        search: String? = null,
+        archived: Boolean? = null,
+        directory: String? = null,
+        project: String? = null,
+        subpath: String? = null,
+        cursor: String? = null,
+    ): SessionsPage {
+        val q = encodeQuery(
+            listOf(
+                "limit" to limit?.toString(),
+                "search" to search,
+                "archived" to archived?.let { if (it) "true" else "false" },
+                "directory" to directory,
+                "project" to project,
+                "subpath" to subpath,
+                "cursor" to cursor,
+            ),
+        )
+        val body = get("/api/session$q")
+        if (body is JsonObject) {
+            val sessions = unwrapArray(body).mapNotNull { (it as? JsonObject)?.let(SessionInfo::from) }
+            val cursorObj = body.obj("cursor")
+            return SessionsPage(
+                sessions = sessions,
+                next = cursorObj?.str("next"),
+                previous = cursorObj?.str("previous"),
+            )
+        }
+        return SessionsPage(unwrapArray(body).mapNotNull { (it as? JsonObject)?.let(SessionInfo::from) })
+    }
+
+    suspend fun sessionList(): List<SessionInfo> = sessionListPage(limit = 200).sessions
     suspend fun vcsInfo(directory: String): VcsInfo =
-        parseVcsInfo(get("/api/vcs" + locationQuery(directory)) as? JsonObject)
+        parseVcsInfo(get("/api/vcs" + locationQuery(directory), maxRetries = 0) as? JsonObject)
 
     suspend fun vcsStatus(directory: String): List<VcsFileStatus> =
-        unwrapArray(get("/api/vcs/status" + locationQuery(directory))).mapNotNull { item ->
+        unwrapArray(get("/api/vcs/status" + locationQuery(directory), maxRetries = 0)).mapNotNull { item ->
             (item as? JsonObject)?.let { parseVcsFileStatus(it) }
         }
 
     suspend fun vcsBase(directory: String): JsonObject? =
-        unwrapObject(get("/api/vcs/base" + locationQuery(directory)))
+        unwrapObject(get("/api/vcs/base" + locationQuery(directory), maxRetries = 0))
 
-    suspend fun vcsDiff(directory: String, mode: String = "working", base: String? = null): List<VcsDiffFile> {
-        val params = buildList {
-            add("mode=" + urlEncode(mode))
-            if (!base.isNullOrBlank()) add("base=" + urlEncode(base))
-        }.joinToString("&")
-        val q = locationQuery(directory).let { if (it.isBlank()) "?$params" else "$it&$params" }
-        return unwrapArray(get("/api/vcs/diff$q")).mapNotNull { item ->
+    suspend fun vcsDiff(
+        directory: String,
+        mode: String = "working",
+        base: String? = null,
+        context: Int? = null,
+        untracked: String? = null,
+    ): List<VcsDiffFile> {
+        val q = encodeQuery(
+            listOf(
+                "location[directory]" to directory,
+                "mode" to mode,
+                "base" to base,
+                "context" to context?.toString(),
+                "untracked" to untracked,
+            ),
+        )
+        return unwrapArray(get("/api/vcs/diff$q", maxRetries = 0)).mapNotNull { item ->
             (item as? JsonObject)?.let { parseVcsDiffFile(it) }
         }
     }
+
+    suspend fun vcsBranches(
+        directory: String? = null,
+        search: String? = null,
+        limit: Int? = null,
+    ): List<String> = unwrapArray(
+        get(
+            "/api/vcs/branch" + encodeQuery(
+                listOf(
+                    "location[directory]" to directory,
+                    "search" to search,
+                    "limit" to limit?.toString(),
+                ),
+            ),
+            maxRetries = 0,
+        ),
+    ).mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.content }
 
     suspend fun shells(directory: String? = null): List<ShellInfo> =
         unwrapArray(get("/api/shell" + locationQuery(directory))).mapNotNull { item ->
@@ -403,6 +641,9 @@ class OcClient(
         delete("/api/shell/$id" + locationQuery(directory))
     }
 
+    suspend fun shellGet(id: String, directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/shell/$id" + locationQuery(directory)))
+
     /**
      * 读取会话的 /goal 状态（插件 RPC `opencode.goal/get`）。
      * 老版本服务端没有这个 RPC 时返回 null，不影响其它功能。
@@ -423,11 +664,17 @@ class OcClient(
         text: String,
         delivery: String? = null,
         attachments: List<Attachment> = emptyList(),
+        skills: List<String> = emptyList(),
+        agents: List<JsonElement> = emptyList(),
     ) {
         val body = buildJsonObject {
             put("name", JsonPrimitive(name))
             put("text", JsonPrimitive(text))
             if (delivery != null) put("delivery", JsonPrimitive(delivery))
+            if (skills.isNotEmpty()) {
+                put("skills", buildJsonArray { skills.forEach { add(buildJsonObject { put("id", JsonPrimitive(it)) }) } })
+            }
+            if (agents.isNotEmpty()) put("agents", JsonArray(agents))
             if (attachments.isNotEmpty()) {
                 put(
                     "files",
@@ -452,16 +699,17 @@ class OcClient(
         delete("/api/session/$sessionID/inbox/$inboxID")
     }
 
-    suspend fun runShell(command: String, cwd: String? = null) {
+    suspend fun runShell(command: String, cwd: String? = null, directory: String? = null) {
         val body = buildJsonObject {
             put("command", JsonPrimitive(command))
             if (!cwd.isNullOrBlank()) put("cwd", JsonPrimitive(cwd))
         }
-        post("/api/shell", body)
+        post("/api/shell" + encodeQuery(listOf("location[directory]" to directory)), body)
     }
 
-    suspend fun interrupt(sessionID: String) {
-        post("/api/session/$sessionID/interrupt")
+    /** 停止会话当前执行；resume=true 时按官方语义继续执行队列里的 steer/待发送内容。 */
+    suspend fun interrupt(sessionID: String, resume: Boolean = false) {
+        post("/api/session/$sessionID/interrupt" + if (resume) "?resume=true" else "")
     }
 
     suspend fun stageRevert(sessionID: String, messageID: String, files: Boolean) {
@@ -482,8 +730,24 @@ class OcClient(
         delete("/api/session/$sessionID/revert")
     }
 
-    suspend fun createSession(directory: String? = null): SessionInfo? {
+    suspend fun createSession(
+        directory: String? = null,
+        id: String? = null,
+        parentID: String? = null,
+        title: String? = null,
+        agent: String? = null,
+        model: ModelRef? = null,
+        metadata: JsonObject? = null,
+        permissions: JsonElement? = null,
+    ): SessionInfo? {
         val body = buildJsonObject {
+            if (!id.isNullOrBlank()) put("id", JsonPrimitive(id))
+            if (!parentID.isNullOrBlank()) put("parentID", JsonPrimitive(parentID))
+            if (!title.isNullOrBlank()) put("title", JsonPrimitive(title))
+            if (!agent.isNullOrBlank()) put("agent", JsonPrimitive(agent))
+            if (model != null) put("model", model.toJson())
+            if (metadata != null) put("metadata", metadata)
+            if (permissions != null) put("permissions", permissions)
             if (!directory.isNullOrBlank()) {
                 put("location", buildJsonObject { put("directory", JsonPrimitive(directory)) })
             }
@@ -493,29 +757,69 @@ class OcClient(
 
     suspend fun deleteSession(id: String) = delete("/api/session/$id")
 
-    /** 当前会话的上下文占用明细（实验性接口，字段缺失时按 0 处理）。 */
-    suspend fun contextUsage(sessionID: String): ContextUsage? =
-        unwrapObject(get("/api/experimental/session/$sessionID/context/usage"))
+    /** 当前会话的上下文占用明细（支持 topItems 与 includeText 原文片段）。 */
+    suspend fun contextUsage(
+        sessionID: String,
+        topItems: Int? = null,
+        includeText: Boolean = false,
+    ): ContextUsage? {
+        val q = encodeQuery(
+            listOf(
+                "topItems" to topItems?.toString(),
+                "includeText" to if (includeText) "true" else null,
+            ),
+        )
+        return unwrapObject(get("/api/experimental/session/$sessionID/context/usage$q"))
             ?.let(ContextUsage::from)
+    }
 
-    /** 本轮会话改动的文件与补丁。 */
-    suspend fun sessionDiff(id: String): List<VcsDiffFile> =
-        unwrapArray(get("/api/session/$id/diff")).mapNotNull { item ->
+    /** 本轮会话改动的文件与补丁；支持官方 from/to/context 回合范围参数。 */
+    suspend fun sessionDiff(
+        id: String,
+        from: String? = null,
+        to: String? = null,
+        context: Int? = null,
+    ): List<VcsDiffFile> {
+        val q = encodeQuery(
+            listOf(
+                "from" to from,
+                "to" to to,
+                "context" to context?.toString(),
+            ),
+        )
+        return unwrapArray(get("/api/session/$id/diff$q")).mapNotNull { item ->
             (item as? JsonObject)?.let { parseVcsDiffFile(it) }
         }
+    }
 
-    /** 会话统计：数量、步骤、token、花费、活跃天数。 */
-    suspend fun sessionStats(): SessionStats? =
-        unwrapObject(get("/api/experimental/session/stats"))?.let(SessionStats::from)
+    /** 会话统计：数量、步骤、token、花费、活跃天数（支持时间范围与时区）。 */
+    suspend fun sessionStats(
+        from: Long? = null,
+        to: Long? = null,
+        tz: String? = null,
+    ): SessionStats? {
+        val q = encodeQuery(
+            listOf(
+                "from" to from?.toString(),
+                "to" to to?.toString(),
+                "tz" to tz,
+            ),
+        )
+        return unwrapObject(get("/api/experimental/session/stats$q"))?.let(SessionStats::from)
+    }
 
-    /** 上下文原文：system / tools / messages 的逐段占用。 */
-    suspend fun contextRaw(sessionID: String): ContextRaw? =
-        unwrapObject(get("/api/experimental/session/$sessionID/context/raw"))
+    /** 上下文原文：system / tools / messages 的逐段占用（默认带 prompt 原文，方便原文弹窗展开）。 */
+    suspend fun contextRaw(sessionID: String, includePrompt: Boolean = true): ContextRaw? {
+        val q = if (includePrompt) "?includePrompt=true" else ""
+        return unwrapObject(get("/api/experimental/session/$sessionID/context/raw$q"))
             ?.let(ContextRaw::from)
+    }
 
     /** 导出完整会话转录（JSON 文本）。 */
-    suspend fun exportSession(id: String): String? =
-        unwrapObject(get("/api/experimental/session/$id/export"))?.toString()
+    suspend fun exportSession(id: String, sanitize: Boolean = false): String? {
+        val q = if (sanitize) "?sanitize=true" else ""
+        return unwrapObject(get("/api/experimental/session/$id/export$q"))?.toString()
+    }
 
     /** 导入导出过的会话转录。 */
     suspend fun importSession(transfer: JsonObject): SessionInfo? =
@@ -537,8 +841,32 @@ class OcClient(
         patch("/api/session/$id", buildJsonObject { put("archived", JsonPrimitive(archived)) })
     }
 
-    suspend fun moveSession(id: String, directory: String) {
-        post("/api/session/$id/move", buildJsonObject { put("directory", JsonPrimitive(directory)) })
+    suspend fun updateSession(
+        id: String,
+        title: String? = null,
+        metadata: JsonObject? = null,
+        permissions: JsonElement? = null,
+        archived: Boolean? = null,
+    ) {
+        patch(
+            "/api/session/$id",
+            buildJsonObject {
+                if (title != null) put("title", JsonPrimitive(title))
+                if (metadata != null) put("metadata", metadata)
+                if (permissions != null) put("permissions", permissions)
+                if (archived != null) put("archived", JsonPrimitive(archived))
+            },
+        )
+    }
+
+    suspend fun moveSession(id: String, directory: String, delivery: String? = null) {
+        post(
+            "/api/session/$id/move",
+            buildJsonObject {
+                put("directory", JsonPrimitive(directory))
+                if (!delivery.isNullOrBlank()) put("delivery", JsonPrimitive(delivery))
+            },
+        )
     }
 
     /** 告诉服务端：这次 idle 已经看过了。 */
@@ -563,8 +891,26 @@ class OcClient(
     suspend fun agents(directory: String? = null): List<JsonObject> =
         unwrapArray(get("/api/agent" + locationQuery(directory))).mapNotNull { it as? JsonObject }
 
-    suspend fun models(directory: String? = null): List<JsonObject> =
-        unwrapArray(get("/api/model" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+    suspend fun agent(agentID: String, directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/agent/${urlEncode(agentID)}" + locationQuery(directory)))
+
+    suspend fun providerList(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/provider" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun provider(providerID: String, directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/provider/${urlEncode(providerID)}" + locationQuery(directory)))
+
+    suspend fun models(directory: String? = null, types: List<String> = emptyList()): List<JsonObject> {
+        val base = locationQuery(directory)
+        val typeQuery = if (types.isEmpty()) "" else types.joinToString("&") { "types=" + urlEncode(it) }
+        val q = when {
+            base.isBlank() && typeQuery.isBlank() -> ""
+            base.isBlank() -> "?$typeQuery"
+            typeQuery.isBlank() -> base
+            else -> "$base&$typeQuery"
+        }
+        return unwrapArray(get("/api/model$q")).mapNotNull { it as? JsonObject }
+    }
 
     suspend fun defaultModel(directory: String? = null): ModelRef? {
         val body = get("/api/model/default" + locationQuery(directory)) as? JsonObject ?: return null
@@ -604,7 +950,24 @@ class OcClient(
         return true
     }
 
-    suspend fun configEntries(): List<JsonElement> = unwrapArray(get("/api/config"))
+    suspend fun configEntries(directory: String? = null): List<JsonElement> =
+        unwrapArray(get("/api/config" + locationQuery(directory)))
+
+    /** 服务端可用的 shell（终端/执行命令的下拉选项）。 */
+    suspend fun configShells(): List<JsonObject> =
+        unwrapArray(get("/api/config/shell")).mapNotNull { it as? JsonObject }
+
+    /** 修改最高优先级全局配置文档中的支持字段。 */
+    suspend fun updateConfig(patch: JsonObject) {
+        patch("/api/experimental/config", patch)
+    }
+
+    /** 服务端给当前 UI 的能力开关（如 mcp_apps / env_secrets / no_project）。 */
+    suspend fun flags(directory: String? = null): Map<String, Boolean> {
+        val body = get("/api/experimental/flag" + locationQuery(directory)) as? JsonObject ?: return emptyMap()
+        val data = body.obj("data") ?: body
+        return data.keys.associateWith { key -> data.bool(key) }
+    }
 
     // ---- OpenCode Go 额度 ---------------------------------------------------
 
@@ -614,6 +977,17 @@ class OcClient(
 
     /** 服务端保存的集成凭据（含密钥，只在内存里用于读 Go 用量，不落盘、不打印）。 */
     suspend fun credentials(): List<JsonElement> = unwrapArray(get("/api/credential"))
+
+    suspend fun createCredential(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/credential", payload))
+
+    suspend fun updateCredentialLabel(credentialID: String, label: String) {
+        patch("/api/credential/${urlEncode(credentialID)}", buildJsonObject { put("label", JsonPrimitive(label)) })
+    }
+
+    suspend fun activateCredential(credentialID: String) {
+        post("/api/credential/${urlEncode(credentialID)}/activate")
+    }
 
     suspend fun deleteCredential(credentialID: String) {
         delete("/api/credential/${urlEncode(credentialID)}")
@@ -641,46 +1015,112 @@ class OcClient(
 
     // ---- provider / integration connect ------------------------------------
 
-    suspend fun integrations(): List<JsonObject> =
-        unwrapArray(get("/api/integration")).mapNotNull { it as? JsonObject }
+    suspend fun integrations(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/integration" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun integration(integrationID: String, directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/integration/${urlEncode(integrationID)}" + locationQuery(directory)))
 
     suspend fun connectIntegrationKey(
         integrationID: String,
         key: String,
         label: String? = null,
+        answer: JsonElement? = null,
+        directory: String? = null,
     ) {
         val body = buildJsonObject {
             this.put("key", JsonPrimitive(key))
             if (!label.isNullOrBlank()) this.put("label", JsonPrimitive(label))
+            if (answer != null) this.put("answer", answer)
         }
-        post("/api/integration/${urlEncode(integrationID)}/connect/key", body)
+        post("/api/integration/${urlEncode(integrationID)}/connect/key" + locationQuery(directory), body)
     }
 
-    suspend fun startOAuth(integrationID: String, methodID: String): JsonObject? =
-        post(
-            "/api/integration/${urlEncode(integrationID)}/connect/oauth",
-            buildJsonObject { this.put("methodID", JsonPrimitive(methodID)) },
-        ) as? JsonObject
+    suspend fun connectIntegrationExternal(
+        integrationID: String,
+        methodID: String,
+        label: String? = null,
+        answer: JsonElement? = null,
+        directory: String? = null,
+    ) {
+        val body = buildJsonObject {
+            this.put("methodID", JsonPrimitive(methodID))
+            if (!label.isNullOrBlank()) this.put("label", JsonPrimitive(label))
+            if (answer != null) this.put("answer", answer)
+        }
+        post("/api/integration/${urlEncode(integrationID)}/connect/external" + locationQuery(directory), body)
+    }
 
-    suspend fun oauthStatus(integrationID: String, attemptID: String): JsonObject? =
+    suspend fun startOAuth(
+        integrationID: String,
+        methodID: String,
+        label: String? = null,
+        answer: JsonElement? = null,
+        directory: String? = null,
+    ): JsonObject? {
+        val body = buildJsonObject {
+            this.put("methodID", JsonPrimitive(methodID))
+            if (!label.isNullOrBlank()) this.put("label", JsonPrimitive(label))
+            if (answer != null) this.put("answer", answer)
+        }
+        return post("/api/integration/${urlEncode(integrationID)}/connect/oauth" + locationQuery(directory), body) as? JsonObject
+    }
+
+    suspend fun oauthStatus(integrationID: String, attemptID: String, directory: String? = null): JsonObject? =
         get(
-            "/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}",
+            "/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}" +
+                locationQuery(directory),
         ) as? JsonObject
 
-    suspend fun completeOAuth(integrationID: String, attemptID: String, code: String?) {
+    suspend fun completeOAuth(
+        integrationID: String,
+        attemptID: String,
+        code: String?,
+        directory: String? = null,
+    ) {
         post(
-            "/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}/complete",
+            "/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}/complete" +
+                locationQuery(directory),
             buildJsonObject { if (!code.isNullOrBlank()) this.put("code", JsonPrimitive(code)) },
         )
     }
 
-    suspend fun cancelOAuth(integrationID: String, attemptID: String) {
-        delete("/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}")
+    suspend fun cancelOAuth(integrationID: String, attemptID: String, directory: String? = null) {
+        delete(
+            "/api/integration/${urlEncode(integrationID)}/connect/oauth/${urlEncode(attemptID)}" +
+                locationQuery(directory),
+        )
     }
 
-    suspend fun addWellKnownIntegration(url: String) {
+    suspend fun startCommandConnect(
+        integrationID: String,
+        methodID: String,
+        label: String? = null,
+        directory: String? = null,
+    ): JsonObject? {
+        val body = buildJsonObject {
+            this.put("methodID", JsonPrimitive(methodID))
+            if (!label.isNullOrBlank()) this.put("label", JsonPrimitive(label))
+        }
+        return post("/api/integration/${urlEncode(integrationID)}/connect/command" + locationQuery(directory), body) as? JsonObject
+    }
+
+    suspend fun commandConnectStatus(integrationID: String, attemptID: String, directory: String? = null): JsonObject? =
+        get(
+            "/api/integration/${urlEncode(integrationID)}/connect/command/${urlEncode(attemptID)}" +
+                locationQuery(directory),
+        ) as? JsonObject
+
+    suspend fun cancelCommandConnect(integrationID: String, attemptID: String, directory: String? = null) {
+        delete(
+            "/api/integration/${urlEncode(integrationID)}/connect/command/${urlEncode(attemptID)}" +
+                locationQuery(directory),
+        )
+    }
+
+    suspend fun addWellKnownIntegration(url: String, directory: String? = null) {
         post(
-            "/api/experimental/integration/wellknown",
+            "/api/experimental/integration/wellknown" + locationQuery(directory),
             buildJsonObject { this.put("url", JsonPrimitive(url)) },
         )
     }
@@ -712,28 +1152,84 @@ class OcClient(
         }
     }
 
-    suspend fun permissions(): List<PermissionReq> =
-        unwrapArray(get("/api/permission/request")).mapNotNull {
+    suspend fun permissions(directory: String? = null): List<PermissionReq> =
+        unwrapArray(get("/api/permission/request" + locationQuery(directory))).mapNotNull {
             (it as? JsonObject)?.let(::parsePermission)
         }
 
-    suspend fun replyPermission(sessionID: String, requestID: String, decision: String) {
+    suspend fun savedPermissions(projectID: String? = null, directory: String? = null): List<JsonObject> {
+        val q = encodeQuery(listOf("projectID" to projectID, "location[directory]" to directory))
+        return unwrapArray(get("/api/permission/saved$q")).mapNotNull { it as? JsonObject }
+    }
+
+    suspend fun updateSavedPermission(id: String, action: String? = null, resource: String? = null): JsonObject? =
+        unwrapObject(
+            patch(
+                "/api/permission/saved/${urlEncode(id)}",
+                buildJsonObject {
+                    if (action != null) put("action", JsonPrimitive(action))
+                    if (resource != null) put("resource", JsonPrimitive(resource))
+                },
+            ),
+        )
+
+    suspend fun removeSavedPermission(id: String) {
+        delete("/api/permission/saved/${urlEncode(id)}")
+    }
+
+    suspend fun sessionPermissions(sessionID: String): List<PermissionReq> =
+        unwrapArray(get("/api/session/$sessionID/permission")).mapNotNull {
+            (it as? JsonObject)?.let(::parsePermission)
+        }
+
+    suspend fun sessionPermission(sessionID: String, requestID: String): PermissionReq? =
+        unwrapObject(get("/api/session/$sessionID/permission/${urlEncode(requestID)}"))
+            ?.let(::parsePermission)
+
+    suspend fun createPermissionRequest(sessionID: String, payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/session/$sessionID/permission", payload))
+
+    suspend fun replyPermission(
+        sessionID: String,
+        requestID: String,
+        decision: String,
+        message: String? = null,
+    ) {
         post(
             "/api/session/$sessionID/permission/$requestID/reply",
-            buildJsonObject { put("decision", JsonPrimitive(decision)) },
+            buildJsonObject {
+                put("decision", JsonPrimitive(decision))
+                if (!message.isNullOrBlank()) put("message", JsonPrimitive(message))
+            },
         )
     }
+
+    suspend fun locationForms(directory: String? = null): List<FormInfo> =
+        unwrapArray(get("/api/form" + locationQuery(directory))).mapNotNull {
+            (it as? JsonObject)?.let(::parseForm)
+        }
 
     suspend fun forms(sessionID: String): List<FormInfo> =
         unwrapArray(get("/api/session/$sessionID/form")).mapNotNull {
             (it as? JsonObject)?.let(::parseForm)
         }
 
+    suspend fun createForm(sessionID: String, payload: JsonObject): FormInfo? =
+        unwrapObject(post("/api/session/$sessionID/form", payload))?.let(::parseForm)
+
+    suspend fun getForm(sessionID: String, formID: String): JsonObject? =
+        unwrapObject(get("/api/session/$sessionID/form/${urlEncode(formID)}"))
+
     suspend fun replyForm(sessionID: String, formID: String, answer: JsonElement) {
         post(
             "/api/session/$sessionID/form/$formID/reply",
             buildJsonObject { put("answer", answer) },
         )
+    }
+
+    suspend fun cancelForm(sessionID: String, formID: String, message: String? = null) {
+        val q = encodeQuery(listOf("message" to message))
+        delete("/api/session/$sessionID/form/${urlEncode(formID)}$q")
     }
 
     /**
@@ -752,6 +1248,65 @@ class OcClient(
     }
 
     suspend fun readFile(path: String): String = decodeText(readFileRaw(path).bytes)
+
+    /** 递归查找文件（官方 /api/fs/find）。 */
+    suspend fun findFiles(
+        directory: String? = null,
+        query: String? = null,
+        type: String? = null,
+        limit: Int? = null,
+    ): List<FsEntry> {
+        val q = encodeQuery(
+            listOf(
+                "location[directory]" to directory,
+                "query" to query,
+                "type" to type,
+                "limit" to limit?.toString(),
+            ),
+        )
+        return unwrapArray(get("/api/fs/find$q")).mapNotNull { e ->
+            val ob = e as? JsonObject ?: return@mapNotNull null
+            FsEntry(normPath(ob.str("path") ?: return@mapNotNull null), ob.str("type") ?: "file")
+        }
+    }
+
+    /** 监听一个文件 24 小时（变化时服务端发 filesystem.changed）。 */
+    suspend fun watchFile(path: String, directory: String? = null) {
+        post(
+            "/api/experimental/fs/watch" + locationQuery(directory),
+            buildJsonObject { put("path", JsonPrimitive(path)) },
+        )
+    }
+
+    suspend fun unwatchFile(path: String, directory: String? = null) {
+        deleteJson(
+            "/api/experimental/fs/watch" + locationQuery(directory),
+            buildJsonObject { put("path", JsonPrimitive(path)) },
+        )
+    }
+
+    /** 写入文件（自动创建父目录）；返回服务端解析后的绝对路径。 */
+    suspend fun writeFile(path: String, bytes: ByteArray, directory: String? = null): String? {
+        val q = encodeQuery(
+            listOf(
+                "location[directory]" to directory,
+                "path" to path,
+            ),
+        )
+        val req = request("/api/experimental/fs/write$q")
+            .post(bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        val resp = execute(req, timeoutMs = 5 * 60 * 1000L)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            val text = r.body?.string().orEmpty()
+            if (text.isBlank()) null else {
+                val o = json.parseToJsonElement(text) as? JsonObject
+                val data = (o?.obj("data") ?: o)
+                data?.str("path")
+            }
+        }
+    }
 
     /**
      * 原始字节 + MIME：文本自己按 UTF-8/GB18030 解码，图片直接交给 BitmapFactory。
@@ -775,60 +1330,554 @@ class OcClient(
         }
     }
 
-    suspend fun ptyList(): List<PtyInfo> =
-        unwrapArray(get("/api/pty")).mapNotNull { (it as? JsonObject)?.let(::parsePty) }
+    // ---- Persistent PTY（官方 v2.6.x 持久终端 API） -------------------------
 
-    /**
-     * 创建 PTY。`command = null` 时不传 command，让服务端用**自己的默认 shell**。
-     *
-     * 不要写死 "bash"：Windows 服务端的 PATH 里通常没有 bash，
-     * bun-pty 会直接 500；而服务端默认 shell 会解析成 Git Bash / cmd.exe。
-     * Androc 本机终端不走这里（宿主注入 Termux shell），这里只服务远端 PTY。
-     */
-    suspend fun ptyCreate(command: String? = null, cwd: String? = null): PtyInfo? {
+    suspend fun persistentPtys(sessionID: String): List<JsonObject> =
+        unwrapArray(get("/api/experimental/session/$sessionID/terminal", maxRetries = 0))
+            .mapNotNull { it as? JsonObject }
+
+    suspend fun createPersistentPty(
+        sessionID: String,
+        title: String,
+        command: String? = null,
+        args: List<String> = emptyList(),
+        cwd: String? = null,
+        env: Map<String, String> = emptyMap(),
+        rows: Int? = null,
+        cols: Int? = null,
+    ): JsonObject? {
         val body = buildJsonObject {
             if (!command.isNullOrBlank()) put("command", JsonPrimitive(command))
-            put("title", JsonPrimitive("手机终端"))
+            put("args", buildJsonArray { args.forEach { add(JsonPrimitive(it)) } })
             if (!cwd.isNullOrBlank()) put("cwd", JsonPrimitive(cwd))
-        }
-        return unwrapObject(post("/api/pty", body))?.let(::parsePty)
-    }
-
-    suspend fun ptyRemove(id: String) = delete("/api/pty/$id")
-
-    suspend fun ptyResize(id: String, rows: Int, cols: Int) {
-        val body = buildJsonObject {
-            put(
-                "size",
-                buildJsonObject {
+            put("title", JsonPrimitive(title))
+            put("env", buildJsonObject { env.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
+            if (rows != null && cols != null) {
+                put("size", buildJsonObject {
                     put("rows", JsonPrimitive(rows))
                     put("cols", JsonPrimitive(cols))
-                },
-            )
+                })
+            }
         }
-        // 这个接口只认 PUT；PATCH 会 404（之前 PTY 宽度一直没同步）
-        put("/api/pty/$id", body)
+        return unwrapObject(
+            post("/api/experimental/session/$sessionID/terminal", body, maxRetries = 0),
+        )
     }
 
-    /** 申请 PTY WebSocket 票据（服务端强制要求 x-opencode-ticket: 1）。 */
-    suspend fun ptyTicket(id: String): String? {
-        val req = request("/api/pty/$id/connect-token")
+    suspend fun persistentPty(ptyID: String): JsonObject? =
+        unwrapObject(get("/api/experimental/persistent-pty/${urlEncode(ptyID)}", maxRetries = 0))
+
+    suspend fun updatePersistentPty(
+        ptyID: String,
+        rows: Int? = null,
+        cols: Int? = null,
+        title: String? = null,
+        attachmentID: String? = null,
+    ): JsonObject? {
+        val body = buildJsonObject {
+            if (!attachmentID.isNullOrBlank()) put("attachmentID", JsonPrimitive(attachmentID))
+            if (rows != null && cols != null) {
+                put("size", buildJsonObject {
+                    put("rows", JsonPrimitive(rows))
+                    put("cols", JsonPrimitive(cols))
+                })
+            }
+            if (title != null) put("title", JsonPrimitive(title))
+        }
+        return unwrapObject(put("/api/experimental/persistent-pty/${urlEncode(ptyID)}", body))
+    }
+
+    suspend fun persistentPtySnapshot(ptyID: String): JsonObject? =
+        unwrapObject(get("/api/experimental/persistent-pty/${urlEncode(ptyID)}/snapshot", maxRetries = 0))
+
+    suspend fun removePersistentPty(ptyID: String) {
+        delete("/api/experimental/persistent-pty/${urlEncode(ptyID)}", maxRetries = 0)
+    }
+
+    suspend fun readPersistentPty(sessionID: String, lines: Int? = null): JsonObject? {
+        val q = encodeQuery(listOf("lines" to lines?.toString()))
+        return unwrapObject(get("/api/experimental/session/$sessionID/terminal/read$q", maxRetries = 0))
+    }
+
+    suspend fun persistentPtyTicket(ptyID: String): String? {
+        val req = request("/api/experimental/persistent-pty/${urlEncode(ptyID)}/connect-token")
             .header("x-opencode-ticket", "1")
             .post(JsonObject(emptyMap()).toString().toRequestBody("application/json".toMediaType()))
             .build()
         val resp = http.newCall(req).execute()
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
-            val o = json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject
-            o?.obj("data")?.str("ticket")
+            (json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject)
+                ?.obj("data")?.str("ticket")
         }
     }
 
-    fun ptySocket(id: String, ticket: String, listener: WebSocketListener): WebSocket {
+    fun persistentPtySocket(
+        ptyID: String,
+        ticket: String,
+        listener: WebSocketListener,
+        attachmentID: String? = null,
+        cursor: Int? = null,
+        role: String? = null,
+        takeover: Boolean? = null,
+        inputProtocol: Boolean = true,
+    ): WebSocket {
+        val params = mutableListOf("ticket" to ticket)
+        if (!attachmentID.isNullOrBlank()) params.add("attachment_id" to attachmentID)
+        if (cursor != null) params.add("cursor" to cursor.toString())
+        if (!role.isNullOrBlank()) params.add("role" to role)
+        if (takeover != null) params.add("takeover" to if (takeover) "true" else "false")
+        if (inputProtocol) params.add("input_protocol" to "1")
         val wsUrl = base.replaceFirst("http://", "ws://").replaceFirst("https://", "wss://") +
-            "/api/pty/$id/connect?ticket=" + urlEncode(ticket)
+            "/api/experimental/persistent-pty/${urlEncode(ptyID)}/connect" + encodeQuery(params)
         return http.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
     }
+
+    suspend fun persistentPtyHandoff(): JsonObject? =
+        unwrapObject(post("/api/experimental/persistent-pty/handoff"))
+
+    suspend fun shutdownPersistentPtys() {
+        post("/api/experimental/persistent-pty/shutdown")
+    }
+
+    // ---- 技能 / MCP / 插件 / Web 搜索 --------------------------------------
+
+    suspend fun skills(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/skill" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun skillFile(skillID: String, path: String, directory: String? = null): FsFile {
+        val encoded = path.split('/').joinToString("/") { urlEncode(it) }
+        val req = request("/api/experimental/skill/${urlEncode(skillID)}/file/$encoded" + locationQuery(directory)).get().build()
+        val resp = execute(req)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            FsFile(r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty(), r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    suspend fun mcpServers(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/mcp" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun mcpAdd(server: String, config: JsonElement, directory: String? = null) {
+        put(
+            "/api/experimental/mcp/${urlEncode(server)}" + locationQuery(directory),
+            buildJsonObject { put("config", config) },
+        )
+    }
+
+    suspend fun mcpRemove(server: String, directory: String? = null) {
+        delete("/api/experimental/mcp/${urlEncode(server)}" + locationQuery(directory))
+    }
+
+    suspend fun mcpConnect(server: String, directory: String? = null) {
+        post("/api/experimental/mcp/${urlEncode(server)}/connect" + locationQuery(directory))
+    }
+
+    suspend fun mcpDisconnect(server: String, directory: String? = null) {
+        post("/api/experimental/mcp/${urlEncode(server)}/disconnect" + locationQuery(directory))
+    }
+
+    suspend fun mcpResources(directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/mcp/resource" + locationQuery(directory)))
+
+    suspend fun mcpAppResource(
+        server: String,
+        sessionID: String,
+        uri: String,
+        directory: String? = null,
+    ): JsonObject? = unwrapObject(
+        post(
+            "/api/experimental/mcp/${urlEncode(server)}/app/resource" + locationQuery(directory),
+            buildJsonObject {
+                put("sessionID", JsonPrimitive(sessionID))
+                put("uri", JsonPrimitive(uri))
+            },
+        ),
+    )
+
+    suspend fun mcpAppCall(
+        server: String,
+        sessionID: String,
+        name: String,
+        arguments: JsonObject? = null,
+        directory: String? = null,
+    ): JsonObject? = unwrapObject(
+        post(
+            "/api/experimental/mcp/${urlEncode(server)}/app/call" + locationQuery(directory),
+            buildJsonObject {
+                put("sessionID", JsonPrimitive(sessionID))
+                put("name", JsonPrimitive(name))
+                if (arguments != null) put("arguments", arguments)
+            },
+        ),
+    )
+
+    suspend fun plugins(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/plugin" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun pluginGui(id: String, directory: String? = null): JsonObject? =
+        unwrapObject(
+            get(
+                "/api/plugin/gui" + encodeQuery(
+                    listOf("location[directory]" to directory, "id" to id),
+                ),
+            ),
+        )
+
+    suspend fun pluginCheck(target: String? = null, directory: String? = null): List<JsonObject> =
+        unwrapArray(
+            post(
+                "/api/plugin/check" + locationQuery(directory),
+                buildJsonObject { if (!target.isNullOrBlank()) put("target", JsonPrimitive(target)) },
+            ) ?: JsonObject(emptyMap()),
+        ).mapNotNull { it as? JsonObject }
+
+    suspend fun pluginUpdate(targets: List<String>, directory: String? = null) {
+        post(
+            "/api/plugin/update" + locationQuery(directory),
+            buildJsonObject { put("targets", buildJsonArray { targets.forEach { add(JsonPrimitive(it)) } }) },
+        )
+    }
+
+    suspend fun webSearchProviders(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/websearch/provider" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun webSearch(payload: JsonObject, directory: String? = null): JsonObject? =
+        unwrapObject(post("/api/websearch" + locationQuery(directory), payload))
+
+    // ---- 生成 / 语音（官方 generate API） -----------------------------------
+
+    suspend fun generateText(prompt: String, model: ModelRef? = null): String? {
+        val body = buildJsonObject {
+            put("prompt", JsonPrimitive(prompt))
+            if (model != null) put("model", model.toJson())
+        }
+        return unwrapObject(post("/api/experimental/generate/text", body))?.str("text")
+    }
+
+    suspend fun generateImage(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/generate/image", payload, timeoutMs = 5 * 60 * 1000L))
+
+    /** v2.6.3 新 API：TTS，返回音频字节 + 媒体类型。 */
+    suspend fun generateSpeech(payload: JsonObject): FsFile {
+        val req = request("/api/experimental/generate/speech")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        val resp = execute(req, timeoutMs = 5 * 60 * 1000L)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            FsFile(r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty(), r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    /** v2.6.3 新 API：音频转写。payload 形如 {model,audio:{data,mime,name?},language?,prompt?,timestamps?}。 */
+    suspend fun generateTranscription(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/generate/transcription", payload, timeoutMs = 5 * 60 * 1000L))
+
+    suspend fun generateVideo(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/generate/video", payload, timeoutMs = 2 * 60 * 1000L))
+
+    suspend fun generateVideoStatus(id: String): JsonObject? =
+        unwrapObject(get("/api/experimental/generate/video/${urlEncode(id)}"))
+
+    // ---- 自动化（官方 experimental/automation） ------------------------------
+
+    suspend fun automations(sessionID: String? = null, directory: String? = null): List<JsonObject> =
+        unwrapArray(
+            get("/api/experimental/automation" + encodeQuery(listOf("sessionID" to sessionID, "directory" to directory))),
+        ).mapNotNull { it as? JsonObject }
+
+    suspend fun automation(id: String): JsonObject? =
+        unwrapObject(get("/api/experimental/automation/${urlEncode(id)}"))
+
+    suspend fun createAutomation(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/automation", payload))
+
+    /** v2.6.3 新 API：原地修改自动化配置（PATCH）。 */
+    suspend fun updateAutomation(id: String, payload: JsonObject): JsonObject? =
+        unwrapObject(patch("/api/experimental/automation/${urlEncode(id)}", payload))
+
+    suspend fun pauseAutomation(id: String): JsonObject? =
+        unwrapObject(post("/api/experimental/automation/${urlEncode(id)}/pause"))
+
+    suspend fun resumeAutomation(id: String): JsonObject? =
+        unwrapObject(post("/api/experimental/automation/${urlEncode(id)}/resume"))
+
+    suspend fun runAutomation(id: String): JsonObject? =
+        unwrapObject(post("/api/experimental/automation/${urlEncode(id)}/run"))
+
+    suspend fun deleteAutomation(id: String) {
+        delete("/api/experimental/automation/${urlEncode(id)}")
+    }
+
+    // ---- Blob / 媒体 / 语音 -------------------------------------------------
+
+    suspend fun blobs(sessionID: String? = null, mime: String? = null, limit: Int? = null, cursor: String? = null): JsonObject? =
+        unwrapObject(
+            get(
+                "/api/experimental/blob" + encodeQuery(
+                    listOf("sessionID" to sessionID, "mime" to mime, "limit" to limit?.toString(), "cursor" to cursor),
+                ),
+            ),
+        )
+
+    suspend fun blob(id: String): JsonObject? =
+        unwrapObject(get("/api/experimental/blob/${urlEncode(id)}"))
+
+    suspend fun createBlob(
+        bytes: ByteArray,
+        mime: String,
+        sessionID: String? = null,
+        name: String? = null,
+    ): JsonObject? {
+        val q = encodeQuery(listOf("sessionID" to sessionID, "name" to name))
+        val req = request("/api/experimental/blob$q")
+            .post(bytes.toRequestBody(mime.toMediaType()))
+            .build()
+        val resp = execute(req, timeoutMs = 5 * 60 * 1000L)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            val text = r.body?.string().orEmpty()
+            if (text.isBlank()) null else unwrapObject(json.parseToJsonElement(text))
+        }
+    }
+
+    suspend fun updateBlob(id: String, name: String? = null, metadata: JsonObject? = null): JsonObject? =
+        unwrapObject(
+            patch(
+                "/api/experimental/blob/${urlEncode(id)}",
+                buildJsonObject {
+                    if (name != null) put("name", JsonPrimitive(name))
+                    if (metadata != null) put("metadata", metadata)
+                },
+            ),
+        )
+
+    suspend fun blobContent(id: String): FsFile {
+        val req = request("/api/experimental/blob/${urlEncode(id)}/content").get().build()
+        val resp = execute(req)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            FsFile(r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty(), r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    suspend fun deleteBlob(id: String) {
+        delete("/api/experimental/blob/${urlEncode(id)}")
+    }
+
+    // ---- 后台任务 / 通用 RPC ------------------------------------------------
+
+    suspend fun jobs(
+        sessionID: String? = null,
+        kind: String? = null,
+        status: String? = null,
+        descendants: Boolean? = null,
+    ): List<JsonObject> =
+        unwrapArray(
+            get(
+                "/api/experimental/job" + encodeQuery(
+                    listOf(
+                        "sessionID" to sessionID,
+                        "kind" to kind,
+                        "status" to status,
+                        "descendants" to descendants?.let { if (it) "true" else "false" },
+                    ),
+                ),
+            ),
+        ).mapNotNull { it as? JsonObject }
+
+    suspend fun cancelJob(id: String) {
+        post("/api/experimental/job/${urlEncode(id)}/cancel")
+    }
+
+    /** 通用插件 RPC（/api/rpc/:rpcID/:method）。 */
+    suspend fun rpcCall(
+        rpcID: String,
+        method: String,
+        input: JsonElement? = null,
+        directory: String? = null,
+    ): JsonObject? =
+        post(
+            "/api/rpc/${urlEncode(rpcID)}/${urlEncode(method)}" + locationQuery(directory),
+            buildJsonObject { if (input != null) put("input", input) },
+        ) as? JsonObject
+
+    // ---- 其余官方接口（按需直接透传，移动端暂未全部接 UI） ------------------
+
+    suspend fun references(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/reference" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun envSecrets(projectID: String? = null, scope: String? = null): List<JsonObject> =
+        unwrapArray(
+            get(
+                "/api/experimental/secret" + encodeQuery(
+                    listOf("projectID" to projectID, "scope" to scope),
+                ),
+            ),
+        ).mapNotNull { it as? JsonObject }
+
+    suspend fun setEnvSecret(payload: JsonObject): JsonObject? =
+        unwrapObject(put("/api/experimental/secret", payload))
+
+    suspend fun removeEnvSecret(name: String, scope: String, projectID: String? = null) {
+        delete(
+            "/api/experimental/secret" + encodeQuery(
+                listOf("name" to name, "scope" to scope, "projectID" to projectID),
+            ),
+        )
+    }
+
+    suspend fun migrationV1Status(): JsonObject? = get("/api/experimental/migration/v1") as? JsonObject
+
+    suspend fun debugHeapDump(directory: String? = null): JsonObject? =
+        unwrapObject(post("/api/debug/heap-dump" + encodeQuery(listOf("directory" to directory))))
+
+    suspend fun debugLocations(): List<JsonObject> =
+        unwrapArray(get("/api/debug/location")).mapNotNull { it as? JsonObject }
+
+    suspend fun debugEvictLocation(directory: String? = null) {
+        delete("/api/debug/location" + locationQuery(directory))
+    }
+
+    suspend fun machines(): List<JsonObject> =
+        unwrapArray(get("/api/experimental/machine")).mapNotNull { it as? JsonObject }
+
+    suspend fun addMachine(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/machine", payload))
+
+    suspend fun removeMachine(name: String) {
+        delete("/api/experimental/machine/${urlEncode(name)}")
+    }
+
+    suspend fun updateMachine(name: String, payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/machine/${urlEncode(name)}/update", payload))
+
+    suspend fun machineFileTicket(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/machine/file/ticket", payload))
+
+    suspend fun machineFileList(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/experimental/machine/file/list", payload))
+
+    suspend fun pushSettings(): JsonObject? =
+        unwrapObject(get("/api/experimental/push"))
+
+    suspend fun registerPushDevice(deviceID: String, payload: JsonObject): JsonObject? =
+        unwrapObject(put("/api/experimental/push/device/${urlEncode(deviceID)}", payload))
+
+    suspend fun removePushDevice(deviceID: String) {
+        delete("/api/experimental/push/device/${urlEncode(deviceID)}")
+    }
+
+    suspend fun updatePushDevice(deviceID: String, payload: JsonObject): JsonObject? =
+        unwrapObject(patch("/api/experimental/push/device/${urlEncode(deviceID)}", payload))
+
+    suspend fun setPushDeviceSession(deviceID: String, sessionID: String, payload: JsonObject): JsonObject? =
+        unwrapObject(put("/api/experimental/push/device/${urlEncode(deviceID)}/session/${urlEncode(sessionID)}", payload))
+
+    suspend fun removePushDeviceSession(deviceID: String, sessionID: String) {
+        delete("/api/experimental/push/device/${urlEncode(deviceID)}/session/${urlEncode(sessionID)}")
+    }
+
+    suspend fun setPushSession(sessionID: String, payload: JsonObject): JsonObject? =
+        unwrapObject(put("/api/experimental/push/session/${urlEncode(sessionID)}", payload))
+
+    suspend fun removePushSession(sessionID: String) {
+        delete("/api/experimental/push/session/${urlEncode(sessionID)}")
+    }
+
+    suspend fun setPushSettings(payload: JsonObject): JsonObject? =
+        unwrapObject(put("/api/experimental/push/settings", payload))
+
+    suspend fun spaceWrite(payload: JsonObject): JsonObject? =
+        post("/api/experimental/space/write", payload) as? JsonObject
+
+    suspend fun spaceSync(payload: JsonObject): JsonObject? =
+        post("/api/experimental/space/sync", payload) as? JsonObject
+
+    suspend fun spaceSubscribe(payload: JsonObject): JsonObject? =
+        post("/api/experimental/space/subscribe", payload) as? JsonObject
+
+    suspend fun spaceUnsubscribe(payload: JsonObject): JsonObject? =
+        post("/api/experimental/space/unsubscribe", payload) as? JsonObject
+
+    suspend fun spaceReset(payload: JsonObject): JsonObject? =
+        post("/api/experimental/space/reset", payload) as? JsonObject
+
+    suspend fun worktrees(projectID: String): List<JsonObject> =
+        unwrapArray(get("/api/worktree" + encodeQuery(listOf("projectID" to projectID)))).mapNotNull { it as? JsonObject }
+
+    suspend fun createWorktree(payload: JsonObject): JsonObject? =
+        unwrapObject(post("/api/worktree", payload))
+
+    suspend fun removeWorktree(payload: JsonObject) {
+        deleteJson("/api/worktree", payload)
+    }
+
+    suspend fun refreshWorktrees(projectID: String) {
+        post("/api/worktree/refresh", buildJsonObject { put("projectID", JsonPrimitive(projectID)) })
+    }
+
+    suspend fun artifactProviders(directory: String? = null): List<JsonObject> =
+        unwrapArray(get("/api/experimental/artifacts/providers" + locationQuery(directory))).mapNotNull { it as? JsonObject }
+
+    suspend fun artifacts(
+        directory: String? = null,
+        sessionID: String? = null,
+        provider: String? = null,
+    ): List<JsonObject> =
+        unwrapArray(
+            get(
+                "/api/experimental/artifacts" + encodeQuery(
+                    listOf(
+                        "location[directory]" to directory,
+                        "sessionID" to sessionID,
+                        "provider" to provider,
+                    ),
+                ),
+            ),
+        ).mapNotNull { it as? JsonObject }
+
+    suspend fun createArtifact(payload: JsonObject, directory: String? = null): JsonObject? =
+        unwrapObject(post("/api/experimental/artifacts" + locationQuery(directory), payload))
+
+    suspend fun artifact(id: String, directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/experimental/artifacts/${urlEncode(id)}" + locationQuery(directory)))
+
+    suspend fun updateArtifact(id: String, payload: JsonObject, directory: String? = null): JsonObject? =
+        unwrapObject(patch("/api/experimental/artifacts/${urlEncode(id)}" + locationQuery(directory), payload))
+
+    suspend fun deleteArtifact(id: String, directory: String? = null) {
+        delete("/api/experimental/artifacts/${urlEncode(id)}" + locationQuery(directory))
+    }
+
+    suspend fun artifactView(id: String, path: String, directory: String? = null): FsFile {
+        val encoded = path.split('/').joinToString("/") { urlEncode(it) }
+        val req = request("/api/experimental/artifacts/${urlEncode(id)}/view/$encoded" + locationQuery(directory)).get().build()
+        val resp = execute(req)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            FsFile(r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty(), r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    suspend fun generateDecisions(payload: JsonObject, directory: String? = null): JsonObject? =
+        unwrapObject(post("/api/experimental/generate/decisions" + locationQuery(directory), payload))
+
+    suspend fun mediaBytes(hash: String): FsFile {
+        val req = request("/api/experimental/media/${urlEncode(hash)}").get().build()
+        val resp = execute(req)
+        return resp.use { r ->
+            if (!r.isSuccessful) throw errorOf(r)
+            FsFile(r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty(), r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    suspend fun voiceModels(directory: String? = null): JsonObject? =
+        unwrapObject(get("/api/experimental/voice/models" + locationQuery(directory)))
+
+    suspend fun createVoiceSession(payload: JsonObject, directory: String? = null): JsonObject? =
+        unwrapObject(post("/api/experimental/voice/session" + locationQuery(directory), payload))
 
     // ---- 事件流（SSE） ------------------------------------------------------
 
@@ -899,6 +1948,14 @@ class OcClient(
     }
 
     suspend fun ping(): JsonElement = get("/api/info")
+
+    /** v2.6.3 新 API：为无项目会话创建持久 scratch 工作目录（需 no_project flag）。 */
+    suspend fun scratchLocation(): JsonObject? =
+        unwrapObject(post("/api/experimental/location/scratch"))
+
+    /** 生成一次性配对码（POST /api/pair）。 */
+    suspend fun createPairingCode(): JsonObject? =
+        unwrapObject(post("/api/pair"))
 
     companion object {
         private const val MAX_RETRIES = 3

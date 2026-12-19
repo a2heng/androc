@@ -1,35 +1,55 @@
 package com.a2heng.androc.ui.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -37,29 +57,61 @@ import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.SpecialPreview
 import com.a2heng.androc.ui.data.ZipItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.saket.telephoto.zoomable.rememberZoomableState
+import me.saket.telephoto.zoomable.zoomable
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
 // ---------------------------------------------------------------------------
-// 文件预览的唯一实现：聊天里的文件卡片、文件页、Markdown 里的文件引用都走这里。
-// 一次改（图片缩放、Markdown、媒体播放、二进制提示）到处生效。
-// 状态来自 AppModel.openFile()：先 openFile(path)，再渲染 FilePreviewContent()。
+// 文件/会话资产预览的唯一实现：聊天里的文件卡片、文件页、会话媒体面板、
+// Markdown 里的文件引用都走这里。
+// 状态来自 AppModel.openPreviewTarget：
+//   · openFile(path) / openSessionAsset(session, asset) → openPreview
+//   · 再渲染 FilePreviewContent（文件页 / 媒体页的 PreviewPage、聊天文件卡片）。
 // ---------------------------------------------------------------------------
 
-/** 文件内容预览骨架：加载中 / 媒体 / 图片 / 二进制 / Markdown / 纯文本。 */
+/** 文件内容预览骨架：加载中 / 失败重试 / 媒体 / 图片 / 二进制 / Markdown / 纯文本。 */
 @Composable
 fun FilePreviewContent(
     model: AppModel,
-    path: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    fullscreen: Boolean = false,
 ) {
+    val target = model.openPreviewTarget
+    val error = model.openFileError
     val mediaUri = model.openFileMediaUri
     val mediaKind = model.openFileMediaKind
     val special = model.openFileSpecial
+    val title = model.openFileTitle.ifBlank { target?.title ?: "" }
     when {
-        model.openFileLoading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            top.yukonga.miuix.kmp.basic.CircularProgressIndicator(Modifier.size(20.dp), progress = null, strokeWidth = 2.dp)
+        model.openFileLoading -> PreviewLoading(title, modifier)
+
+        error != null -> PreviewErrorView(error, onRetry = { model.retryOpenPreview() }, modifier)
+
+        target == null && special == null && mediaUri == null && model.openFileImage == null -> Box(
+            modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "未选择要预览的内容",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
 
         special is SpecialPreview.Pdf -> PdfPreview(special.file, modifier)
@@ -83,23 +135,60 @@ fun FilePreviewContent(
             MediaPreview(
                 uri = mediaUri,
                 kind = mediaKind,
-                title = path.substringAfterLast('/'),
+                title = title,
                 modifier = Modifier.fillMaxWidth(),
             )
-            FileMeta(model, mediaKind)
+            FileMeta(model, mediaKind, Modifier.padding(horizontal = 2.dp))
         }
 
-        model.openFileImage != null -> ClickableBitmap(
-            bitmap = model.openFileImage!!,
-            title = path.substringAfterLast('/'),
-            modifier = modifier.fillMaxSize(),
-        )
+        model.openFileImage != null -> {
+            val bitmap = model.openFileImage!!
+            if (fullscreen) {
+                Box(
+                    modifier.fillMaxSize().background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    key(bitmap) {
+                        val zoomState = rememberZoomableState()
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = title.ifBlank { "图片" },
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zoomable(zoomState),
+                        )
+                    }
+                    Text(
+                        "双指缩放 · 双击放大 · 拖动查看",
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                            .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            } else {
+                ClickableBitmap(
+                    bitmap = bitmap,
+                    title = title,
+                    modifier = modifier.fillMaxSize(),
+                )
+            }
+        }
 
-        model.openFileBinary -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        model.openFileBinary -> Box(
+            modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 model.openFileText,
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
             )
         }
 
@@ -108,49 +197,376 @@ fun FilePreviewContent(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
-            val baseDir = path.substringBeforeLast('/', "")
-            MarkdownText(
-                model.openFileText,
-                Modifier.fillMaxWidth(),
-                compact = compact,
-                onOpenPath = { ref -> model.openFile(resolveFileRef(ref, baseDir, model.homeDir)) },
-            )
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val baseDir = target?.baseDir?.takeIf { it.isNotBlank() }
+                ?: target?.path?.substringBeforeLast('/', "")
+                ?: ""
+            val pathChecker: suspend (String) -> Boolean = remember(model, baseDir) {
+                { raw -> model.pathExists(raw, baseDir) }
+            }
+            CompositionLocalProvider(
+                LocalMarkdownPathChecker provides pathChecker,
+            ) {
+                MarkdownText(
+                    model.openFileText,
+                    Modifier.fillMaxWidth(),
+                    compact = compact,
+                    onOpenPath = { ref ->
+                        scope.launch {
+                            openLocalPath(context, model, ref, baseDir, model.homeDir, target?.sessionID)
+                        }
+                    },
+                )
+            }
         }
 
-        else -> Box(
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+        else -> PlainTextPreview(
+            text = model.openFileText,
+            meta = previewMeta(model, "text"),
+            modifier = modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** 独立页/子页统一查看器：顶部返回 + 标题/目录 + 操作，正文 FilePreviewContent。 */
+@Composable
+fun PreviewPage(
+    model: AppModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val target = model.openPreviewTarget
+    val isFullscreenImage = model.openFileImage != null &&
+        !model.openFileLoading && model.openFileError == null
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FileMeta(model, "text")
+            IconButton(
+                onClick = onBack,
+                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                cornerRadius = 10.dp,
+                minHeight = 36.dp,
+                minWidth = 36.dp,
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Back,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    model.openFileText.take(120_000),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    model.openFileTitle.ifBlank { target?.title ?: "预览" },
+                    style = MiuixTheme.textStyles.body1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = model.openFileSubtitle
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            PreviewHeaderActions(model)
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (isFullscreenImage) Modifier
+                    else Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ),
+        ) {
+            FilePreviewContent(model, Modifier.fillMaxSize(), fullscreen = true)
+        }
+    }
+}
+
+/** 文件页 / 卡片 / 全屏弹层共用的头部操作：复制文本、保存图片、分享。 */
+@Composable
+fun PreviewHeaderActions(
+    model: AppModel,
+    tint: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+) {
+    val context = LocalContext.current
+    if (model.openFileError == null && !model.openFileLoading) {
+        val image = model.openFileImage
+        if (image != null) {
+            IconButton(
+                onClick = {
+                    val ok = saveImageToGallery(context, image, model.openFileTitle.ifBlank { "image" })
+                    Toast.makeText(
+                        context,
+                        if (ok) "已保存到相册 Pictures/Androc" else "保存失败",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.size(36.dp),
+                minHeight = 36.dp,
+                minWidth = 36.dp,
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Download,
+                    contentDescription = "保存图片",
+                    tint = tint,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
+        if (model.openFileText.isNotBlank()) {
+            IconButton(
+                onClick = {
+                    copyToClipboard(context, model.openFileText, model.openFileTitle.ifBlank { "预览内容" })
+                },
+                modifier = Modifier.size(36.dp),
+                minHeight = 36.dp,
+                minWidth = 36.dp,
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Copy,
+                    contentDescription = "复制文本",
+                    tint = tint,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
+        if (previewShareable(model)) {
+            IconButton(
+                onClick = { sharePreview(context, model) },
+                modifier = Modifier.size(36.dp),
+                minHeight = 36.dp,
+                minWidth = 36.dp,
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Share,
+                    contentDescription = "分享",
+                    tint = tint,
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
     }
 }
 
+private fun previewShareable(model: AppModel): Boolean {
+    val target = model.openPreviewTarget
+    return model.openFileImage != null ||
+        model.openFileMediaUri != null ||
+        model.openFileText.isNotBlank() ||
+        model.openFileSpecial is SpecialPreview.Pdf ||
+        model.openFileSpecial is SpecialPreview.Font ||
+        !target?.textHint.isNullOrBlank()
+}
+
+private fun sharePreview(context: Context, model: AppModel) {
+    val target = model.openPreviewTarget
+    val title = model.openFileTitle.ifBlank { target?.title.orEmpty() }.ifBlank { "preview" }
+    val mime = model.openFileMime.ifBlank { "application/octet-stream" }
+    when {
+        model.openFileImage != null -> shareImage(context, model.openFileImage!!, title)
+
+        model.openFileMediaUri != null -> {
+            val file = model.openFileMediaUri!!.path?.let(::File)
+            if (file != null && file.isFile) {
+                shareFile(context, file, mime, "分享")
+            } else {
+                Toast.makeText(context, "媒体缓存已失效，请重新打开", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        model.openFileSpecial is SpecialPreview.Pdf ->
+            shareFile(context, (model.openFileSpecial as SpecialPreview.Pdf).file, "application/pdf", "分享 PDF")
+
+        model.openFileSpecial is SpecialPreview.Font ->
+            shareFile(context, (model.openFileSpecial as SpecialPreview.Font).file, "font/ttf", "分享字体")
+
+        model.openFileText.isNotBlank() -> shareText(context, model.openFileText, title)
+
+        else -> Toast.makeText(context, "暂不支持分享此内容", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun copyToClipboard(context: Context, text: String, label: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun PreviewLoading(title: String, modifier: Modifier) {
+    Column(
+        modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(Modifier.size(22.dp), progress = null, strokeWidth = 2.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (title.isBlank()) "正在读取…" else "正在读取 $title…",
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun PreviewErrorView(error: String, onRetry: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Symbol(
+            MiuixIcons.Symbol.Error1,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.error,
+            modifier = Modifier.size(30.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("无法打开预览", style = MiuixTheme.textStyles.subtitle)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            error,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = onRetry,
+            colors = ButtonDefaults.buttonColors(),
+        ) {
+            Text("重试", style = MiuixTheme.textStyles.button)
+        }
+    }
+}
+
+/** 纯文本 / 代码：等宽、行号、换行切换、可选中复制。 */
+@Composable
+private fun PlainTextPreview(
+    text: String,
+    meta: String?,
+    modifier: Modifier = Modifier,
+) {
+    var wrap by remember { mutableStateOf(false) }
+    var numbers by remember { mutableStateOf(true) }
+    val display = remember(text, numbers) {
+        if (numbers) withLineNumbers(text) else text
+    }
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ToggleChip("换行", wrap) { wrap = !wrap }
+            ToggleChip("行号", numbers) { numbers = !numbers }
+            if (!meta.isNullOrBlank()) {
+                Text(
+                    meta,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Box(
+                    Modifier
+                        .then(if (!wrap) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        .padding(10.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            display,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            softWrap = wrap,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun withLineNumbers(text: String): String {
+    if (text.isEmpty()) return ""
+    val lines = text.split('\n')
+    val width = lines.size.toString().length.coerceAtLeast(2)
+    return lines.mapIndexed { index, line ->
+        "${(index + 1).toString().padStart(width)}  $line"
+    }.joinToString("\n")
+}
+
+@Composable
+private fun ToggleChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MiuixTheme.textStyles.footnote2,
+        color = if (active) MiuixTheme.colorScheme.onPrimary
+        else MiuixTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (active) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.secondaryContainer,
+            )
+            .clickableNoRipple(onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
 /** 统一的一行元信息：MIME · 大小。 */
 @Composable
-private fun FileMeta(model: AppModel, fallbackKind: String) {
-    val meta = listOfNotNull(
-        model.openFileMime.ifBlank { fallbackKind },
-        if (model.openFileBytesSize > 0L) "${model.openFileBytesSize / 1024} KB" else null,
-    ).joinToString(" · ")
-    if (meta.isBlank()) return
+private fun FileMeta(model: AppModel, fallbackKind: String, modifier: Modifier = Modifier) {
+    val meta = previewMeta(model, fallbackKind) ?: return
     Text(
         meta,
         style = MiuixTheme.textStyles.footnote2,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(vertical = 2.dp),
+        modifier = modifier.padding(vertical = 2.dp),
     )
 }
 
+private fun previewMeta(model: AppModel, fallbackKind: String): String? {
+    val parts = listOfNotNull(
+        model.openFileMime.ifBlank { fallbackKind }.takeIf { it.isNotBlank() },
+        if (model.openFileBytesSize > 0L) formatSize(model.openFileBytesSize) else null,
+    )
+    return parts.joinToString(" · ").takeIf { it.isNotBlank() }
+}
 
 private fun formatSize(bytes: Long): String = when {
     bytes < 0 -> ""
@@ -187,7 +603,7 @@ private fun PdfPreview(file: File, modifier: Modifier) {
     val loaded = pages
     if (loaded == null) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            top.yukonga.miuix.kmp.basic.CircularProgressIndicator(progress = null, size = 16.dp)
+            CircularProgressIndicator(progress = null, size = 16.dp)
         }
         return
     }
@@ -266,7 +682,7 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
             items(entries) { item ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         item.name,
@@ -274,7 +690,7 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!item.isDir) {
                         Text(
@@ -310,7 +726,7 @@ private fun ApkPreview(info: String, entries: List<ZipItem>, modifier: Modifier)
                     fontSize = 10.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

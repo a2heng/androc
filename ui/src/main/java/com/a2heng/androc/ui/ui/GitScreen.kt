@@ -81,7 +81,7 @@ fun GitScreen(
     val files = mergeGitFiles(model.gitStatus, model.gitDiffFiles)
     var diffPath by remember { mutableStateOf<String?>(null) }
     val localGit = model.localGitActive
-    var section by remember { mutableStateOf("changes") } // changes | history
+    var section by remember { mutableStateOf("changes") } // changes | history | branches (local only)
     var paneNonce by remember { mutableIntStateOf(0) }
     var repoDir by remember(directory) { mutableStateOf(directory) }
     LaunchedEffect(directory) { repoDir = directory }
@@ -110,6 +110,49 @@ fun GitScreen(
                 },
                 onMode = { model.loadGit(it) },
             )
+
+            if (!localGit && model.gitBranches.isNotEmpty()) {
+                val current = info.branch.current
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "分支",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    model.gitBranches.take(40).forEach { name ->
+                        val isCurrent = name == current
+                        Surface(
+                            color = if (isCurrent) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            else MiuixTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isCurrent) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurfaceSecondary,
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                if (isCurrent) "● $name" else name,
+                                style = MiuixTheme.textStyles.footnote2,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (model.gitBranches.size > 40) {
+                        Text(
+                            "+${model.gitBranches.size - 40}",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MiuixTheme.colorScheme.outline.copy(alpha = 0.2f))
+            }
 
             model.gitError?.let { err ->
                 Column(
@@ -212,28 +255,38 @@ fun GitScreen(
                 )
                 return@Column
             }
+            if (localGit && section == "branches") {
+                BranchesPane(
+                    directory = repoDir,
+                    nonce = paneNonce,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                return@Column
+            }
 
             HorizontalDivider(color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f))
 
             if (files.isEmpty() && !model.gitLoading) {
-                val msg = when (model.gitMode) {
-                    "committed" -> "上一次提交没有可显示的差异。"
-                    "branch" -> "与基线相比没有差异。"
-                    else -> "没有检测到未提交的变更。"
+                if (model.gitError == null) {
+                    val msg = when (model.gitMode) {
+                        "committed" -> "上一次提交没有可显示的差异。"
+                        "branch" -> "与基线相比没有差异。"
+                        else -> "没有检测到未提交的变更。"
+                    }
+                    EmptyState(
+                        msg,
+                        when (model.gitMode) {
+                            "committed" ->
+                                "「上一次提交」对比的是 HEAD~1 → HEAD。仓库只有 1 个提交、" +
+                                    "最近一次提交本身为空、或没有可用的 review base 时，这里都会为空；" +
+                                    "再提交一次后就能看到上一次的改动。"
+                            "branch" ->
+                                "「与基线相比」需要服务端能确定 review base（远端默认分支或 merge-base）。"
+                            else ->
+                                "「工作区」显示未提交的改动；工作区干净时这里就是空的。"
+                        },
+                    )
                 }
-                EmptyState(
-                    msg,
-                    when (model.gitMode) {
-                        "committed" ->
-                            "「上一次提交」对比的是 HEAD~1 → HEAD。仓库只有 1 个提交、" +
-                                "最近一次提交本身为空、或没有可用的 review base 时，这里都会为空；" +
-                                "再提交一次后就能看到上一次的改动。"
-                        "branch" ->
-                            "「与基线相比」需要服务端能确定 review base（远端默认分支或 merge-base）。"
-                        else ->
-                            "「工作区」显示未提交的改动；工作区干净时这里就是空的。"
-                    },
-                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -345,18 +398,28 @@ private fun GitHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 固定宽度：右侧摘要文字变化时不会把两个按钮挤得来回抖
-            Box(Modifier.tabRowWidth(2)) {
+            Box(Modifier.tabRowWidth(if (localGit) 3 else 2)) {
                 top.yukonga.miuix.kmp.basic.TabRowWithContour(
-                    modifier = Modifier.tabRowWidth(2),
-                    tabs = if (localGit) listOf("变更", "历史") else listOf("工作区", "上一次提交"),
+                    modifier = Modifier.tabRowWidth(if (localGit) 3 else 2),
+                    tabs = if (localGit) listOf("变更", "历史", "分支") else listOf("工作区", "上一次提交"),
                     selectedTabIndex = if (localGit) {
-                        if (section == "history") 1 else 0
+                        when (section) {
+                            "history" -> 1
+                            "branches" -> 2
+                            else -> 0
+                        }
                     } else {
                         if (mode == "committed") 1 else 0
                     },
                     onTabSelected = { index ->
                         if (localGit) {
-                            onSection(if (index == 0) "changes" else "history")
+                            onSection(
+                                when (index) {
+                                    0 -> "changes"
+                                    1 -> "history"
+                                    else -> "branches"
+                                },
+                            )
                         } else if (!loading) {
                             onMode(if (index == 0) "working" else "committed")
                         }

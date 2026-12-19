@@ -7,7 +7,6 @@ import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -16,6 +15,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +51,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -89,6 +94,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -137,6 +143,8 @@ import com.a2heng.androc.ui.data.Tokens
 import com.a2heng.androc.ui.data.formatCost
 import com.a2heng.androc.ui.data.formatTokens
 import com.a2heng.androc.ui.data.rateLabel
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -166,12 +174,14 @@ fun ChatScreen(
     // 思考详情：live 表示点的是底部流式区，内容要继续跟着 model.liveReasoning 更新
     var reasoningView by remember { mutableStateOf<ReasoningView?>(null) }
     var cardView by remember { mutableStateOf<CardView?>(null) }
-    var fileTarget by remember { mutableStateOf<String?>(null) }
-    // 文本里的路径 → 文件预览卡。支持 file://、~/、绝对路径，以及相对当前会话目录的路径。
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 文本里的路径/媒体链接：文件夹 → 文件页对应目录；文件 → 统一预览 Activity。
+    // 支持 file://、~/、绝对路径，以及相对当前会话目录的路径。
     val openPath: (String) -> Unit = { raw ->
-        val abs = resolveFileRef(raw, session.directory, model.homeDir)
-        fileTarget = abs
-        model.openFile(abs)
+        scope.launch {
+            openLocalPath(context, model, raw, session.directory, model.homeDir, session.id)
+        }
     }
 
     var showCommands by remember { mutableStateOf(false) }
@@ -198,7 +208,6 @@ fun ChatScreen(
     }
     val deviceCorner = rememberDeviceCornerRadius()
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     // 调试：拖动调整聊天内容宽度（dp），0 表示自适应屏幕；用于验证不同宽度下的分列
     var simWidth by rememberSaveable { mutableStateOf(0f) }
 
@@ -231,7 +240,6 @@ fun ChatScreen(
             atBottom || !model.sending -> frozenLive = null
         }
     }
-    val context = LocalContext.current
     val attachments = remember { mutableStateListOf<Attachment>() }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
@@ -254,10 +262,10 @@ fun ChatScreen(
     }
 
     LaunchedEffect(session.id) { model.loadMeta(session.directory) }
-    // 回合进行中每 8 秒和服务端对账一次：SSE 漏掉「本轮结束」时自动收尾，不用退出会话再进
+    // 回合进行中每 5 秒和服务端对账一次：SSE 漏掉「本轮结束」时自动收尾，不用退出会话再进
     LaunchedEffect(session.id, model.sending) {
         while (model.sending) {
-            kotlinx.coroutines.delay(8000)
+            kotlinx.coroutines.delay(5000)
             if (model.sending && model.inForeground) model.reconcileActiveState()
         }
     }
@@ -301,10 +309,9 @@ fun ChatScreen(
         if (isGoModel) model.loadGoUsage(session.directory)
     }
     val lastTokens = model.messages.lastOrNull { it.isAssistant && it.tokens != null }?.tokens
-    // 命中率用整个会话的累计口径（服务端 session.tokens 就是全会话汇总），
-    // 上下文占用仍然只看最近一步（context 是单次请求的窗口占用）。
+    // 命中率直接取服务端会话级汇总（与会话列表同源）；不再用本页消息临时拼一个数，
+    // 否则列表里已经是新值、底栏还停在旧口径。
     val aggregateTokens = session.tokens
-        ?: model.messages.mapNotNull { it.tokens }.reduceOrNull { a, b -> a.plus(b) }
     val contextLimit = effectiveModel?.let { model.contextLimits[it.id] } ?: 0L
     val contextUsed = (lastTokens?.input ?: 0L) + (lastTokens?.cacheRead ?: 0L) + (lastTokens?.cacheWrite ?: 0L)
     val contextPct = if (contextLimit > 0 && contextUsed > 0) {
@@ -504,6 +511,22 @@ fun ChatScreen(
                             }
                         }
                     }
+                    top.yukonga.miuix.kmp.basic.IconButton(
+                        onClick = {
+                            model.closeFile()
+                            com.a2heng.androc.ui.MediaActivity.start(context, session)
+                        },
+                        modifier = Modifier.size(36.dp),
+                        minHeight = 36.dp,
+                        minWidth = 36.dp,
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.Image,
+                            contentDescription = "会话媒体",
+                            modifier = Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
             }
             // 和列表顶栏一样，底下有一条分界线
@@ -585,7 +608,9 @@ fun ChatScreen(
                     onUsage = { showUsage = true },
                     contextPct = contextPct,
                     contextColor = contextColor,
-                    onContext = { model.loadContextUsage() },
+                    onContext = {
+                        com.a2heng.androc.ui.CacheActivity.start(context, session)
+                    },
                     onGit = {
                         model.closeGit()
                         com.a2heng.androc.ui.GitActivity.start(context, session.directory)
@@ -595,7 +620,7 @@ fun ChatScreen(
                     },
                     onFiles = {
                         model.closeGit()
-                        com.a2heng.androc.ui.FilesActivity.start(context, session.directory)
+                        com.a2heng.androc.ui.FilesActivity.start(context, session.directory, session.id)
                     },
                     onTerminal = {
                         model.closeGit()
@@ -968,19 +993,10 @@ fun ChatScreen(
         GoUsageSheet(model = model, onDismiss = { showUsage = false })
     }
 
-    model.contextUsage?.let { usage ->
-        ContextUsageDialog(
-            usage = usage,
-            raw = model.contextRaw,
-            rawLoading = model.contextRawLoading,
-            onLoadRaw = { model.loadContextRaw() },
-        ) { model.clearContextUsage() }
-    }
-
     pendingForms.firstOrNull()?.let { form ->
         FormDialog(
             form = form,
-            onDismiss = { model.dismissForm(form.id) },
+            onCancel = { reason -> model.cancelForm(form, reason) },
             onSubmit = { answer -> model.replyForm(form, answer) },
         )
     }
@@ -1047,7 +1063,11 @@ fun ChatScreen(
             title = { Text("停止当前任务？") },
             text = {
                 Text(
-                    "会中断这个会话正在进行的回答（等同于把运行中的任务停下来）。",
+                    if (model.queue.isNotEmpty()) {
+                        "会结束当前这一轮回答，并把 Pending 里的内容继续发上去。"
+                    } else {
+                        "会中断这个会话正在进行的回答（等同于把运行中的任务停下来）。"
+                    },
                     style = MiuixTheme.textStyles.footnote1,
                 )
             },
@@ -1086,12 +1106,6 @@ fun ChatScreen(
         )
     }
 
-    fileTarget?.let { path ->
-        DetailOverlay(onDismiss = { fileTarget = null; model.closeFile() }) { close ->
-            FilePreviewCard(model, path, close)
-        }
-    }
-
     // 详情卡每次重组都从最新消息里取，运行中的工具/思考在弹窗里也能继续更新
     val detailToolMsg = detailToolID?.let { id ->
         model.messages.firstOrNull { m -> m.parts.any { it is Part.Tool && it.toolID == id } }
@@ -1108,8 +1122,12 @@ fun ChatScreen(
     }
     val reasoningShown = reasoningView
 
+    val pathChecker: suspend (String) -> Boolean = remember(model, session.directory) {
+        { raw -> model.pathExists(raw, session.directory) }
+    }
     if (wide) {
         // 宽屏：详情做成右侧面板（聊天仍然可见），点另一张卡直接换内容
+        CompositionLocalProvider(LocalMarkdownPathChecker provides pathChecker) {
         detailTool?.let { tool ->
             SideDetailPane(onDismiss = { detailToolID = null }) { close ->
                 ToolDetailCard(
@@ -1134,7 +1152,9 @@ fun ChatScreen(
                 )
             }
         }
+        }
     } else {
+        CompositionLocalProvider(LocalMarkdownPathChecker provides pathChecker) {
         detailTool?.let { tool ->
             DetailOverlay(onDismiss = { detailToolID = null }) { close ->
                 ToolDetailCard(
@@ -1158,6 +1178,7 @@ fun ChatScreen(
                     markdown = card.markdown,
                 )
             }
+        }
         }
     }
 
@@ -1629,8 +1650,16 @@ private fun ChatStatusBar(
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusChip2("ctx", contextPct?.let { "${it.roundToInt()}%" } ?: "—", contextColor, onClick = onContext)
-        StatusChip2("命中", hitLabel, hitColor, onClick = onCache)
+        // 使用率 + 命中合成一个框：左边圆圈里直接显示上下文占用百分比，
+        // 右边上面写「命中」、下面显示命中率；两半分别可点，页面已经合并为同一张 Context 页。
+        ContextHitChip(
+            contextPct = contextPct,
+            contextColor = contextColor,
+            hitLabel = hitLabel,
+            hitColor = hitColor,
+            onContext = onContext,
+            onCache = onCache,
+        )
         DetailLevelChip(model)
         StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
         StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
@@ -1647,6 +1676,107 @@ private fun ChatStatusBar(
         }
     }
 
+}
+
+/**
+ * 底栏合并框：左边大圆圈里直接显示上下文占用百分比（进度环），
+ * 右边上方「命中」、下方命中率（按 rateColor 着色）。同一个外框，左右各自可点。
+ */
+@Composable
+private fun ContextHitChip(
+    contextPct: Double?,
+    contextColor: Color,
+    hitLabel: String,
+    hitColor: Color,
+    onContext: () -> Unit,
+    onCache: () -> Unit,
+) {
+    val outline = MiuixTheme.colorScheme.outline
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .heightIn(min = 34.dp)
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
+            .border(1.dp, outline, shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .clickableNoRipple(onContext)
+                .padding(start = 4.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 2.5.dp.toPx()
+                    val inset = stroke / 2f
+                    drawArc(
+                        color = outline.copy(alpha = 0.35f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                    val sweep = ((contextPct ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat() * 360f
+                    if (sweep > 0f) {
+                        drawArc(
+                            color = contextColor,
+                            startAngle = -90f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                }
+                Text(
+                    contextPct?.let { "${it.roundToInt()}%" } ?: "—",
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contextColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(18.dp)
+                .background(outline.copy(alpha = 0.55f)),
+        )
+        Column(
+            Modifier
+                .clickableNoRipple(onCache)
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                "命中",
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                hitLabel,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = hitColor,
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 @Composable
@@ -2315,62 +2445,269 @@ private fun allCommands(model: AppModel): List<CommandInfo> =
 // 表单（opencode 的 question / 结构化输入）
 // ---------------------------------------------------------------------------
 
+private data class FormFieldValue(val value: JsonElement? = null, val error: String? = null)
+
+private data class FormEvaluation(
+    val answer: Map<String, JsonElement>,
+    val visible: List<FormField>,
+    val error: String? = null,
+)
+
+private fun formDefaultValue(field: FormField): JsonElement? = when (field.type) {
+    "boolean" -> field.defaultBool?.let { JsonPrimitive(it) }
+    "multiselect" -> field.defaultList.takeIf { it.isNotEmpty() }
+        ?.let { list -> JsonArray(list.map { JsonPrimitive(it) }) }
+    "number" -> field.defaultText?.trim()?.toDoubleOrNull()?.let { JsonPrimitive(it) }
+    "integer" -> field.defaultText?.trim()?.toLongOrNull()?.let { JsonPrimitive(it) }
+    "external" -> null
+    else -> field.defaultText?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) }
+}
+
+private fun computeFormFieldValue(
+    field: FormField,
+    values: Map<String, String>,
+    bools: Map<String, Boolean>,
+    multis: Map<String, Set<String>>,
+    validate: Boolean,
+): FormFieldValue {
+    val title = field.title.ifBlank { field.key }
+    return when (field.type) {
+        "boolean" -> FormFieldValue(JsonPrimitive(bools[field.key] ?: field.defaultBool ?: false))
+        "multiselect" -> {
+            val selected = multis[field.key] ?: field.defaultList.toSet()
+            when {
+                selected.isEmpty() && field.required && validate ->
+                    FormFieldValue(error = "请选择：$title")
+                selected.isEmpty() -> FormFieldValue()
+                else -> FormFieldValue(JsonArray(selected.map { JsonPrimitive(it) }))
+            }
+        }
+        "external" -> FormFieldValue(JsonPrimitive(true))
+        "number", "integer" -> {
+            val raw = (values[field.key] ?: field.defaultText.orEmpty()).trim()
+            if (raw.isEmpty()) {
+                if (field.required && validate) FormFieldValue(error = "请填写：$title")
+                else FormFieldValue()
+            } else {
+                val numeric: JsonElement? = if (field.type == "integer") {
+                    raw.toLongOrNull()?.let { JsonPrimitive(it) }
+                } else {
+                    raw.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { JsonPrimitive(it) }
+                }
+                if (numeric == null) {
+                    if (validate) FormFieldValue(error = "请输入有效数字：$title") else FormFieldValue()
+                } else {
+                    FormFieldValue(numeric)
+                }
+            }
+        }
+        else -> {
+            val chosen = multis[field.key]?.firstOrNull()
+            val raw = (chosen ?: values[field.key] ?: field.defaultText.orEmpty()).trim()
+            when {
+                raw.isEmpty() && field.required && validate -> FormFieldValue(error = "请填写：$title")
+                raw.isEmpty() -> FormFieldValue()
+                else -> FormFieldValue(JsonPrimitive(raw))
+            }
+        }
+    }
+}
+
+/** 比较 when 条件：多选是“包含”，数字按数值比较，布尔/字符串按文本比较。 */
+private fun formValueMatches(actual: JsonElement, expected: String): Boolean = when (actual) {
+    is JsonArray -> actual.any { formValueMatches(it, expected) }
+    is JsonPrimitive -> {
+        if (actual.isString) {
+            actual.content == expected
+        } else {
+            val a = actual.content.toDoubleOrNull()
+            val e = expected.toDoubleOrNull()
+            if (a != null && e != null) a == e else actual.content == expected
+        }
+    }
+    else -> false
+}
+
+/** 按官方 Form 语义顺序求值：when 条件只看前面已求值的字段；hidden 用默认值但不展示。 */
+private fun evaluateForm(
+    form: FormInfo,
+    values: Map<String, String>,
+    bools: Map<String, Boolean>,
+    multis: Map<String, Set<String>>,
+    externalOpened: Map<String, Boolean>,
+    validate: Boolean,
+): FormEvaluation {
+    val answer = linkedMapOf<String, JsonElement>()
+    val visible = mutableListOf<FormField>()
+    var firstError: String? = null
+    for (field in form.fields) {
+        if (field.type != "external" && field.whenConditions.isNotEmpty()) {
+            val active = field.whenConditions.all { cond ->
+                val actual = answer[cond.key] ?: return@all false
+                val hit = formValueMatches(actual, cond.value)
+                if (cond.op == "neq") !hit else hit
+            }
+            if (!active) continue
+        }
+        if (field.type == "external") {
+            if (field.hidden) continue
+            visible += field
+            answer[field.key] = JsonPrimitive(true)
+            if (validate && externalOpened[field.key] != true) {
+                firstError = firstError ?: "请先打开并确认链接：${field.title.ifBlank { field.key }}"
+            }
+            continue
+        }
+        if (field.hidden) {
+            formDefaultValue(field)?.let { answer[field.key] = it }
+            continue
+        }
+        visible += field
+        val computed = computeFormFieldValue(field, values, bools, multis, validate)
+        if (computed.error != null && firstError == null) firstError = computed.error
+        if (computed.value != null) answer[field.key] = computed.value
+    }
+    return FormEvaluation(answer, visible, firstError)
+}
+
 @Composable
-private fun FormDialog(form: FormInfo, onDismiss: () -> Unit, onSubmit: (JsonObject) -> Unit) {
+private fun FormDialog(
+    form: FormInfo,
+    onCancel: (String?) -> Unit,
+    onSubmit: (JsonObject) -> Unit,
+) {
     val values = remember(form.id) { mutableStateMapOf<String, String>() }
     val bools = remember(form.id) { mutableStateMapOf<String, Boolean>() }
     val multis = remember(form.id) { mutableStateMapOf<String, Set<String>>() }
+    val externalOpened = remember(form.id) { mutableStateMapOf<String, Boolean>() }
+    var confirmCancel by remember(form.id) { mutableStateOf(false) }
+    var cancelReason by remember(form.id) { mutableStateOf("") }
+    var formError by remember(form.id) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
+    if (confirmCancel) {
+        AppDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text("取消这个表单？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "可以填写原因告诉调用方（可选）。取消后这个表单不会再回来。",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MiuixTheme.colorScheme.surface)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        if (cancelReason.isEmpty()) {
+                            Text(
+                                "取消原因（可选）",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                            )
+                        }
+                        BasicTextField(
+                            value = cancelReason,
+                            onValueChange = { cancelReason = it },
+                            textStyle = MiuixTheme.textStyles.footnote1.copy(
+                                color = MiuixTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                        confirmCancel = false
+                        onCancel(cancelReason.trim().takeIf { it.isNotBlank() })
+                    },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) { Text("确认取消", style = MiuixTheme.textStyles.button) }
+            },
+            dismissButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { confirmCancel = false },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) { Text("返回表单", style = MiuixTheme.textStyles.button) }
+            },
+        )
+        return
+    }
+
+    val evaluation = evaluateForm(form, values, bools, multis, externalOpened, validate = false)
     AppDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { confirmCancel = true },
         title = { Text(form.title) },
         text = {
             // AppDialog 的内容区本身已经 verticalScroll；再套一层会拿到无限高度约束并闪退。
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                form.fields.forEach { field ->
-                    FieldEditor(field, values, bools, multis)
+                evaluation.visible.forEach { field ->
+                    FieldEditor(
+                        field = field,
+                        values = values,
+                        bools = bools,
+                        multis = multis,
+                        externalOpened = externalOpened[field.key] == true,
+                        onOpenExternal = {
+                            externalOpened[field.key] = true
+                            if (field.externalUrl.isNotBlank()) {
+                                try {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            Uri.parse(field.externalUrl),
+                                        ),
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                    )
+                }
+                formError?.let {
+                    Text(
+                        it,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.error,
+                    )
                 }
             }
         },
         confirmButton = {
             top.yukonga.miuix.kmp.basic.Button(
                 onClick = {
-                val answer = buildJsonObject {
-                    form.fields.forEach { f ->
-                        when (f.type) {
-                            "boolean" -> put(f.key, JsonPrimitive(bools[f.key] ?: f.defaultBool ?: false))
-                            "multiselect" -> put(
-                                f.key,
-                                buildJsonArray {
-                                    (multis[f.key] ?: emptySet()).forEach { add(JsonPrimitive(it)) }
-                                },
-                            )
-                            "integer" -> values[f.key]?.toLongOrNull()?.let { put(f.key, JsonPrimitive(it)) }
-                            "number" -> values[f.key]?.toDoubleOrNull()?.let { put(f.key, JsonPrimitive(it)) }
-                            else -> {
-                                // 选了选项就用选项，否则用自定义输入
-                                val chosen = multis[f.key]?.firstOrNull()
-                                put(f.key, JsonPrimitive(chosen ?: values[f.key] ?: ""))
-                            }
-                        }
+                    val checked = evaluateForm(form, values, bools, multis, externalOpened, validate = true)
+                    if (checked.error != null) {
+                        formError = checked.error
+                        return@Button
                     }
-                }
-                onSubmit(answer)
-            }, colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()) { Text("提交") }
+                    formError = null
+                    onSubmit(buildJsonObject {
+                        checked.answer.forEach { (k, v) -> put(k, v) }
+                    })
+                },
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+            ) { Text("提交") }
         },
-        dismissButton = { top.yukonga.miuix.kmp.basic.Button(
-            onClick = {
-            onDismiss()
-            },
-            modifier = Modifier,
-            enabled = true,
-            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
-        ) {
-            top.yukonga.miuix.kmp.basic.Text(
-                text = "取消",
-                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-            )
-        } },
+        dismissButton = {
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = { confirmCancel = true },
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = "取消",
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
+                )
+            }
+        },
     )
 }
 
@@ -2380,6 +2717,8 @@ private fun FieldEditor(
     values: MutableMap<String, String>,
     bools: MutableMap<String, Boolean>,
     multis: MutableMap<String, Set<String>>,
+    externalOpened: Boolean = false,
+    onOpenExternal: () -> Unit = {},
 ) {
     Column {
         Text(
@@ -2461,6 +2800,13 @@ private fun FieldEditor(
                     },
                     useLabelAsPlaceholder = true,
                     interactionSource = interaction,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = when (field.format) {
+                            "email" -> androidx.compose.ui.text.input.KeyboardType.Email
+                            "uri" -> androidx.compose.ui.text.input.KeyboardType.Uri
+                            else -> androidx.compose.ui.text.input.KeyboardType.Text
+                        },
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(
                         maxHeightInLines = 4,
@@ -2468,6 +2814,28 @@ private fun FieldEditor(
                 )
             }
             "multiselect" -> OptionChips(field, multis, values)
+            "external" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (field.externalUrl.isNotBlank()) {
+                    Text(
+                        field.externalUrl,
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontFamily = FontFamily.Monospace,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = onOpenExternal,
+                    colors = if (externalOpened) {
+                        top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors()
+                    } else {
+                        top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()
+                    },
+                ) {
+                    Text(if (externalOpened) "已打开链接" else "打开链接", style = MiuixTheme.textStyles.button)
+                }
+            }
             else -> {
                 val numberValue = values[field.key] ?: field.defaultText ?: ""
                 val numberState = androidx.compose.foundation.text.input.rememberTextFieldState(numberValue)
@@ -2504,9 +2872,12 @@ private fun OptionChips(
     onPicked: () -> Unit = {},
 ) {
     // 用不可变 Set 放在 state map 里：每次点击整体替换，避免 list 变异不触发重组 / 状态错乱
-    val selected = multis[field.key] ?: emptySet()
-    val primary = MiuixTheme.colorScheme.primary
     val isMulti = field.type == "multiselect"
+    val selected = multis[field.key] ?: when {
+        isMulti -> field.defaultList.toSet()
+        else -> field.options.firstOrNull { it.value == field.defaultText }?.let { setOf(it.value) }.orEmpty()
+    }
+    val primary = MiuixTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
         field.options.forEach { option ->
             val isSelected = option.value in selected
