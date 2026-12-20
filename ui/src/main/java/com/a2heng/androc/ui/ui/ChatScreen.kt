@@ -1136,6 +1136,7 @@ fun ChatScreen(
                     close,
                     openPath,
                     rate = detailToolMsg?.tokens?.hitRate,
+                    model = model,
                 )
             }
         }
@@ -1163,6 +1164,7 @@ fun ChatScreen(
                     close,
                     openPath,
                     rate = detailToolMsg?.tokens?.hitRate,
+                    model = model,
                 )
             }
         }

@@ -832,7 +832,7 @@ private fun SessionRow(
                 style = if (narrow) MiuixTheme.textStyles.footnote1
                 else MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                fontSize = if (narrow) 11.5.sp else 15.5.sp,
+                fontSize = if (narrow) AndrocTextSize.Detail else 15.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -846,7 +846,7 @@ private fun SessionRow(
                     add(formatRelative(session.updated))
                 }.joinToString("  ·  "),
                 style = MiuixTheme.textStyles.footnote2,
-                fontSize = if (narrow) 9.sp else 12.sp,
+                fontSize = if (narrow) AndrocTextSize.Badge else 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

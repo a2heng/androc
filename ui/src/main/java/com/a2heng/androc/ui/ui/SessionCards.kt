@@ -112,12 +112,12 @@ private fun ControlCard(
                 .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
+            Text(label, fontSize = AndrocTextSize.Badge, lineHeight = AndrocTextSize.BadgeLineHeight, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
             Spacer(Modifier.width(4.dp))
             Text(
                 value,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
+                fontSize = AndrocTextSize.DetailMeta,
+                lineHeight = AndrocTextSize.MetaLineHeight,
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.primary,
                 maxLines = 1,
@@ -149,8 +149,8 @@ private fun ControlCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     label,
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
+                    fontSize = AndrocTextSize.Badge,
+                    lineHeight = AndrocTextSize.BadgeLineHeight,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
@@ -158,8 +158,8 @@ private fun ControlCard(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         hint,
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
+                        fontSize = AndrocTextSize.Badge,
+                        lineHeight = AndrocTextSize.BadgeLineHeight,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                         maxLines = 1,
                     )
@@ -167,8 +167,8 @@ private fun ControlCard(
             }
             Text(
                 value,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
+                fontSize = AndrocTextSize.DetailMeta,
+                lineHeight = AndrocTextSize.MetaLineHeight,
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.primary,
                 maxLines = 1,

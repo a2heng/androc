@@ -41,6 +41,7 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -170,17 +171,20 @@ private fun CompactPartChip(
     diff: Boolean = false,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    actionColor: Color? = null,
+    actionContentColor: Color? = null,
+    actionBorder: BorderStroke? = null,
     /** 长按分享的正文（完整输入/输出，不是卡片里的预览）；图片卡直接分享图片。 */
     shareText: String? = null,
     shareName: String = "card",
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    // 行距放大：标题和正文都比原来大一号
-    val lineStep = 18.dp
-    // 图标占两行高，但视觉尺寸收紧一点，左右留白也更紧凑
-    val iconSize = 26.dp
-    val textStart = 34.dp
+    // 行距加大：标题和正文都比原来大一号，整张胶囊随之变高
+    val lineStep = AndrocTextSize.CardLineStep
+    // 图标占两行高，随行高一起放大
+    val iconSize = 28.dp
+    val textStart = 36.dp
     // 卡片内左右留白：和用户消息气泡一致（13dp）
     val bodyPad = 13.dp
     // 头部行数由档位决定：即使内容还没到，也按约定行数留出位置并画横线，
@@ -279,7 +283,7 @@ private fun CompactPartChip(
                                 .fillMaxWidth()
                                 .padding(start = textStart - bodyPad)
                                 .height(dividerHeight)
-                                .background(MiuixTheme.colorScheme.outline)
+                                .background(AndrocColor.CapsuleDivider)
                         )
                     }
                     if (image != null) {
@@ -328,12 +332,12 @@ private fun CompactPartChip(
                     }
             }
         }
-        // 图标占左侧两行：在两行里垂直居中（(2×18−26)/2 = 5dp），不要贴着顶。
+        // 图标占左侧两行：在两行里垂直居中（(2×21−28)/2 = 7dp），不要贴着顶。
         // 命中率色点挂在图标右下角，和图标一起构成左侧的平衡。
         Box(
             Modifier
                 .align(Alignment.TopStart)
-                .padding(top = 5.dp, start = 2.dp)
+                .padding(top = 7.dp, start = 2.dp)
                 .size(iconSize)
                 // 命中率色点直接画在图标右下角，不再多一个布局节点
                 .then(
@@ -347,24 +351,33 @@ private fun CompactPartChip(
         ) {
             Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
         }
-        // 运行中的 shell：右下角一块角标（不是胶囊）。
-        // 就是一个长方形，只有**对角**两个角是同样的圆角：左上 10dp、右下 10dp（跟卡片一致），
-        // 另外两角是直角 —— 上边一条横线，右边贴着卡片边。
-        if (actionLabel != null && onAction != null) {
+        // 前台运行中的 shell：右下角「置于后台」按钮；
+        // 已被移到后台：同一块角标显示运行状态（后台运行/后台完成），统一使用主题色。
+        // 形状只有对角两个角是圆角：左上 16dp、右下 16dp（跟卡片一致），另外两角是直角。
+        if (actionLabel != null) {
             Surface(
-                color = MiuixTheme.colorScheme.primary,
-                contentColor = MiuixTheme.colorScheme.onPrimary,
+                color = actionColor ?: MiuixTheme.colorScheme.primary,
+                contentColor = actionContentColor ?: MiuixTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(topStart = 16.dp, bottomEnd = 16.dp),
+                border = actionBorder,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .clickableNoRipple(onAction),
+                    .then(
+                        if (onAction != null) Modifier.clickableNoRipple(onAction) else Modifier,
+                    ),
             ) {
-                Text(
-                    actionLabel,
-                    style = MiuixTheme.textStyles.footnote2,
-                    fontSize = 9.sp,
-                    modifier = Modifier.padding(start = 8.dp, end = 6.dp, top = 1.dp, bottom = 2.dp),
-                )
+                Box(
+                    Modifier.height(lineStep).padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        actionLabel,
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontSize = AndrocTextSize.CardBadge,
+                        lineHeight = AndrocTextSize.CardBadgeLineHeight,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -433,7 +446,7 @@ private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, 
         Text(
             lines.joinToString("\n") { it.text },
             style = style,
-            fontSize = if (title) 14.sp else 12.5.sp,
+            fontSize = if (title) AndrocTextSize.CardTitle else AndrocTextSize.CardBody,
             fontWeight = if (title) FontWeight.SemiBold else FontWeight.Normal,
             lineHeight = step,
             color = colors.first(),
@@ -451,7 +464,7 @@ private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, 
                 withStyle(
                     SpanStyle(
                         color = colors[index],
-                        fontSize = if (line.title) 14.sp else 12.5.sp,
+                        fontSize = if (line.title) AndrocTextSize.CardTitle else AndrocTextSize.CardBody,
                         fontWeight = if (line.title) FontWeight.SemiBold else FontWeight.Normal,
                     ),
                 ) { append(line.text) }
@@ -461,7 +474,7 @@ private fun ClipPreviewGroup(lines: List<CardLine>, lineStep: Dp, startPad: Dp, 
     Text(
         annotated,
         style = style,
-        fontSize = 12.5.sp,
+        fontSize = AndrocTextSize.CardBody,
         lineHeight = step,
         maxLines = lines.size,
         softWrap = false,
@@ -604,7 +617,7 @@ internal fun ReasoningBlock(
                         text,
                         style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
+                        fontSize = AndrocTextSize.DetailMeta,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -643,7 +656,7 @@ internal fun ShellBlock(
             text,
             style = MiuixTheme.textStyles.footnote2,
             fontFamily = FontFamily.Monospace,
-            fontSize = 10.5.sp,
+            fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
@@ -803,11 +816,27 @@ internal fun ToolBlock(
     baseDir: String = "",
     onBackground: () -> Unit = {},
     onOpenFile: ((String) -> Unit)? = null,
+    model: AppModel,
 ) {
     val context = LocalContext.current
     val hasDiff = part.diff.isNotBlank()
     val cleanPatch = if (hasDiff) cleanDiff(part.diff) else ""
-    val hasOutput = part.output.isNotBlank()
+    val nameLower = part.name.lowercase()
+    val isShellTool = nameLower in ShellTools
+    val backgroundShellID = if (isShellTool && part.isBackgroundShell) part.shellID else null
+    val backgroundState = backgroundShellID?.let { model.backgroundShellStates[it] }
+    LaunchedEffect(backgroundShellID) {
+        if (backgroundShellID != null) model.watchBackgroundShell(backgroundShellID)
+    }
+    val backgroundDone = backgroundShellID != null && backgroundState?.done == true
+    val backgroundRunning = backgroundShellID != null && !backgroundDone
+    // 后台 shell 的输出只取真实命令输出；工具结果里的 "Command moved to the background…" 只是提示，不展示。
+    val shownOutput = if (backgroundShellID != null) {
+        backgroundState?.output?.trim().orEmpty()
+    } else {
+        part.output.trim()
+    }
+    val hasOutput = shownOutput.isNotBlank()
     val hasImages = part.images.isNotEmpty()
     val hasError = part.error.isNotBlank()
     val statusColor = when (part.status) {
@@ -816,20 +845,69 @@ internal fun ToolBlock(
         "running" -> Sky
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
-    val nameLower = part.name.lowercase()
     // 图标颜色：普通工具/思考统一用中性灰，运行中的 shell 主题色，错误红
     val iconTint = when {
         part.status == "error" || part.status == "failed" -> MiuixTheme.colorScheme.error
-        nameLower in ShellTools && part.status == "running" ->
+        isShellTool && part.status == "running" ->
             MiuixTheme.colorScheme.primary
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
-    val runningShell = nameLower in ShellTools && part.status == "running"
+    val runningShell = isShellTool && part.status == "running"
     var backgrounded by remember(part.toolID) { mutableStateOf(false) }
+    var confirmBackground by remember(part.toolID) { mutableStateOf(false) }
+    if (confirmBackground) {
+        AppDialog(
+            onDismissRequest = { confirmBackground = false },
+            title = {
+                Text(
+                    "置于后台",
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    "这条命令还在运行。置于后台后会继续执行，可以在聊天卡片或后台 shell 胶囊里查看输出，不会停止命令。",
+                    style = MiuixTheme.textStyles.footnote1,
+                )
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                        confirmBackground = false
+                        backgrounded = true
+                        onBackground()
+                    },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
+                        contentColor = MiuixTheme.colorScheme.primary,
+                    ),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "置于后台",
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+            },
+            dismissButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { confirmBackground = false },
+                    modifier = Modifier,
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = "取消",
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+            },
+        )
+    }
     // 适中模式 Shell 正文共用 4 行：命令最多 2 行，输出拿走剩下的（1 行命令 → 3 行输出）
     var shellCmdLines by remember(part.toolID) { mutableStateOf(2) }
 
-    val isShellTool = nameLower in ShellTools
     val isEditTool = part.name in EditTools
     val isWriteTool = part.name == "write"
     val isReadTool = nameLower == "read"
@@ -848,7 +926,7 @@ internal fun ToolBlock(
     if (detail == "compact" || detail == "full" || detail == "expanded") {
         // 第一行：名称 + 关键参数；小 1 行预览，中/大 3 行预览（合计四行）
         val preview = (when {
-            isShellTool -> part.output.trim()
+            isShellTool -> shownOutput
             isEditTool -> cleanPatch.lineSequence()
                 .filter { it.startsWith("+") || it.startsWith("-") }
                 .joinToString("\n")
@@ -883,18 +961,43 @@ internal fun ToolBlock(
             // 第一行就是命令行本身；**内容没到就什么都不显示**，不要拿工具名兜底
             // （之前会先闪一下 "shell" 再被真实命令顶掉）
             val shellHead = part.input.trim().take(600)
+            val backgroundLabel = when {
+                backgroundShellID == null -> null
+                backgroundDone -> "后台完成"
+                backgroundRunning -> "后台运行"
+                else -> null
+            }
+            val shellActionLabel = when {
+                runningShell -> "正在运行"
+                else -> backgroundLabel
+            }
+            val shellAction = if (runningShell) ({ confirmBackground = true }) else null
+            val shellActionColor = when {
+                backgroundShellID == null -> null
+                backgroundDone -> AndrocColor.StatusSuccess
+                else -> AndrocColor.StatusWarning
+            }
+            val shellActionContentColor = when {
+                backgroundShellID == null -> null
+                else -> AndrocColor.OnStatusBadge
+            }
+            val shellActionBorder: BorderStroke? = null
+            val shellShareStatus = if (backgroundLabel != null) backgroundLabel else part.status
             CompactPartChip(
                 toolIcon(part.name),
-                part.output.trim().take(1200),
+                shownOutput.take(1200),
                 iconTint,
                 rate = rate,
-                highlight = part.status == "running",
+                highlight = runningShell,
                 previewLines = outLines,
                 head = shellHead,
                 headLines = headLines,
-                actionLabel = if (part.status == "running") "后台运行" else null,
-                onAction = if (part.status == "running") onBackground else null,
-                shareText = cardShareText(part.name, part.status, input = part.input, output = part.output),
+                actionLabel = shellActionLabel,
+                onAction = shellAction,
+                actionColor = shellActionColor,
+                actionContentColor = shellActionContentColor,
+                actionBorder = shellActionBorder,
+                shareText = cardShareText(part.name, shellShareStatus, input = part.input, output = shownOutput),
                 shareName = "shell",
             ) { onOpen(part) }
         } else if (isEditTool) {
@@ -994,7 +1097,7 @@ internal fun ToolBlock(
                     summary,
                     style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1003,16 +1106,22 @@ internal fun ToolBlock(
                 if (runningShell && !backgrounded) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "后台",
+                        "正在运行",
                         style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clickableNoRipple {
-                                backgrounded = true
-                                onBackground()
-                            }
+                            .clickableNoRipple { confirmBackground = true }
                             .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                } else if (backgroundShellID != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (backgroundDone) "后台完成" else "后台运行",
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (backgroundDone) AndrocColor.StatusSuccess else AndrocColor.StatusWarning,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                 }
                 if (rate != null) {
@@ -1039,7 +1148,7 @@ internal fun ToolBlock(
                     )
                 }
                 Spacer(Modifier.width(4.dp))
-                ActionChip("复制") { copyToClipboard(context, toolCopyText(part)) }
+                ActionChip("复制") { copyToClipboard(context, toolCopyText(part, shownOutput)) }
             }
             if (subtitle.isNotBlank()) {
                 val canOpenFile = (isReadTool || isEditTool || isWriteTool) &&
@@ -1048,7 +1157,7 @@ internal fun ToolBlock(
                     subtitle,
                     style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
                     color = if (canOpenFile) MiuixTheme.colorScheme.primary
                     else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
@@ -1078,19 +1187,19 @@ internal fun ToolBlock(
                     ) {
                         if (isExpanded) {
                             Text(
-                                part.output.takeLast(30000),
+                                shownOutput.takeLast(30000),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
+                                fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             Text(
-                                part.output.takeLast(12000),
+                                shownOutput.takeLast(12000),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
+                                fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = if (part.input.isBlank()) 4 else (4 - shellCmdLines).coerceIn(1, 3),
                                 overflow = TextOverflow.Ellipsis,
@@ -1105,7 +1214,7 @@ internal fun ToolBlock(
                         part.input.lineSequence().firstOrNull()?.take(220) ?: "",
                         style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = AndrocTextSize.DetailMeta,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1128,7 +1237,7 @@ internal fun ToolBlock(
                                 readBody.take(30000),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
+                                fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1137,7 +1246,7 @@ internal fun ToolBlock(
                                 readBody.take(20000),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
+                                fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
@@ -1168,7 +1277,7 @@ internal fun ToolBlock(
                             part.payload.take(30000),
                             style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                             color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1184,7 +1293,7 @@ internal fun ToolBlock(
                             part.payload.take(12000),
                             style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
@@ -1205,7 +1314,7 @@ internal fun ToolBlock(
                             part.output.takeLast(30000),
                             style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                         )
@@ -1214,7 +1323,7 @@ internal fun ToolBlock(
                             part.output.takeLast(12000),
                             style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
@@ -1227,6 +1336,8 @@ internal fun ToolBlock(
                 Text(
                     part.error,
                     style = MiuixTheme.textStyles.footnote2,
+                    fontSize = AndrocTextSize.Detail,
+                    lineHeight = AndrocTextSize.DetailLineHeight,
                     color = MiuixTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 5.dp),
                 )

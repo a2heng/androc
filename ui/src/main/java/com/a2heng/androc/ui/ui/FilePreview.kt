@@ -99,7 +99,11 @@ fun FilePreviewContent(
     val special = model.openFileSpecial
     val title = model.openFileTitle.ifBlank { target?.title ?: "" }
     when {
-        model.openFileLoading -> PreviewLoading(title, modifier)
+        model.openFileLoading -> PreviewLoading(
+            title = title,
+            downloading = !target?.blobID.isNullOrBlank(),
+            modifier = modifier,
+        )
 
         error != null -> PreviewErrorView(error, onRetry = { model.retryOpenPreview() }, modifier)
 
@@ -162,7 +166,7 @@ fun FilePreviewContent(
                     Text(
                         "双指缩放 · 双击放大 · 拖动查看",
                         style = MiuixTheme.textStyles.footnote2,
-                        fontSize = 10.sp,
+                        fontSize = AndrocTextSize.Badge,
                         color = Color.White.copy(alpha = 0.78f),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -405,7 +409,7 @@ private fun copyToClipboard(context: Context, text: String, label: String) {
 }
 
 @Composable
-private fun PreviewLoading(title: String, modifier: Modifier) {
+private fun PreviewLoading(title: String, downloading: Boolean = false, modifier: Modifier) {
     Column(
         modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -413,8 +417,14 @@ private fun PreviewLoading(title: String, modifier: Modifier) {
     ) {
         CircularProgressIndicator(Modifier.size(22.dp), progress = null, strokeWidth = 2.dp)
         Spacer(Modifier.height(10.dp))
+        val label = title.ifBlank { "预览" }
         Text(
-            if (title.isBlank()) "正在读取…" else "正在读取 $title…",
+            when {
+                downloading && title.isNotBlank() -> "正在下载 $label…"
+                downloading -> "正在下载预览内容…"
+                title.isNotBlank() -> "正在读取 $label…"
+                else -> "正在读取…"
+            },
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 2,
@@ -509,8 +519,8 @@ private fun PlainTextPreview(
                         Text(
                             display,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
+                            fontSize = AndrocTextSize.Detail,
+                            lineHeight = AndrocTextSize.DetailLineHeight,
                             softWrap = wrap,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
@@ -665,7 +675,8 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
             Text(
                 text,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
+                fontSize = AndrocTextSize.Detail,
+                lineHeight = AndrocTextSize.DetailLineHeight,
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }
@@ -714,7 +725,8 @@ private fun ApkPreview(info: String, entries: List<ZipItem>, modifier: Modifier)
         Text(
             info.ifBlank { "APK" },
             fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
+            fontSize = AndrocTextSize.Detail,
+            lineHeight = AndrocTextSize.DetailLineHeight,
             color = MiuixTheme.colorScheme.onSurface,
         )
         if (entries.isNotEmpty()) {
@@ -723,7 +735,7 @@ private fun ApkPreview(info: String, entries: List<ZipItem>, modifier: Modifier)
                 Text(
                     it.name,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -799,8 +811,8 @@ private fun HexPreview(dump: String, modifier: Modifier) {
         Text(
             dump,
             fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            lineHeight = 13.sp,
+            fontSize = AndrocTextSize.Detail,
+            lineHeight = AndrocTextSize.DetailLineHeight,
             color = MiuixTheme.colorScheme.onSurface,
         )
     }

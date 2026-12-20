@@ -227,7 +227,7 @@ fun GitScreen(
                                 diagnostic,
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
+                                fontSize = AndrocTextSize.DetailMeta,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -618,7 +618,7 @@ private fun GitDiffPopup(
                     compactGitDir(path, 44),
                     style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -715,8 +715,6 @@ private fun GitFileRow(item: GitRowItem, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun GitDiffPanel(diff: VcsDiffFile) {
     val colors = rememberDiffColors()
-    // 所有行共用同一个横向滚动状态：上下滑动的行左右位置保持一致
-    val hScroll = rememberScrollState()
     // 保留 diff 的上下文行；只去掉补丁头噪声，再按修改块压缩。
     val lines = remember(diff.patch) {
         if (diff.patch.isBlank()) {
@@ -770,10 +768,10 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                     DiffKind.Hunk -> Text(
                         line.text,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        fontSize = AndrocTextSize.Detail,
+                        lineHeight = AndrocTextSize.DetailLineHeight,
                         color = colors.hunk,
-                        maxLines = 1,
+                        softWrap = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.hunk.copy(alpha = 0.12f))
@@ -794,7 +792,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                         }
                         Row(
                             Modifier.fillMaxWidth().background(bg),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                         ) {
                             // 旧/新行号：固定列宽，数字右对齐
                             DiffNo(line.oldNo, fg)
@@ -806,20 +804,20 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                                     else -> " "
                                 },
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontSize = AndrocTextSize.Detail,
+                                lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = fg,
-                                modifier = Modifier.width(10.dp),
+                                modifier = Modifier.width(12.dp),
                             )
                             Text(
                                 line.text.ifEmpty { " " },
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
+                                fontSize = AndrocTextSize.Detail,
+                                lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = fg,
-                                softWrap = false,
+                                softWrap = true,
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .horizontalScroll(hScroll)
+                                    .weight(1f)
                                     .padding(end = 8.dp, top = 0.5.dp, bottom = 0.5.dp),
                             )
                         }
@@ -835,11 +833,12 @@ private fun DiffNo(no: Int?, tint: Color) {
     Text(
         no?.toString() ?: "",
         fontFamily = FontFamily.Monospace,
-        fontSize = 9.sp,
+        fontSize = AndrocTextSize.DetailMeta,
+        lineHeight = AndrocTextSize.DetailLineHeight,
         color = tint.copy(alpha = 0.6f),
         textAlign = TextAlign.End,
         maxLines = 1,
-        modifier = Modifier.width(30.dp).padding(end = 4.dp),
+        modifier = Modifier.width(34.dp).padding(end = 4.dp),
     )
 }
 
@@ -1099,7 +1098,7 @@ private fun RefChip(raw: String) {
         Text(
             label,
             style = MiuixTheme.textStyles.footnote2,
-            fontSize = 9.sp,
+            fontSize = AndrocTextSize.Badge,
             color = color,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -1250,7 +1249,7 @@ private fun BranchRow(branch: LocalGit.BranchInfo) {
                 Text(
                     "当前",
                     style = MiuixTheme.textStyles.footnote2,
-                    fontSize = 9.sp,
+                    fontSize = AndrocTextSize.Badge,
                     color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )

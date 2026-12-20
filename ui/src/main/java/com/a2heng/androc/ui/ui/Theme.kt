@@ -55,6 +55,47 @@ object AndrocColor {
 
     val Pill: Color
         @Composable get() = MiuixTheme.colorScheme.secondaryContainer
+
+    /** 胶囊卡片内的分隔横线：深色背景稍亮、浅色背景稍浅，统一从这里取。 */
+    val CapsuleDivider: Color
+        @Composable get() = MiuixTheme.colorScheme.onSurface.copy(
+            alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.20f else 0.24f,
+        )
+
+    /** 后台运行角标黄 / 后台完成角标绿：浅色背景下略暗，配白色字；深色背景下略浅，配黑色字。 */
+    val StatusWarning: Color
+        @Composable get() = if (MiuixTheme.colorScheme.background.luminanceIsDark()) Color(0xFFF2C94C)
+        else Color(0xFFC9941A)
+
+    val StatusSuccess: Color
+        @Composable get() = if (MiuixTheme.colorScheme.background.luminanceIsDark()) Color(0xFF5ED98B)
+        else Color(0xFF1B8A4B)
+
+    val OnStatusBadge: Color
+        @Composable get() = if (MiuixTheme.colorScheme.background.luminanceIsDark()) Color.Black
+        else Color.White
+}
+
+/**
+ * 统一字号：点开胶囊后的详情（Git diff / 编辑 / Write / 思考 / 工具输出）都从这里取字号，
+ * 需要整体放大或缩小时只改这一处，不要再在各页面写死 9/10/10.5/11sp。
+ */
+object AndrocTextSize {
+    /** 详情正文 / 代码：Git diff、编辑 diff、Write 内容、读取内容、shell 输出、思考正文。 */
+    val Detail = 13.sp
+    val DetailLineHeight = 19.sp
+    /** 详情里的辅助信息（路径、时间、行号、标题摘要）。 */
+    val DetailMeta = 12.sp
+    val MetaLineHeight = 16.sp
+    /** 角标和卡片内操作按钮（复制/展开等）。 */
+    val Badge = 11.sp
+    val BadgeLineHeight = 14.sp
+    /** 聊天胶囊卡片：正文 / 标题 / 角标统一放大，行高一起变高。 */
+    val CardBody = 14.5.sp
+    val CardTitle = 16.sp
+    val CardBadge = 14.sp
+    val CardBadgeLineHeight = 18.sp
+    val CardLineStep = 21.dp
 }
 
 private val DarkAccents = mapOf(

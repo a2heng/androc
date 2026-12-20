@@ -70,9 +70,13 @@ class PreviewActivity : ComponentActivity() {
         }
     }
 
+    private var previewToken: String = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val model = AppModelStore.get(application)
+        previewToken = java.util.UUID.randomUUID().toString()
+        model.activePreviewToken = previewToken
         model.closeFile()
         when (intent.getStringExtra(EXTRA_MODE)) {
             "file" -> {
@@ -113,7 +117,15 @@ class PreviewActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) AppModelStore.get(application).closeFile()
+        if (isFinishing) {
+            val model = AppModelStore.get(application)
+            // 同一位置连续/快速重开预览时，旧 Activity 的 onDestroy 可能晚于新 Activity 的 onCreate；
+            // 只有仍归本 Activity 所有才清空，否则会把新预览的正在加载状态清成“未选择要预览的内容”。
+            if (model.activePreviewToken == previewToken) {
+                model.activePreviewToken = null
+                model.closeFile()
+            }
+        }
         super.onDestroy()
     }
 }

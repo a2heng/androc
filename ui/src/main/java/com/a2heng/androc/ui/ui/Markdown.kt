@@ -511,7 +511,7 @@ private fun MarkdownTable(
     val stripeBg = MiuixTheme.colorScheme.secondaryContainer
     val padH = if (compact) 6.dp else 8.dp
     val padV = if (compact) 4.dp else 6.dp
-    val fontSize = if (compact) 10.5.sp else 12.sp
+    val fontSize = AndrocTextSize.Detail
     Box(
         Modifier
             .fillMaxWidth()
@@ -660,7 +660,10 @@ private fun MarkdownLines(
 ) {
     val lines = remember(text) { parseLines(text) }
     val base = if (compact) {
-        MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp, lineHeight = 15.sp)
+        MiuixTheme.textStyles.footnote1.copy(
+            fontSize = AndrocTextSize.Detail,
+            lineHeight = AndrocTextSize.DetailLineHeight,
+        )
     } else {
         MiuixTheme.textStyles.body1
     }
@@ -1013,7 +1016,8 @@ fun MarkdownText(
                             Text(
                                 block.code,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = if (compact) 10.5.sp else 11.sp,
+                                fontSize = AndrocTextSize.Detail,
+                                lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = mono,
                                 modifier = Modifier
                                     .horizontalScroll(rememberScrollState())

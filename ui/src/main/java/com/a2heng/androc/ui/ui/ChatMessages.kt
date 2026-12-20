@@ -569,6 +569,7 @@ internal fun ConversationCard(
 internal fun MessageItem(
     msg: Msg,
     detail: String,
+    model: AppModel,
     baseDir: String = "",
     onBackground: () -> Unit = {},
     onOpenReasoning: (String) -> Unit = {},
@@ -692,6 +693,7 @@ internal fun MessageItem(
         PartsMasonry(
             entries = entries,
             detail = detail,
+            model = model,
             onOpenReasoning = onOpenReasoning,
             onOpenTool = onOpenTool,
             baseDir = baseDir,
@@ -708,6 +710,7 @@ internal fun MessageItem(
 private fun PartsMasonry(
     entries: List<PartEntry>,
     detail: String,
+    model: AppModel,
     onOpenReasoning: (String) -> Unit,
     onOpenTool: (Part.Tool) -> Unit,
     baseDir: String = "",
@@ -771,6 +774,7 @@ private fun PartsMasonry(
                                             baseDir,
                                             onBackground,
                                             onOpenPath,
+                                            model = model,
                                         )
                                         else -> {}
                                     }
@@ -795,6 +799,7 @@ private fun PartsMasonry(
 internal fun AssistantRunItem(
     messages: List<Msg>,
     detail: String,
+    model: AppModel,
     baseDir: String,
     onBackground: () -> Unit,
     onOpenReasoning: (String) -> Unit,
@@ -819,6 +824,7 @@ internal fun AssistantRunItem(
     PartsMasonry(
         entries = entries,
         detail = detail,
+        model = model,
         onOpenReasoning = onOpenReasoning,
         onOpenTool = onOpenTool,
         baseDir = baseDir,
@@ -894,6 +900,7 @@ internal fun ChatRowContent(
                             baseDir,
                             onBackground,
                             onOpenPath,
+                            model = model,
                         )
                         else -> {}
                     }
@@ -910,6 +917,7 @@ internal fun ChatRowContent(
                 MessageItem(
                     msg = model.displayMessage(run.messages[0]),
                     detail = detail,
+                    model = model,
                     baseDir = baseDir,
                     onBackground = onBackground,
                     onOpenReasoning = onOpenReasoning,
@@ -923,6 +931,7 @@ internal fun ChatRowContent(
                 AssistantRunItem(
                     messages = run.messages.map { model.displayMessage(it) },
                     detail = detail,
+                    model = model,
                     baseDir = baseDir,
                     onBackground = onBackground,
                     onOpenReasoning = onOpenReasoning,
@@ -1082,7 +1091,7 @@ internal fun LiveBubble(
                     Text(
                         network,
                         style = MiuixTheme.textStyles.footnote2,
-                        fontSize = 10.sp,
+                        fontSize = AndrocTextSize.Badge,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

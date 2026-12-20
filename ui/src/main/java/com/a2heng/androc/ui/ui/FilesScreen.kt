@@ -474,7 +474,7 @@ private fun FsChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = AndrocTextSize.DetailMeta, lineHeight = AndrocTextSize.MetaLineHeight),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )

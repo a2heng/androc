@@ -697,7 +697,7 @@ private fun ContextMapSection(
                                 if (r.w >= 58f && r.h >= 30f) {
                                     Text(
                                         label,
-                                        fontSize = if (r.w >= 86f && r.h >= 56f) 11.sp else 10.sp,
+                                        fontSize = if (r.w >= 86f && r.h >= 56f) AndrocTextSize.DetailMeta else AndrocTextSize.Badge,
                                         lineHeight = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MiuixTheme.colorScheme.onSurface.copy(alpha = alpha),
@@ -711,7 +711,7 @@ private fun ContextMapSection(
                                 ) {
                                     Text(
                                         pctText,
-                                        fontSize = if (r.w >= 86f && r.h >= 56f) 14.sp else 11.sp,
+                                        fontSize = if (r.w >= 86f && r.h >= 56f) 15.sp else AndrocTextSize.DetailMeta,
                                         lineHeight = if (r.w >= 86f && r.h >= 56f) 16.sp else 13.sp,
                                         fontWeight = if (r.w >= 86f && r.h >= 56f) FontWeight.Medium else FontWeight.Normal,
                                         color = MiuixTheme.colorScheme.onSurface.copy(alpha = alpha),
@@ -720,7 +720,7 @@ private fun ContextMapSection(
                                     if (r.w >= 86f && r.h >= 56f) {
                                         Text(
                                             formatTokens(r.value),
-                                            fontSize = 10.sp,
+                                            fontSize = AndrocTextSize.Badge,
                                             lineHeight = 13.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = alpha),
                                             maxLines = 1,
@@ -731,7 +731,7 @@ private fun ContextMapSection(
                         } else if (r.w >= 20f && r.h >= 18f) {
                             Text(
                                 pctText,
-                                fontSize = 10.sp,
+                                fontSize = AndrocTextSize.Badge,
                                 color = MiuixTheme.colorScheme.onSurface.copy(alpha = alpha),
                                 maxLines = 1,
                             )
@@ -930,11 +930,11 @@ private fun ChartAxis(left: String, middle: String, right: String) {
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(left, fontSize = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f), maxLines = 1)
+        Text(left, fontSize = AndrocTextSize.Badge, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f), maxLines = 1)
         Spacer(Modifier.weight(1f))
-        Text(middle, fontSize = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f), maxLines = 1)
+        Text(middle, fontSize = AndrocTextSize.Badge, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f), maxLines = 1)
         Spacer(Modifier.weight(1f))
-        Text(right, fontSize = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
+        Text(right, fontSize = AndrocTextSize.Badge, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
     }
 }
 
@@ -1132,7 +1132,7 @@ private fun LedgerHeader(title: String, total: String) {
     ) {
         Text(title, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         Spacer(Modifier.weight(1f))
-        Text(total, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f))
+        Text(total, fontSize = AndrocTextSize.DetailMeta, color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f))
     }
 }
 
@@ -1242,7 +1242,7 @@ private fun LedgerCard(
                     )
                     Text(
                         formatShare(share),
-                        fontSize = 11.sp,
+                        fontSize = AndrocTextSize.DetailMeta,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (dim) 0.45f else 0.72f),
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -1366,7 +1366,7 @@ private fun LedgerRow(
         if (hint != null) {
             Text(
                 hint,
-                fontSize = 11.sp,
+                fontSize = AndrocTextSize.DetailMeta,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f * dimAlpha),
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
@@ -1387,7 +1387,7 @@ private fun LedgerRow(
         )
         Text(
             if (derived.reconcileKind == ReconcileKind.Mismatch) "—" else formatShare(bucket.share),
-            fontSize = 11.sp,
+            fontSize = AndrocTextSize.DetailMeta,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f * dimAlpha),
             textAlign = TextAlign.End,
             maxLines = 1,
@@ -1452,7 +1452,7 @@ private fun LedgerItemRow(
         }
         Text(
             formatTokens(item.tokens),
-            fontSize = 11.sp,
+            fontSize = AndrocTextSize.DetailMeta,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             modifier = Modifier.widthIn(min = 40.dp),

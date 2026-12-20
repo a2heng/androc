@@ -125,7 +125,7 @@ fun ShellsPill(shells: List<ShellInfo>, onClick: () -> Unit) {
                         elapsed,
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
+                        fontSize = AndrocTextSize.Badge,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         textAlign = TextAlign.End,
@@ -184,7 +184,7 @@ fun GoalPill(goal: GoalState, onClick: () -> Unit) {
                     if (goal.maxRounds > 0) "${goal.rounds}/${goal.maxRounds} 轮" else "第 ${goal.rounds} 轮",
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.Badge,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.End,
@@ -565,19 +565,19 @@ private fun ShellBlock(
                 Text(
                     elapsed,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    lineHeight = 12.sp,
+                    fontSize = AndrocTextSize.Badge,
+                    lineHeight = AndrocTextSize.BadgeLineHeight,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(44.dp),
+                    modifier = Modifier.width(50.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     shell.command,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
+                    lineHeight = AndrocTextSize.DetailLineHeight,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     color = accent,
@@ -604,8 +604,8 @@ private fun ShellBlock(
                         Text(
                             "… 更早的输出已省略",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 9.5.sp,
-                            lineHeight = 12.sp,
+                            fontSize = AndrocTextSize.Badge,
+                            lineHeight = AndrocTextSize.BadgeLineHeight,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp),
                         )
@@ -614,8 +614,8 @@ private fun ShellBlock(
                     Text(
                         output.ifBlank { "（还没有输出）" },
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = AndrocTextSize.Detail,
+                        lineHeight = AndrocTextSize.DetailLineHeight,
                         color = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()

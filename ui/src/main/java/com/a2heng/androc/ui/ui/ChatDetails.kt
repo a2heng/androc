@@ -111,7 +111,7 @@ private fun ClampedText(
     maskColor: Color,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-    fontSize: androidx.compose.ui.unit.TextUnit = 10.5.sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = AndrocTextSize.Detail,
 ) {
     // 注意：不要用 text 作为 remember 的 key。流式文本每来一段都会把状态重置成 false，
     // 按钮就会「出现→消失→出现」地闪；只从 false 变 true，绝不回退。
@@ -233,8 +233,8 @@ internal fun ReasoningDetailCard(
                         text,
                         style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
+                        color = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -250,10 +250,29 @@ internal fun ToolDetailCard(
     onClose: () -> Unit,
     onOpenFile: ((String) -> Unit)? = null,
     rate: Double? = null,
+    model: AppModel,
 ) {
     val context = LocalContext.current
     val (contentMin, contentMax) = rememberDialogContentHeight()
     val isShellTool = part.name.lowercase() in setOf("shell", "bash", "sh")
+    val backgroundShellID = if (isShellTool && part.isBackgroundShell) part.shellID else null
+    val backgroundState = backgroundShellID?.let { model.backgroundShellStates[it] }
+    LaunchedEffect(backgroundShellID) {
+        if (backgroundShellID != null) model.watchBackgroundShell(backgroundShellID)
+    }
+    val backgroundDone = backgroundShellID != null && backgroundState?.done == true
+    val backgroundLabel = when {
+        backgroundShellID == null -> null
+        backgroundDone -> "后台完成"
+        else -> "后台运行"
+    }
+    // 后台 shell 的真实输出由 /api/shell/:id/output 提供；工具结果里的 moved to background 提示不展示。
+    val shownOutput = if (backgroundShellID != null) {
+        backgroundState?.output?.trim().orEmpty()
+    } else {
+        part.output
+    }
+    val copyOutput = if (backgroundShellID != null) shownOutput else part.output
     val isWriteTool = part.name == "write"
     val isEditTool = part.name in setOf("edit", "patch", "multiedit")
     val isReadTool = part.name.lowercase() == "read"
@@ -272,10 +291,11 @@ internal fun ToolDetailCard(
         else -> ""
     }
     val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
-    val statusColor = when (part.status) {
-        "completed", "success" -> Accent
-        "error", "failed" -> MiuixTheme.colorScheme.error
-        "running" -> Sky
+    val statusColor = when {
+        backgroundShellID != null -> if (backgroundDone) AndrocColor.StatusSuccess else AndrocColor.StatusWarning
+        part.status == "completed" || part.status == "success" -> Accent
+        part.status == "error" || part.status == "failed" -> MiuixTheme.colorScheme.error
+        part.status == "running" -> Sky
         else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Surface(
@@ -310,8 +330,8 @@ internal fun ToolDetailCard(
                                 part.input.lineSequence().firstOrNull()?.take(140).orEmpty(),
                                 style = MiuixTheme.textStyles.footnote2,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                                fontSize = AndrocTextSize.DetailMeta,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -319,6 +339,16 @@ internal fun ToolDetailCard(
                         } else {
                             // edit 没有路径那一段时，也要把百分比和复制推到右边
                             Spacer(Modifier.weight(1f))
+                        }
+                        if (backgroundLabel != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                backgroundLabel,
+                                style = MiuixTheme.textStyles.footnote2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (backgroundDone) AndrocColor.StatusSuccess else AndrocColor.StatusWarning,
+                                maxLines = 1,
+                            )
                         }
                         if (rate != null) {
                             Spacer(Modifier.width(6.dp))
@@ -334,7 +364,7 @@ internal fun ToolDetailCard(
                             )
                         }
                         Spacer(Modifier.width(6.dp))
-                        ActionChip("复制") { copyToClipboard(context, toolCopyText(part)) }
+                        ActionChip("复制") { copyToClipboard(context, toolCopyText(part, copyOutput)) }
                     }
                     if (subtitle.isNotBlank()) {
                         val canOpenFile = (isReadTool || isEditTool || isWriteTool) &&
@@ -343,9 +373,9 @@ internal fun ToolDetailCard(
                             subtitle,
                             style = MiuixTheme.textStyles.footnote2,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            fontSize = AndrocTextSize.DetailMeta,
                             color = if (canOpenFile) MiuixTheme.colorScheme.primary
-                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            else MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -371,7 +401,7 @@ internal fun ToolDetailCard(
                                     readBody.take(30000),
                                     style = MiuixTheme.textStyles.footnote2,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.5.sp,
+                                    fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
@@ -381,7 +411,7 @@ internal fun ToolDetailCard(
                                     part.payload.take(20000),
                                     style = MiuixTheme.textStyles.footnote2,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.5.sp,
+                                    fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                             } else {
@@ -401,29 +431,29 @@ internal fun ToolDetailCard(
                                         part.input,
                                         style = MiuixTheme.textStyles.footnote2,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.5.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
+                                        color = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
                             if (part.diff.isNotBlank()) {
                                 DiffView(cleanDiff(part.diff))
                             }
-                            if (part.output.isNotBlank() && (isShellTool || !isEditTool)) {
+                            if (shownOutput.isNotBlank() && (isShellTool || !isEditTool)) {
                                 Spacer(Modifier.height(6.dp))
                                 if (isShellTool) {
                                     ShellBlock(
-                                        part.output.takeLast(30000),
+                                        shownOutput.takeLast(30000),
                                         command = false,
                                         maxLines = Int.MAX_VALUE,
                                     )
                                 } else {
                                     Text(
-                                        part.output,
+                                        shownOutput,
                                         style = MiuixTheme.textStyles.footnote2,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.5.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        fontSize = AndrocTextSize.Detail, lineHeight = AndrocTextSize.DetailLineHeight,
+                                        color = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
@@ -441,6 +471,8 @@ internal fun ToolDetailCard(
                             Text(
                                 part.error,
                                 style = MiuixTheme.textStyles.footnote2,
+                                fontSize = AndrocTextSize.Detail,
+                                lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = MiuixTheme.colorScheme.error,
                             )
                         }
@@ -480,7 +512,7 @@ internal fun FilePreviewCard(model: AppModel, onClose: () -> Unit) {
                     subtitle,
                     style = MiuixTheme.textStyles.footnote2,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.DetailMeta,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -506,11 +538,11 @@ private fun toolStatusLabel(part: Part.Tool): String = when {
     else -> part.status.ifBlank { "—" }
 }
 
-internal fun toolCopyText(part: Part.Tool): String = buildString {
+internal fun toolCopyText(part: Part.Tool, output: String = part.output): String = buildString {
     if (part.input.isNotBlank()) append(part.input)
-    if (part.output.isNotBlank()) {
+    if (output.isNotBlank()) {
         if (isNotEmpty()) append("\n\n")
-        append(part.output)
+        append(output)
     }
     if (part.error.isNotBlank()) {
         if (isNotEmpty()) append("\n\n")
@@ -557,8 +589,8 @@ internal fun ActionChip(text: String, onClick: () -> Unit) {
     ) {
         Text(
             text,
-            fontSize = 9.sp,
-            lineHeight = 10.sp,
+            fontSize = AndrocTextSize.Badge,
+            lineHeight = AndrocTextSize.BadgeLineHeight,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -695,6 +727,7 @@ fun SubagentScreen(
                     MessageItem(
                         msg = model.displayMessage(msg),
                         detail = "compact",
+                        model = model,
                         baseDir = info?.directory.orEmpty(),
                         onOpenReasoning = { reasoningView = ReasoningView(it, live = false) },
                         onOpenTool = { detailTool = it },
@@ -711,7 +744,7 @@ fun SubagentScreen(
     }
     detailTool?.let { tool ->
         DetailOverlay(onDismiss = { detailTool = null }) { close ->
-            ToolDetailCard(tool, info?.directory.orEmpty(), close, null)
+            ToolDetailCard(tool, info?.directory.orEmpty(), close, null, model = model)
         }
     }
     reasoningView?.let { view ->

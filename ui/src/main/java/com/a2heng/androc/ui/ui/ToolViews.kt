@@ -198,7 +198,7 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
                 line.startsWith("@@") -> hunk
                 line.startsWith("+") -> plus
                 line.startsWith("-") -> minus
-                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                else -> MiuixTheme.colorScheme.onSurface
             }
             val bg = when {
                 line.startsWith("+") -> plus.copy(alpha = 0.10f)
@@ -209,14 +209,14 @@ fun DiffView(diff: String, maxLines: Int = Int.MAX_VALUE) {
             Text(
                 line.ifEmpty { " " },
                 fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = AndrocTextSize.Detail,
+                lineHeight = AndrocTextSize.DetailLineHeight,
                 color = color,
                 softWrap = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bg)
-                    .padding(horizontal = 8.dp, vertical = 0.5.dp),
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
             )
         }
     }

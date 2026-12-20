@@ -260,7 +260,7 @@ fun ZoomableImageDialog(
                 Text(
                     "${bitmap.width} × ${bitmap.height}",
                     style = MiuixTheme.textStyles.footnote2,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.Badge,
                     color = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.padding(start = 4.dp, end = 10.dp),
                 )
@@ -543,7 +543,7 @@ fun ZoomableImagePagerDialog(
                     if (uris.size > 1) "左右滑动切换 · 双指缩放"
                     else "双指缩放 · 双击放大",
                     style = MiuixTheme.textStyles.footnote2,
-                    fontSize = 10.sp,
+                    fontSize = AndrocTextSize.Badge,
                     color = Color.White.copy(alpha = 0.75f),
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )

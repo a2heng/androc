@@ -551,8 +551,28 @@ sealed interface Part {
         val payload: String = "",
         val exitCode: Long? = null,
         val truncated: Boolean = false,
-    ) : Part
+        /** shell 工具结果元数据里的 shellID：命令被移到后台后才有；用来追踪后台运行状态与真实输出。 */
+        val shellID: String = "",
+        /** shell 工具结果元数据里的 status（后台命令返回时为 running）。 */
+        val shellStatus: String = "",
+    ) : Part {
+        /**
+         * 已被移到后台的 shell：工具调用本身已经结束（completed），
+         * 但命令仍在后台运行；前台正在执行的 shell 仍是 status=running，不算。
+         */
+        val isBackgroundShell: Boolean
+            get() = name.lowercase() in setOf("shell", "bash", "sh") &&
+                status != "running" && shellID.isNotBlank() &&
+                (shellStatus == "running" || output.contains("Command moved to the background"))
+    }
 }
+
+/** 后台 shell 完成通知（服务端 synthetic 消息）里提取出的最终结果。 */
+data class ShellCompletion(
+    val shellID: String,
+    val state: String,
+    val output: String,
+)
 
 data class Msg(
     val id: String,
@@ -570,6 +590,8 @@ data class Msg(
     val retryAttempt: Int? = null,
     val retryAt: Long? = null,
     val retryError: String? = null,
+    /** 服务端后台 shell 完成通知：不渲染成消息，只给原 shell 工具卡回填“后台完成”和结果输出。 */
+    val shellCompletion: ShellCompletion? = null,
 ) {
     val isUser get() = role == "user"
     val isAssistant get() = role == "assistant"
@@ -686,6 +708,8 @@ private fun parsePart(e: JsonElement): Part? {
                 payload = if (name == "write") input?.str("content") ?: "" else "",
                 exitCode = meta?.let { if ("exit" in it) it.long("exit") else null },
                 truncated = meta?.bool("truncated") ?: false,
+                shellID = meta?.str("shellID") ?: "",
+                shellStatus = meta?.str("status") ?: "",
             )
         }
         else -> null
@@ -728,6 +752,17 @@ fun localizeError(raw: String?): String {
             l.contains("504") || l.contains("500") -> "服务器错误，请稍后重试"
         else -> "服务器错误：$m"
     }
+}
+
+private fun backgroundResultOutput(raw: String): String {
+    // 服务端格式：<background-result ...>\n<body>\n</background-result>
+    // command 属性里可能有换行/重定向符，但属性收尾固定是 ">\n，用它切掉整个开标签。
+    val marker = "\">\n"
+    val start = raw.indexOf(marker)
+    if (start < 0) return raw
+    var body = raw.substring(start + marker.length)
+    if (body.endsWith("\n</background-result>")) body = body.removeSuffix("\n</background-result>")
+    return body
 }
 
 fun parseMessage(o: JsonObject): Msg {
@@ -792,12 +827,26 @@ fun parseMessage(o: JsonObject): Msg {
                 error = localizeError(errorDetail(err)),
             )
         }
-        else -> Msg(
-            id = o.str("id") ?: "",
-            role = type,
-            created = created,
-            text = o.str("text") ?: o.str("summary") ?: "",
-        )
+        else -> {
+            val meta = o.obj("metadata")
+            val shellID = meta?.str("shellID").orEmpty()
+            val shellCompletion = if (type == "synthetic" && meta?.str("source") == "shell" && shellID.isNotBlank()) {
+                ShellCompletion(
+                    shellID = shellID,
+                    state = meta.str("state") ?: "",
+                    output = backgroundResultOutput(o.str("text") ?: ""),
+                )
+            } else {
+                null
+            }
+            Msg(
+                id = o.str("id") ?: "",
+                role = type,
+                created = created,
+                text = o.str("text") ?: o.str("summary") ?: "",
+                shellCompletion = shellCompletion,
+            )
+        }
     }
 }
 
@@ -982,7 +1031,25 @@ data class ShellInfo(
     val sessionID: String = "",
     // 服务端 time.started（毫秒时间戳），用来在悬浮球里显示已经跑了多久
     val started: Long = 0L,
+    val completed: Long = 0L,
+    val exit: Long? = null,
+    val signal: String = "",
 )
+
+/**
+ * 后台 shell 的运行状态与真实输出（不把工具结果里的 "Command moved to the background" 当输出）。
+ * key 是 shellID，供聊天里的 shell 胶囊和详情卡共用。
+ */
+data class BackgroundShellState(
+    val info: ShellInfo,
+    val output: String = "",
+    val cursor: Int = 0,
+    val size: Int = 0,
+    val outputLoaded: Boolean = false,
+) {
+    val running: Boolean get() = info.status == "running" || info.status.isEmpty()
+    val done: Boolean get() = !running
+}
 
 /** shell 输出的一页：output 是本页内容，cursor 读到这里，size 是已捕获的总字节数。 */
 data class ShellOutputPage(

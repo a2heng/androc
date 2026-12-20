@@ -593,18 +593,33 @@ class OcClient(
         ),
     ).mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.content }
 
+    private fun parseShellInfo(o: JsonObject): ShellInfo? {
+        val time = o.obj("time")
+        return ShellInfo(
+            id = o.str("id") ?: return null,
+            command = o.str("command") ?: "",
+            status = o.str("status") ?: "",
+            // ShellTool 会把来源会话放在 metadata.sessionID，用它在客户端按会话过滤悬浮球
+            sessionID = o.obj("metadata")?.str("sessionID") ?: "",
+            // 有的版本给 number，有的给 double，统一取 long
+            started = time?.long("started") ?: 0L,
+            completed = time?.long("completed") ?: 0L,
+            exit = (o["exit"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toLongOrNull(),
+            signal = o.str("signal") ?: "",
+        )
+    }
+
     suspend fun shells(directory: String? = null): List<ShellInfo> =
         unwrapArray(get("/api/shell" + locationQuery(directory))).mapNotNull { item ->
-            val o = item as? JsonObject ?: return@mapNotNull null
-            ShellInfo(
-                id = o.str("id") ?: return@mapNotNull null,
-                command = o.str("command") ?: "",
-                status = o.str("status") ?: "",
-                // ShellTool 会把来源会话放在 metadata.sessionID，用它在客户端按会话过滤悬浮球
-                sessionID = o.obj("metadata")?.str("sessionID") ?: "",
-                // 有的版本给 number，有的给 double，统一取 long
-                started = o.obj("time")?.long("started") ?: 0L,
-            )
+            (item as? JsonObject)?.let(::parseShellInfo)
+        }
+
+    /** 单个 shell 的状态（含已结束但仍保留在服务端的后台命令）；404 返回 null，其它错误照常抛出。 */
+    suspend fun shellInfo(id: String, directory: String? = null): ShellInfo? =
+        try {
+            shellGet(id, directory)?.let(::parseShellInfo)
+        } catch (e: ApiException) {
+            if (e.code == 404) null else throw e
         }
 
     suspend fun shellOutput(id: String, directory: String? = null): String {

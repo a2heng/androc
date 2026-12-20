@@ -403,6 +403,48 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var shells by mutableStateOf<List<ShellInfo>>(emptyList())
         private set
 
+    /**
+     * 后台 shell 的状态与真实输出：按 shellID 跟踪。
+     * 工具结果里的 "Command moved to the background" 只是提示，不再当输出展示；
+     * 这里从 `/api/shell/:id`、`/api/shell/:id/output` 取真实运行状态和结果。
+     */
+    var backgroundShellStates by mutableStateOf<Map<String, BackgroundShellState>>(emptyMap())
+        private set
+    private val backgroundShellJobs = mutableMapOf<String, Job>()
+
+    private fun stopBackgroundShellWatches() {
+        backgroundShellJobs.values.forEach { it.cancel() }
+        backgroundShellJobs.clear()
+    }
+
+    /**
+     * 服务端后台 shell 结束时会发一条 synthetic 完成通知（含 shellID 和最终结果文本）。
+     * 这条通知不显示成消息，而是按 shellID 回填原工具卡：状态变「后台完成」，描述换成真实命令结果。
+     * 即使 `/api/shell/:id` 已因保留上限被淘汰，也能靠这里拿到完成态和输出。
+     */
+    private fun recordShellCompletions(list: List<Msg>) {
+        val done = list.mapNotNull { it.shellCompletion }.associateBy { it.shellID }
+        if (done.isEmpty()) return
+        var next = backgroundShellStates
+        done.forEach { (id, completion) ->
+            backgroundShellJobs.remove(id)?.cancel()
+            val prev = next[id]
+            val status = if (completion.state == "cancelled") "killed" else "exited"
+            val info = (prev?.info ?: ShellInfo(id = id, command = "", status = status)).copy(status = status)
+            val output = completion.output.ifBlank { prev?.output.orEmpty() }
+            next = next + (
+                id to BackgroundShellState(
+                    info = info,
+                    output = output,
+                    cursor = prev?.cursor ?: 0,
+                    size = maxOf(prev?.size ?: 0, output.length),
+                    outputLoaded = true,
+                )
+            )
+        }
+        backgroundShellStates = next
+    }
+
     /** 当前会话的 /goal 状态；没有目标或服务端不支持时是 null。 */
     var goal by mutableStateOf<GoalState?>(null)
         private set
@@ -462,6 +504,138 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return null
         return withContext(Dispatchers.IO) {
             runCatching { c.shellOutputPage(id, current?.directory, cursor, limit) }.getOrNull()
+        }
+    }
+
+    /**
+     * 开始跟踪一个后台 shell：首次取真实状态/尾部输出，运行期间每 1.5 秒补一次；
+     * 结束后做最后一次尾部读取并停在终态。重复调用会复用同一个任务。
+     */
+    fun watchBackgroundShell(id: String, directory: String? = current?.directory) {
+        if (id.isBlank()) return
+        val known = backgroundShellStates[id]
+        if (known != null && known.done && known.outputLoaded) return
+        if (backgroundShellJobs[id]?.isActive == true) return
+        val c = client ?: return
+        backgroundShellJobs[id] = viewModelScope.launch {
+            var misses = 0
+            try {
+                while (true) {
+                    // 打开会话首帧 current.directory 可能还没补上；每轮重新读，避免拿空目录去查项目 location。
+                    val dir = directory?.takeIf { it.isNotBlank() }
+                        ?: current?.directory.orEmpty()
+                    val dirs = listOfNotNull(dir.takeIf { it.isNotBlank() }, null).distinct()
+                    var info: ShellInfo? = null
+                    var transientError = false
+                    for (d in dirs) {
+                        val attempt = runCatching {
+                            withContext(Dispatchers.IO) { c.shellInfo(id, d) }
+                        }
+                        if (attempt.isSuccess) {
+                            info = attempt.getOrNull()
+                            if (info != null) break
+                        } else {
+                            transientError = true
+                        }
+                    }
+                    if (info == null) {
+                        if (transientError) {
+                            // 网络/服务端临时错误不算 shell 不存在，继续跟踪直到恢复
+                            delay(2000)
+                            continue
+                        }
+                        if (dir.isBlank()) {
+                            // 会话目录还没补上，等一帧再查
+                            delay(1000)
+                            continue
+                        }
+                        misses++
+                        if (misses >= 3) {
+                            // 服务端已不保留这个 shell（完成太久被保留上限淘汰），且当前页也没拿到完成通知：
+                            // 不再一直显示「后台运行中」；若之后加载到完成通知会再回填真实输出。
+                            val cur = backgroundShellStates[id]
+                            if (cur == null || cur.running) {
+                                val infoFallback = (cur?.info ?: ShellInfo(id = id, command = "", status = "exited"))
+                                    .copy(status = "exited")
+                                backgroundShellStates = backgroundShellStates + (
+                                    id to BackgroundShellState(
+                                        info = infoFallback,
+                                        output = cur?.output.orEmpty(),
+                                        cursor = cur?.cursor ?: 0,
+                                        size = cur?.size ?: 0,
+                                        outputLoaded = cur?.outputLoaded ?: false,
+                                    )
+                                )
+                            }
+                            break
+                        }
+                        delay(1500)
+                        continue
+                    }
+                    misses = 0
+                    val prev = backgroundShellStates[id]
+                    val base = BackgroundShellState(
+                        info = info,
+                        output = prev?.output.orEmpty(),
+                        cursor = prev?.cursor ?: 0,
+                        size = prev?.size ?: 0,
+                        outputLoaded = prev?.outputLoaded ?: false,
+                    )
+                    val next = refreshBackgroundShellOutput(c, id, dirs, base, final = info.status != "running")
+                    backgroundShellStates = backgroundShellStates + (id to next)
+                    if (info.status != "running") break
+                    delay(1500)
+                }
+            } finally {
+                val self = coroutineContext[Job]
+                if (backgroundShellJobs[id] === self) backgroundShellJobs.remove(id)
+            }
+        }
+    }
+
+    private suspend fun refreshBackgroundShellOutput(
+        c: OcClient,
+        id: String,
+        dirs: List<String?>,
+        state: BackgroundShellState,
+        final: Boolean,
+    ): BackgroundShellState {
+        suspend fun page(cursor: Int, limit: Int): ShellOutputPage? {
+            for (dir in dirs) {
+                val p = runCatching {
+                    withContext(Dispatchers.IO) { c.shellOutputPage(id, dir, cursor, limit) }
+                }.getOrNull()
+                if (p != null) return p
+            }
+            return null
+        }
+        return if (!state.outputLoaded || final) {
+            val probe = page(0, 1)
+            val size = probe?.size ?: state.size
+            val anchor = (size - SHELL_TAIL_BYTES).coerceAtLeast(0)
+            val p = page(anchor, SHELL_TAIL_BYTES)
+            if (p != null) {
+                state.copy(
+                    output = p.output.takeLast(SHELL_TAIL_CHARS),
+                    cursor = p.cursor,
+                    size = p.size,
+                    outputLoaded = true,
+                )
+            } else {
+                state
+            }
+        } else {
+            val p = page(state.cursor, SHELL_TAIL_BYTES)
+            if (p != null) {
+                val appended = if (p.cursor > state.cursor) p.output else ""
+                state.copy(
+                    output = (state.output + appended).takeLast(SHELL_TAIL_CHARS),
+                    cursor = p.cursor,
+                    size = p.size,
+                )
+            } else {
+                state
+            }
         }
     }
 
@@ -1753,6 +1927,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         hasMoreSessions = false
         loadingMoreSessions = false
         detachPty()
+        stopBackgroundShellWatches()
+        backgroundShellStates = emptyMap()
         client = null
         connected = false
         connectionError = null
@@ -2595,6 +2771,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** 最新 ChatActivity 的令牌；旧 Activity 晚销毁时不能清掉新页面。 */
     var activeChatToken: String? = null
+    /** 最新 PreviewActivity 的令牌；旧预览页晚销毁时不能清掉/取消新打开的预览。 */
+    var activePreviewToken: String? = null
 
     /**
      * 合并「当前会话 / 命中 / 使用率」两页后，底部合并框都走同一张官方 Context 页，
@@ -2612,6 +2790,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             session
         }
         val previousId = current?.id
+        if (previousId != null && previousId != resolved.id) stopBackgroundShellWatches()
         current?.let { prev ->
             if (prev.id != resolved.id) {
                 saveMessageCache(prev.id)
@@ -2692,6 +2871,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeSession() {
+        stopBackgroundShellWatches()
         saveMessageCache(current?.id)
         current = null
         messages = emptyList()
@@ -2758,6 +2938,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
                 // 会话切走了，或者已经有更新的一次请求：这次的结果作废
                 if (current?.id != s.id || gen != messagesLoadGen) return@launch
+                recordShellCompletions(page.messages)
                 val fresh = collapseMessages(page.messages).asReversed()
                 // 原地替换同 id 的消息，新消息追加到末尾；错误卡片保持在原来的位置。
                 val byId = fresh.associateBy { it.id }
@@ -2862,6 +3043,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     c.messagesPage(s.id, limit = 40, cursor = cursor)
                 }
                 if (current?.id != s.id) return@launch
+                recordShellCompletions(page.messages)
                 val incoming = collapseMessages(page.messages).asReversed()
                 if (incoming.isEmpty()) {
                     olderCursor = null
@@ -3885,11 +4067,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 )
                 scheduleReload(immediate = true)
             }
-            "session.compaction.failed" -> {
-                statusLine = ""
-                if (!isActive(sid)) sending = false
-                scheduleReload(immediate = true)
-            }
+            "session.compaction.failed" -> scheduleReload(immediate = true)
+            // 压缩事件不占用「思考中」状态行，避免跨会话残留；结果由消息里的压缩产物卡片展示。
+            "session.compaction.started" -> Unit
+            "session.compaction.ended" -> scheduleReload(immediate = true)
             "session.execution.succeeded",
             "session.execution.interrupted", "session.idle" -> {
                 sending = false
@@ -3926,15 +4107,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scheduleReload(immediate = true)
             }
             "session.message.content.updated", "session.message" -> scheduleReload()
-            "session.compaction.started" -> {
-                statusLine = "正在压缩上下文…"
-                sending = true
-            }
-            "session.compaction.ended" -> {
-                statusLine = ""
-                if (!isActive(sid)) sending = false
-                scheduleReload(immediate = true)
-            }
             "session.usage.recorded", "session.usage.updated" -> {
                 scheduleReload()
                 if (cacheTarget?.id == sid) invalidateContextUsage(sid)
@@ -4686,19 +4858,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         val s = current ?: return
         val sid = s.id
-        showNotice("正在压缩上下文…", autoClearMs = 0)
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { c.compact(sid) }
                 if (current?.id != sid) return@launch
-                val msg = when (result.status) {
-                    "completed" -> "上下文已压缩"
-                    "skipped" -> "无需压缩（上下文未到阈值）"
-                    "failed" -> "压缩失败：${result.error ?: "未知错误"}"
-                    else -> "压缩状态：${result.status}"
-                }
-                showNotice(msg, autoClearMs = 6000)
+                // 压缩进度/完成不再弹顶部状态卡，结果由消息里的压缩产物卡片展示。
                 loadMessages(silent = true)
+                if (result.status == "failed") {
+                    showNotice("压缩失败：${result.error ?: "未知错误"}", autoClearMs = 0)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5044,7 +5212,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** 文件页 / 聊天文件引用 / Markdown 文件链接统一走这里。 */
     fun openFile(path: String) {
-        val filePath = resolvePath(path) ?: return
+        val filePath = resolvePath(path)
+        if (filePath.isNullOrBlank()) {
+            // 没解析出路径也必须进入加载/错误态，不能留下“未选择要预览的内容”的空白页。
+            openPreview(
+                PreviewTarget(
+                    title = path.substringAfterLast('/').ifBlank { path.ifBlank { "文件" } },
+                    subtitle = path,
+                    path = path,
+                    baseDir = "",
+                ),
+            )
+            return
+        }
         openPreview(
             PreviewTarget(
                 title = filePath.substringAfterLast('/').ifBlank { filePath },
@@ -5528,6 +5708,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** 会话结束后仍算「活跃」的宽限期（列表分组/排序用）：一天。 */
         private const val ACTIVE_GRACE_MS = 24 * 60 * 60 * 1000L
+        private const val SHELL_TAIL_BYTES = 256 * 1024
+        private const val SHELL_TAIL_CHARS = 24_000
         const val DRIVES_PATH = "drives:/"
         val APK_EXTS = setOf("apk")
         val ARCHIVE_EXTS = setOf("zip", "jar", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "cbz", "aab")

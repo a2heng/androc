@@ -38,8 +38,8 @@ class MediaActivity : ComponentActivity() {
             title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
             directory = intent.getStringExtra(EXTRA_DIR).orEmpty(),
         )
-        // 不要带着聊天/文件页上次留下的预览进入媒体页。
-        model.closeFile()
+        // 不要带着聊天/文件页上次留下的预览进入媒体页；但已有更新的预览页时不能清掉它。
+        if (model.activePreviewToken == null) model.closeFile()
         setContent {
             StandalonePage(model) {
                 SessionMediaScreen(model, session)
@@ -48,7 +48,10 @@ class MediaActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) AppModelStore.get(application).closeFile()
+        if (isFinishing) {
+            val model = AppModelStore.get(application)
+            if (model.activePreviewToken == null) model.closeFile()
+        }
         super.onDestroy()
     }
 }
