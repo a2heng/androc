@@ -44,6 +44,11 @@
    `toolpacks-*` Release。工具/环境变化用它重新出包，不因此重发两个 base pack；
    验证看 workflow 的构建日志（包大小、条目数、工具清单），不要下载大包再验。
 
+6.2 **升级 opencode 版本号只改一个文件：** 只把 `opencode.version` 改成目标版本号即可，
+   不要在本地下 `scripts/fetch-opencode.py` / 下载 arm64 二进制，也不要为了版本号去
+   fetch/checkout 子模块；CI 在构建/发版时会按 `opencode.version` 自动下载对应运行时。
+   只有确实需要查阅上游协议/源码时才按需更新 `reference/opencode`，它不是版本升级的必要步骤。
+
 7. **发版前：** `check-opencode-latest.py --strict` 通过，`opencode.version` 是最新
    上游版本，ui/oc/apk 三个 APK 都能装能启动。
 8. **改行为时同步文档和技能。** 文档给仓库评审；技能和
