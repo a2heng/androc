@@ -201,20 +201,33 @@ private fun FsListPane(
                     modifier = Modifier.height(FilesButtonHeight),
                 )
             } else {
-                Button(
-                    onClick = { up?.let { onOpenDir(it) } },
-                    modifier = Modifier.height(FilesButtonHeight),
-                    enabled = up != null,
-                    colors = ButtonDefaults.buttonColors(),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Symbol(
-                        MiuixIcons.Symbol.ChevronForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp).rotate(-90f),
-                        tint = LocalContentColor.current,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("上一级", style = MiuixTheme.textStyles.button)
+                    Button(
+                        onClick = { up?.let { onOpenDir(it) } },
+                        modifier = Modifier.height(FilesButtonHeight),
+                        enabled = up != null,
+                        colors = ButtonDefaults.buttonColors(),
+                    ) {
+                        Symbol(
+                            MiuixIcons.Symbol.ChevronForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp).rotate(-90f),
+                            tint = LocalContentColor.current,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("上一级", style = MiuixTheme.textStyles.button)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = { model.updateFilesReverseOrder(!model.filesReverseOrder) },
+                        modifier = Modifier.height(FilesButtonHeight),
+                        colors = if (model.filesReverseOrder) ButtonDefaults.buttonColorsPrimary()
+                        else ButtonDefaults.buttonColors(),
+                    ) {
+                        Text("逆序", style = MiuixTheme.textStyles.button)
+                    }
                 }
                 Button(
                     onClick = {
@@ -266,8 +279,10 @@ private fun FsListPane(
         if (model.fsEntries.isEmpty() && !model.fsLoading) {
             EmptyState("目录是空的")
         } else {
+            val orderedEntries = if (model.filesReverseOrder) model.fsEntries.asReversed()
+            else model.fsEntries
             LazyColumn(Modifier.fillMaxSize()) {
-                items(model.fsEntries, key = { it.path }) { entry ->
+                items(orderedEntries, key = { it.path }) { entry ->
                     val context = LocalContext.current
                     val scope = rememberCoroutineScope()
                     FsRow(

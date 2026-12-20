@@ -7,18 +7,24 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,8 +53,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -81,11 +89,12 @@ data class AudioVisualData(val bitmap: Bitmap)
 // 分析尽量用源采样率（最高 48kHz）直接做 1024/512，时间与频率分辨率都比先降到 16k 高。
 private const val ANALYSIS_SAMPLE_RATE_CAP = 48_000
 
-/** mel bin 跟随 FFT 规模分档：NFFT 512/1024/2048 分别用 80/128/256。 */
+/** mel bin 跟随 FFT 规模分档（对应 Sub 选项 40/80/160/320）：256/512/1024/2048/4096 → 40/80/160/320/320。 */
 private fun melBinsFor(fftN: Int): Int = when {
-    fftN >= 2048 -> 256
-    fftN >= 1024 -> 128
-    else -> 80
+    fftN >= 2048 -> 320
+    fftN >= 1024 -> 160
+    fftN >= 512 -> 80
+    else -> 40
 }
 
 /**
@@ -105,11 +114,75 @@ private const val WAVE_HEIGHT = 96
 private const val WAVE_GAP = 12
 private const val SPEC_HEIGHT = VIS_HEIGHT - WAVE_HEIGHT - WAVE_GAP
 
+private data class AnalysisParams(
+    val fftN: Int,
+    val hop: Int,
+    val melBins: Int,
+    val linear: Boolean = false,
+)
+
+private data class AudioSubOverride(
+    val fftN: Int? = null,
+    val hopDivisor: Int? = null,
+    val melBins: Int? = null,
+    val linear: Boolean? = null,
+)
+
+private fun defaultParamsFor(sampleRate: Int): AnalysisParams {
+    val (fftN, hop) = fftConfigFor(sampleRate)
+    return AnalysisParams(fftN, hop, melBinsFor(fftN), linear = false)
+}
+
+private fun defaultHopDivisor(sampleRate: Int): Int {
+    val (fftN, hop) = fftConfigFor(sampleRate)
+    return (fftN / hop.coerceAtLeast(1)).coerceAtLeast(1)
+}
+
+private fun resolveParams(sampleRate: Int, override: AudioSubOverride): AnalysisParams {
+    val defaults = defaultParamsFor(sampleRate)
+    val fftN = override.fftN ?: defaults.fftN
+    val divisor = override.hopDivisor ?: defaultHopDivisor(sampleRate)
+    return AnalysisParams(
+        fftN = fftN,
+        hop = (fftN / divisor).coerceAtLeast(1),
+        melBins = override.melBins ?: melBinsFor(fftN),
+        linear = override.linear ?: false,
+    )
+}
+
+private fun loadAudioSubOverride(context: Context, sampleRate: Int): AudioSubOverride {
+    val prefs = context.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE)
+    fun read(key: String): Int? = prefs.getInt(key, 0).takeIf { it > 0 }
+    val linearRaw = prefs.getInt("audio_sub_linear_$sampleRate", -1)
+    return AudioSubOverride(
+        fftN = read("audio_sub_fft_$sampleRate"),
+        hopDivisor = read("audio_sub_hop_div_$sampleRate"),
+        melBins = read("audio_sub_bins_$sampleRate"),
+        linear = if (linearRaw >= 0) linearRaw != 0 else null,
+    )
+}
+
+private fun saveAudioSubOverride(context: Context, sampleRate: Int, override: AudioSubOverride) {
+    val editor = context.getSharedPreferences("opencode-mobile", Context.MODE_PRIVATE).edit()
+    editor.remove("audio_sub_hop_$sampleRate")
+    val values = listOf(
+        "audio_sub_fft_$sampleRate" to override.fftN,
+        "audio_sub_hop_div_$sampleRate" to override.hopDivisor,
+        "audio_sub_bins_$sampleRate" to override.melBins,
+        "audio_sub_linear_$sampleRate" to override.linear?.let { if (it) 1 else 0 },
+    )
+    for ((key, value) in values) {
+        if (value != null) editor.putInt(key, value) else editor.remove(key)
+    }
+    editor.apply()
+}
+
 /** 正在后台解码并计算波形/频谱，调用方在离开页面时取消。 */
 suspend fun analyzeAudioVisual(context: Context, uri: Uri): AudioVisualData? {
     val decoded = withContext(Dispatchers.IO) { decodeMonoPcm(context.applicationContext, uri) } ?: return null
+    val params = defaultParamsFor(decoded.sampleRate)
     val bitmap = withContext(Dispatchers.Default) {
-        buildVisualBitmap(decoded.samples, decoded.sampleRate)
+        buildVisualBitmap(decoded.samples, decoded.sampleRate, params)
     }
     return bitmap?.let(::AudioVisualData)
 }
@@ -132,6 +205,8 @@ fun AudioVisualizer(
     val context = LocalContext.current
     val visualHeight = 220.dp
     var visual by remember(uri) { mutableStateOf<AudioVisualData?>(null) }
+    var decodedAudio by remember(uri) { mutableStateOf<DecodedAudio?>(null) }
+    var subOverride by remember(uri) { mutableStateOf(AudioSubOverride()) }
     var loading by remember(uri) { mutableStateOf(true) }
     var failed by remember(uri) { mutableStateOf(false) }
     // 0f = 全部；否则是窗口秒数。实际窗口取 min(选项秒数, 全曲时长)。
@@ -148,12 +223,49 @@ fun AudioVisualizer(
         loading = true
         failed = false
         visual = null
+        decodedAudio = null
+        subOverride = AudioSubOverride()
         windowSec = 0f
         scroll = 0f
-        val result = runCatching { analyzeAudioVisual(context, uri) }.getOrNull()
-        visual = result
-        failed = result == null
-        loading = false
+        val decoded = try {
+            withContext(Dispatchers.IO) { decodeMonoPcm(context.applicationContext, uri) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (decoded == null) {
+            failed = true
+            loading = false
+            return@LaunchedEffect
+        }
+        // 只读取当前源采样率自己的记忆参数，不会影响其它采样率。
+        subOverride = loadAudioSubOverride(context, decoded.sampleRate)
+        decodedAudio = decoded
+    }
+
+    LaunchedEffect(decodedAudio, subOverride) {
+        val decoded = decodedAudio ?: return@LaunchedEffect
+        val params = resolveParams(decoded.sampleRate, subOverride)
+        if (visual == null) loading = true
+        failed = false
+        val result = try {
+            withContext(Dispatchers.Default) {
+                buildVisualBitmap(decoded.samples, decoded.sampleRate, params)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (result != null) {
+            visual = AudioVisualData(result)
+            failed = false
+            loading = false
+        } else if (visual == null) {
+            failed = true
+            loading = false
+        }
     }
 
     LaunchedEffect(uri, playing, lineRevision) {
@@ -204,6 +316,19 @@ fun AudioVisualizer(
         5f to "5秒",
         2f to "2秒",
     )
+    val decodedSampleRate = decodedAudio?.sampleRate
+    val defaultParams = decodedSampleRate?.let(::defaultParamsFor)
+    val effectiveFftN = subOverride.fftN ?: defaultParams?.fftN
+    val effectiveHopDivisor = subOverride.hopDivisor
+        ?: decodedSampleRate?.let(::defaultHopDivisor)
+    val effectiveMelBins = subOverride.melBins ?: effectiveFftN?.let(::melBinsFor) ?: defaultParams?.melBins
+    val effectiveLinear = subOverride.linear ?: false
+    val updateSubOverride: (AudioSubOverride) -> Unit = { next ->
+        if (decodedSampleRate != null) {
+            subOverride = next
+            saveAudioSubOverride(context, decodedSampleRate, next)
+        }
+    }
     val selectWindow: (Float) -> Unit = { sec ->
         windowSec = sec
         if (sec <= 0f || durationMs <= 0L) {
@@ -340,56 +465,17 @@ fun AudioVisualizer(
             modifier = cardModifier,
         ) {
             Column(
-                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (landscape) {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val full = windowOptions.first()
-                        WindowOptionChip(
-                            label = full.second,
-                            selected = kotlin.math.abs(windowSec - full.first) < 0.01f,
-                            fillWidth = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { selectWindow(full.first) },
-                        )
-                        windowOptions.drop(1).chunked(2).forEach { pair ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                pair.forEach { (sec, label) ->
-                                    WindowOptionChip(
-                                        label = label,
-                                        selected = kotlin.math.abs(windowSec - sec) < 0.01f,
-                                        fillWidth = true,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { selectWindow(sec) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        windowOptions.forEach { (sec, label) ->
-                            WindowOptionChip(
-                                label = label,
-                                selected = kotlin.math.abs(windowSec - sec) < 0.01f,
-                                modifier = Modifier.weight(1f),
-                                fillWidth = true,
-                                onClick = { selectWindow(sec) },
-                            )
-                        }
-                    }
-                }
+                SubSelector(
+                    labels = windowOptions.map { it.second },
+                    selectedIndex = windowOptions.indexOfFirst {
+                        kotlin.math.abs(windowSec - it.first) < 0.01f
+                    },
+                    fontSize = 10.sp,
+                    onClick = { index -> selectWindow(windowOptions[index].first) },
+                )
                 Slider(
                     value = if (canScroll) scroll.coerceIn(0f, 1f) else 0f,
                     onValueChange = { if (canScroll) scroll = it.coerceIn(0f, 1f) },
@@ -402,64 +488,208 @@ fun AudioVisualizer(
             }
         }
     }
+    val subCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        Surface(
+            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MiuixTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(12.dp),
+            modifier = cardModifier,
+        ) {
+            Column(
+                Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                SubParamRow(
+                    label = "NFFT",
+                    values = listOf(256, 512, 1024, 2048, 4096),
+                    selected = effectiveFftN,
+                    enabled = decodedSampleRate != null,
+                    fontSize = 9.sp,
+                ) { value -> updateSubOverride(subOverride.copy(fftN = value)) }
+                SubParamRow(
+                    label = "HOP",
+                    values = listOf(2, 4, 8, 16),
+                    labels = listOf("50%", "75%", "87.5%", "93.75%"),
+                    selected = effectiveHopDivisor,
+                    enabled = decodedSampleRate != null,
+                    fontSize = 9.sp,
+                ) { value -> updateSubOverride(subOverride.copy(hopDivisor = value)) }
+                SubParamRow(
+                    label = "Bin",
+                    values = listOf(40, 80, 160, 320),
+                    selected = effectiveMelBins,
+                    enabled = decodedSampleRate != null,
+                    dimmed = effectiveLinear,
+                    fontSize = 10.sp,
+                ) { value -> updateSubOverride(subOverride.copy(melBins = value)) }
+                SubParamRow(
+                    label = "模式",
+                    values = listOf(0, 1),
+                    labels = listOf("Mel", "线性"),
+                    selected = if (effectiveLinear) 1 else 0,
+                    enabled = decodedSampleRate != null,
+                    fontSize = 10.sp,
+                ) { value ->
+                    updateSubOverride(subOverride.copy(linear = value == 1))
+                }
+                val subEnabled = decodedSampleRate != null
+                Surface(
+                    color = MiuixTheme.colorScheme.secondaryContainer,
+                    contentColor = MiuixTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(7.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(22.dp)
+                        .alpha(if (subEnabled) 1f else 0.45f)
+                        .then(
+                            if (subEnabled) Modifier.clickableNoRipple {
+                                updateSubOverride(AudioSubOverride())
+                            } else Modifier,
+                        ),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "恢复默认",
+                            style = MiuixTheme.textStyles.footnote2,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
     if (landscape) {
-        // 横屏：左侧只有频谱/波形并吃满可用高度，右侧竖排按钮/文件名/文件信息/两张卡片。
+        // 横屏：左侧只有频谱/波形并吃满可用高度，右侧紧凑竖排，超高时仍可滚动兜底。
         Row(
             modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             visualizer(Modifier.weight(1f).fillMaxHeight())
             Column(
-                Modifier.width(168.dp).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier
+                    .width(168.dp)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 sideHeader()
                 controls(Modifier.fillMaxWidth())
+                subCard(Modifier.fillMaxWidth())
                 sideFooter()
             }
         }
     } else {
         Column(
             modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             visualizer(Modifier.fillMaxWidth().height(visualHeight))
-            if (!loading && !failed) {
-                controls(Modifier.fillMaxWidth())
-            }
+            controls(Modifier.fillMaxWidth())
+            subCard(Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun WindowOptionChip(
+private fun SubParamRow(
     label: String,
-    selected: Boolean,
-    fillWidth: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    values: List<Int>,
+    labels: List<String> = values.map { it.toString() },
+    selected: Int?,
+    enabled: Boolean,
+    dimmed: Boolean = false,
+    fontSize: TextUnit = 10.sp,
+    onSelect: (Int) -> Unit,
 ) {
-    Surface(
-        color = if (selected) MiuixTheme.colorScheme.primary
-        else MiuixTheme.colorScheme.secondaryContainer,
-        contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
-        else MiuixTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(8.dp),
-        modifier = modifier.clickableNoRipple(onClick),
+    Row(
+        Modifier.fillMaxWidth().height(22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier
-                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                label,
-                style = MiuixTheme.textStyles.footnote2,
-                fontSize = 11.sp,
-                maxLines = 1,
-                softWrap = false,
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(
+                alpha = if (enabled && !dimmed) 1f else 0.45f,
+            ),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(30.dp),
+        )
+        SubSelector(
+            labels = labels,
+            selectedIndex = if (selected == null) -1 else values.indexOf(selected),
+            enabled = enabled,
+            dimmed = dimmed,
+            fontSize = fontSize,
+            modifier = Modifier.weight(1f),
+            onClick = { index -> onSelect(values[index]) },
+        )
+    }
+}
+
+/** Miuix 风格分段选择（Sub）：多个按钮选一个，选中块像滑块一样平移。 */
+@Composable
+private fun SubSelector(
+    labels: List<String>,
+    selectedIndex: Int,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    dimmed: Boolean = false,
+    fontSize: TextUnit = 10.sp,
+    onClick: (Int) -> Unit,
+) {
+    if (labels.isEmpty()) return
+    val height = 22.dp
+    val active = enabled && !dimmed
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(7.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .alpha(if (active) 1f else 0.45f),
+    ) {
+        val segmentWidth = maxWidth / labels.size
+        val indicatorX by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex),
+            animationSpec = tween(180),
+            label = "subIndicator",
+        )
+        if (enabled && selectedIndex in labels.indices) {
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MiuixTheme.colorScheme.primary),
             )
+        }
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            labels.forEachIndexed { index, label ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(
+                            if (active) Modifier.clickableNoRipple { onClick(index) }
+                            else Modifier,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontSize = fontSize,
+                        color = if (enabled && index == selectedIndex) MiuixTheme.colorScheme.onPrimary
+                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }
@@ -665,12 +895,12 @@ private fun appendPcm(
     }
 }
 
-private suspend fun buildVisualBitmap(samples: FloatArray, sampleRate: Int): Bitmap? {
+private suspend fun buildVisualBitmap(samples: FloatArray, sampleRate: Int, params: AnalysisParams): Bitmap? {
     if (samples.isEmpty()) return null
     val bitmap = Bitmap.createBitmap(VIS_WIDTH, VIS_HEIGHT, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(VIS_WIDTH * VIS_HEIGHT) { 0xFF0D1117.toInt() }
     drawWaveform(samples, pixels)
-    drawSpectrogram(samples, sampleRate, pixels)
+    drawSpectrogram(samples, sampleRate, params, pixels)
     bitmap.setPixels(pixels, 0, VIS_WIDTH, 0, 0, VIS_WIDTH, VIS_HEIGHT)
     return bitmap
 }
@@ -703,9 +933,8 @@ private fun drawWaveform(samples: FloatArray, pixels: IntArray) {
 
 private class MelFilter(val start: Int, val weights: FloatArray)
 
-private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, pixels: IntArray) {
-    val (fftN, fftHop) = fftConfigFor(sampleRate)
-    val melBins = melBinsFor(fftN)
+private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, params: AnalysisParams, pixels: IntArray) {
+    val (fftN, fftHop, melBins) = params
     val window = FloatArray(fftN) { i ->
         (0.5 - 0.5 * cos(2.0 * Math.PI * i / (fftN - 1))).toFloat()
     }
@@ -713,11 +942,15 @@ private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, pixels
     val bitRev = IntArray(fftN) { i -> Integer.reverse(i) ushr (32 - bits) }
     val cosTable = FloatArray(fftN / 2) { i -> cos(2.0 * Math.PI * i / fftN).toFloat() }
     val sinTable = FloatArray(fftN / 2) { i -> -sin(2.0 * Math.PI * i / fftN).toFloat() }
-    val filters = buildMelFilters(sampleRate, fftN, melBins)
+    if (params.linear) {
+        drawLinearSpectrogram(samples, fftN, fftHop, window, bitRev, cosTable, sinTable, pixels)
+        return
+    }
+    val filters = buildSpectrogramFilters(sampleRate, fftN, melBins, params.linear)
     val frames = ((samples.size + fftHop - 1) / fftHop).coerceAtLeast(1)
     val energies = FloatArray(frames * melBins)
 
-    // 按采样率自适应 NFFT/HOP；帧之间并行分摊到多核。
+    // 使用当前生效的 NFFT/HOP/mel bins；帧之间并行分摊到多核。
     val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
     val chunk = ((frames + threads - 1) / threads).coerceAtLeast(1)
     coroutineScope {
@@ -785,16 +1018,181 @@ private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, pixels
     }
 }
 
-private fun buildMelFilters(sampleRate: Int, fftN: Int, melBins: Int): Array<MelFilter> {
+/** 线性频率轴：直接用 FFT 原生 bin，0..Nyquist 铺满整个频谱高度，纵向双线性插值到目标像素高度。 */
+private suspend fun drawLinearSpectrogram(
+    samples: FloatArray,
+    fftN: Int,
+    fftHop: Int,
+    window: FloatArray,
+    bitRev: IntArray,
+    cosTable: FloatArray,
+    sinTable: FloatArray,
+    pixels: IntArray,
+) {
+    val frames = ((samples.size + fftHop - 1) / fftHop).coerceAtLeast(1)
+    val maxBin = fftN / 2
+    val rowDenom = (SPEC_HEIGHT - 1).coerceAtLeast(1)
+    val colEnergies = FloatArray(VIS_WIDTH * SPEC_HEIGHT) { -120f }
+    val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+
+    fun runFft(frame: Int, re: FloatArray, im: FloatArray) {
+        val base = frame * fftHop
+        for (i in 0 until fftN) {
+            val idx = base + i
+            re[i] = (if (idx < samples.size) samples[idx] else 0f) * window[i]
+            im[i] = 0f
+        }
+        fftRadix2(re, im, bitRev, cosTable, sinTable)
+    }
+
+    // 自适应频率上限：先抽样少量帧看有效带宽，避免带限音频在线性轴下只占底部一小块、
+    // 上方大片黑；线性轴仍保持 0..cutoff 均匀分布并铺满整个频谱高度。
+    val sampleBins = FloatArray(maxBin + 1) { -120f }
+    var sampleMaxDb = -120f
+    val sampleFrames = min(frames, 32)
+    val sampleRe = FloatArray(fftN)
+    val sampleIm = FloatArray(fftN)
+    for (s in 0 until sampleFrames) {
+        val frame = if (sampleFrames <= 1) 0
+        else ((s.toLong() * (frames - 1)) / (sampleFrames - 1)).toInt()
+        runFft(frame, sampleRe, sampleIm)
+        for (k in 0..maxBin) {
+            val db = 10f * log10(sampleRe[k] * sampleRe[k] + sampleIm[k] * sampleIm[k] + 1e-12f)
+            if (db > sampleBins[k]) sampleBins[k] = db
+            if (db > sampleMaxDb) sampleMaxDb = db
+        }
+    }
+    var cutoffBin = maxBin.toFloat()
+    if (sampleMaxDb > -119f) {
+        val threshold = sampleMaxDb - 60f
+        var highest = 0
+        for (k in maxBin downTo 0) {
+            if (sampleBins[k] > threshold) {
+                highest = k
+                break
+            }
+        }
+        cutoffBin = ((highest + 1).toFloat() * 1.02f)
+            .coerceAtMost(maxBin.toFloat())
+            .coerceAtLeast(maxBin * 0.1f)
+    }
+
+    fun linearRowDb(re: FloatArray, im: FloatArray, y: Int): Float {
+        val frac = (SPEC_HEIGHT - 1 - y).toFloat() / rowDenom
+        val x = frac * cutoffBin
+        val k0 = floor(x).toInt().coerceIn(0, maxBin)
+        val k1 = (k0 + 1).coerceAtMost(maxBin)
+        val t = x - k0
+        val p0 = re[k0] * re[k0] + im[k0] * im[k0]
+        val p1 = re[k1] * re[k1] + im[k1] * im[k1]
+        return 10f * log10(p0 + (p1 - p0) * t + 1e-12f)
+    }
+
+    if (frames <= VIS_WIDTH) {
+        // 短音频帧数少于位图列数：先算每帧再映射列，避免同一帧被重复 FFT。
+        val frameRows = FloatArray(frames * SPEC_HEIGHT)
+        val chunk = ((frames + threads - 1) / threads).coerceAtLeast(1)
+        coroutineScope {
+            (0 until frames step chunk).map { startFrame ->
+                async(Dispatchers.Default) {
+                    val endFrame = min(frames, startFrame + chunk)
+                    val re = FloatArray(fftN)
+                    val im = FloatArray(fftN)
+                    for (frame in startFrame until endFrame) {
+                        if ((frame and 31) == 0) currentCoroutineContext().ensureActive()
+                        runFft(frame, re, im)
+                        val offset = frame * SPEC_HEIGHT
+                        for (y in 0 until SPEC_HEIGHT) {
+                            frameRows[offset + y] = linearRowDb(re, im, y)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        for (col in 0 until VIS_WIDTH) {
+            val f0 = ((col.toLong() * frames) / VIS_WIDTH).toInt().coerceIn(0, frames - 1)
+            val f1 = (((col + 1).toLong() * frames) / VIS_WIDTH).toInt()
+                .coerceAtLeast(f0 + 1)
+                .coerceAtMost(frames)
+            val outOffset = col * SPEC_HEIGHT
+            val firstOffset = f0 * SPEC_HEIGHT
+            frameRows.copyInto(colEnergies, outOffset, firstOffset, firstOffset + SPEC_HEIGHT)
+            for (frame in f0 + 1 until f1) {
+                val offset = frame * SPEC_HEIGHT
+                for (y in 0 until SPEC_HEIGHT) {
+                    val v = frameRows[offset + y]
+                    if (v > colEnergies[outOffset + y]) colEnergies[outOffset + y] = v
+                }
+            }
+        }
+    } else {
+        // 长音频帧数多于列数：按列并行，直接计算该列覆盖帧的线性频谱并取最大值。
+        val colChunk = ((VIS_WIDTH + threads - 1) / threads).coerceAtLeast(1)
+        coroutineScope {
+            (0 until VIS_WIDTH step colChunk).map { startCol ->
+                async(Dispatchers.Default) {
+                    val endCol = min(VIS_WIDTH, startCol + colChunk)
+                    val re = FloatArray(fftN)
+                    val im = FloatArray(fftN)
+                    val temp = FloatArray(SPEC_HEIGHT)
+                    for (col in startCol until endCol) {
+                        if ((col and 63) == 0) currentCoroutineContext().ensureActive()
+                        val f0 = ((col.toLong() * frames) / VIS_WIDTH).toInt().coerceIn(0, frames - 1)
+                        val f1 = (((col + 1).toLong() * frames) / VIS_WIDTH).toInt()
+                            .coerceAtLeast(f0 + 1)
+                            .coerceAtMost(frames)
+                        temp.fill(-120f)
+                        for (frame in f0 until f1) {
+                            runFft(frame, re, im)
+                            for (y in 0 until SPEC_HEIGHT) {
+                                val v = linearRowDb(re, im, y)
+                                if (v > temp[y]) temp[y] = v
+                            }
+                        }
+                        temp.copyInto(colEnergies, col * SPEC_HEIGHT)
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    var maxDb = -120f
+    for (v in colEnergies) if (v > maxDb) maxDb = v
+    val floorDb = maxDb - 68f
+    val span = (maxDb - floorDb).coerceAtLeast(1f)
+    val palette = melPalette()
+    val specTop = WAVE_HEIGHT + WAVE_GAP
+    for (col in 0 until VIS_WIDTH) {
+        val offset = col * SPEC_HEIGHT
+        for (y in 0 until SPEC_HEIGHT) {
+            val norm = ((colEnergies[offset + y] - floorDb) / span).coerceIn(0f, 1f)
+            pixels[col + (specTop + y) * VIS_WIDTH] = palette[(norm * 255f).toInt().coerceIn(0, 255)]
+        }
+    }
+}
+
+private fun buildSpectrogramFilters(
+    sampleRate: Int,
+    fftN: Int,
+    melBins: Int,
+    linear: Boolean,
+): Array<MelFilter> {
     val fftBins = fftN / 2 + 1
-    val fmin = 40f
-    val fmax = min(sampleRate / 2f, 16_000f).coerceAtLeast(fmin + 100f)
-    fun hzToMel(hz: Float): Float = 2595f * log10(1f + hz / 700f)
-    fun melToHz(mel: Float): Float = 700f * (10f.pow(mel / 2595f) - 1f)
-    val melMin = hzToMel(fmin)
-    val melMax = hzToMel(fmax)
-    val hzPoints = FloatArray(melBins + 2) { i ->
-        melToHz(melMin + (melMax - melMin) * i / (melBins + 1))
+    val hzPoints: FloatArray
+    if (linear) {
+        // 线性频率轴：0..Nyquist 均匀分成 melBins 个 band。
+        val nyquist = sampleRate / 2f
+        hzPoints = FloatArray(melBins + 2) { i -> nyquist * i / (melBins + 1) }
+    } else {
+        val fmin = 40f
+        val fmax = min(sampleRate / 2f, 16_000f).coerceAtLeast(fmin + 100f)
+        fun hzToMel(hz: Float): Float = 2595f * log10(1f + hz / 700f)
+        fun melToHz(mel: Float): Float = 700f * (10f.pow(mel / 2595f) - 1f)
+        val melMin = hzToMel(fmin)
+        val melMax = hzToMel(fmax)
+        hzPoints = FloatArray(melBins + 2) { i ->
+            melToHz(melMin + (melMax - melMin) * i / (melBins + 1))
+        }
     }
     return Array(melBins) { m ->
         // 在 FFT bin 坐标上对三角滤波器做积分采样，并在线性插值后的功率谱上取权重。

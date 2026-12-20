@@ -1386,6 +1386,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("preview_landscape", enabled).apply()
     }
 
+    /** 文件页列表逆序开关；持久化记忆。 */
+    var filesReverseOrder by mutableStateOf(prefs.getBoolean("files_reverse_order", false))
+        private set
+
+    fun updateFilesReverseOrder(enabled: Boolean) {
+        if (filesReverseOrder == enabled) return
+        filesReverseOrder = enabled
+        prefs.edit().putBoolean("files_reverse_order", enabled).apply()
+    }
+
     var openPreviewTarget by mutableStateOf<PreviewTarget?>(null)
         private set
     /** 兼容旧调用：目标有路径时返回该路径（无路径的 blob 资产为 null）。 */

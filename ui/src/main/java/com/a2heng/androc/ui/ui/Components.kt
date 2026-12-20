@@ -474,25 +474,30 @@ fun MediaPreview(
                     positionState.longValue = player.currentPosition.coerceAtLeast(0L)
                 },
                 sideHeader = {
-                    landscapeHeader()
-                    if (title.isNotBlank()) {
-                        Text(
-                            title,
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (!meta.isNullOrBlank()) {
-                        Text(
-                            meta,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        landscapeHeader()
+                        if (title.isNotBlank()) {
+                            Text(
+                                title,
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (!meta.isNullOrBlank()) {
+                            Text(
+                                meta,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 },
                 sideFooter = {
@@ -502,7 +507,7 @@ fun MediaPreview(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                        Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                             playbackControls()
                         }
                     }
