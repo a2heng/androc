@@ -68,6 +68,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -79,9 +80,25 @@ data class AudioVisualData(val bitmap: Bitmap)
 
 // 分析尽量用源采样率（最高 48kHz）直接做 1024/512，时间与频率分辨率都比先降到 16k 高。
 private const val ANALYSIS_SAMPLE_RATE_CAP = 48_000
-private const val FFT_N = 1024
-private const val FFT_HOP = 512
-private const val MEL_BINS = 96
+
+/** mel bin 跟随 FFT 规模分档：NFFT 512/1024/2048 分别用 80/128/256。 */
+private fun melBinsFor(fftN: Int): Int = when {
+    fftN >= 2048 -> 256
+    fftN >= 1024 -> 128
+    else -> 80
+}
+
+/**
+ * 按源采样率选择 NFFT / HOP（全部保持 2 的幂，radix-2 FFT）：
+ *  · 32k-48k：2048 / 256（高采样率下时间帧密度更密）
+ *  · 16k-31.999k：1024 / 256
+ *  · 8k-15.999k：512 / 128
+ */
+private fun fftConfigFor(sampleRate: Int): Pair<Int, Int> = when {
+    sampleRate >= 32_000 -> 2048 to 256
+    sampleRate >= 16_000 -> 1024 to 256
+    else -> 512 to 128
+}
 private const val VIS_WIDTH = 2048
 private const val VIS_HEIGHT = 512
 private const val WAVE_HEIGHT = 96
@@ -687,37 +704,39 @@ private fun drawWaveform(samples: FloatArray, pixels: IntArray) {
 private class MelFilter(val start: Int, val weights: FloatArray)
 
 private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, pixels: IntArray) {
-    val window = FloatArray(FFT_N) { i ->
-        (0.5 - 0.5 * cos(2.0 * Math.PI * i / (FFT_N - 1))).toFloat()
+    val (fftN, fftHop) = fftConfigFor(sampleRate)
+    val melBins = melBinsFor(fftN)
+    val window = FloatArray(fftN) { i ->
+        (0.5 - 0.5 * cos(2.0 * Math.PI * i / (fftN - 1))).toFloat()
     }
-    val bits = Integer.numberOfTrailingZeros(FFT_N)
-    val bitRev = IntArray(FFT_N) { i -> Integer.reverse(i) ushr (32 - bits) }
-    val cosTable = FloatArray(FFT_N / 2) { i -> cos(2.0 * Math.PI * i / FFT_N).toFloat() }
-    val sinTable = FloatArray(FFT_N / 2) { i -> -sin(2.0 * Math.PI * i / FFT_N).toFloat() }
-    val filters = buildMelFilters(sampleRate)
-    val frames = ((samples.size + FFT_HOP - 1) / FFT_HOP).coerceAtLeast(1)
-    val energies = FloatArray(frames * MEL_BINS)
+    val bits = Integer.numberOfTrailingZeros(fftN)
+    val bitRev = IntArray(fftN) { i -> Integer.reverse(i) ushr (32 - bits) }
+    val cosTable = FloatArray(fftN / 2) { i -> cos(2.0 * Math.PI * i / fftN).toFloat() }
+    val sinTable = FloatArray(fftN / 2) { i -> -sin(2.0 * Math.PI * i / fftN).toFloat() }
+    val filters = buildMelFilters(sampleRate, fftN, melBins)
+    val frames = ((samples.size + fftHop - 1) / fftHop).coerceAtLeast(1)
+    val energies = FloatArray(frames * melBins)
 
-    // NFFT=1024 / HOP=512（2 的幂，radix-2 FFT 用预计算旋转因子/位反转表）；帧之间并行分摊到多核。
+    // 按采样率自适应 NFFT/HOP；帧之间并行分摊到多核。
     val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
     val chunk = ((frames + threads - 1) / threads).coerceAtLeast(1)
     coroutineScope {
         (0 until frames step chunk).map { startFrame ->
             async(Dispatchers.Default) {
                 val endFrame = min(frames, startFrame + chunk)
-                val re = FloatArray(FFT_N)
-                val im = FloatArray(FFT_N)
+                val re = FloatArray(fftN)
+                val im = FloatArray(fftN)
                 for (frame in startFrame until endFrame) {
                     if ((frame and 31) == 0) currentCoroutineContext().ensureActive()
-                    val base = frame * FFT_HOP
-                    for (i in 0 until FFT_N) {
+                    val base = frame * fftHop
+                    for (i in 0 until fftN) {
                         val idx = base + i
                         re[i] = (if (idx < samples.size) samples[idx] else 0f) * window[i]
                         im[i] = 0f
                     }
                     fftRadix2(re, im, bitRev, cosTable, sinTable)
-                    val offset = frame * MEL_BINS
-                    for (m in 0 until MEL_BINS) {
+                    val offset = frame * melBins
+                    for (m in 0 until melBins) {
                         val filter = filters[m]
                         var power = 0f
                         val weights = filter.weights
@@ -744,44 +763,74 @@ private suspend fun drawSpectrogram(samples: FloatArray, sampleRate: Int, pixels
             .coerceAtLeast(f0 + 1)
             .coerceAtMost(frames)
         for (y in 0 until SPEC_HEIGHT) {
-            val bin = (((SPEC_HEIGHT - 1 - y) * MEL_BINS) / SPEC_HEIGHT).coerceIn(0, MEL_BINS - 1)
-            var value = -120f
+            // 纵向在相邻 mel bin 间线性插值，避免 256 band 映射到 400+px 时的阶梯/分档感。
+            val pos = (SPEC_HEIGHT - 1 - y).toFloat() * (melBins - 1) /
+                (SPEC_HEIGHT - 1).coerceAtLeast(1)
+            val b0 = pos.toInt().coerceIn(0, melBins - 1)
+            val b1 = (b0 + 1).coerceAtMost(melBins - 1)
+            val frac = pos - b0
+            var v0 = -120f
+            var v1 = -120f
             for (f in f0 until f1) {
-                val v = energies[f * MEL_BINS + bin]
-                if (v > value) value = v
+                val offset = f * melBins
+                val a = energies[offset + b0]
+                if (a > v0) v0 = a
+                val b = energies[offset + b1]
+                if (b > v1) v1 = b
             }
+            val value = v0 + (v1 - v0) * frac
             val norm = ((value - floorDb) / span).coerceIn(0f, 1f)
             pixels[col + (specTop + y) * VIS_WIDTH] = palette[(norm * 255f).toInt().coerceIn(0, 255)]
         }
     }
 }
 
-private fun buildMelFilters(sampleRate: Int): Array<MelFilter> {
-    val fftBins = FFT_N / 2 + 1
+private fun buildMelFilters(sampleRate: Int, fftN: Int, melBins: Int): Array<MelFilter> {
+    val fftBins = fftN / 2 + 1
     val fmin = 40f
     val fmax = min(sampleRate / 2f, 16_000f).coerceAtLeast(fmin + 100f)
     fun hzToMel(hz: Float): Float = 2595f * log10(1f + hz / 700f)
     fun melToHz(mel: Float): Float = 700f * (10f.pow(mel / 2595f) - 1f)
     val melMin = hzToMel(fmin)
     val melMax = hzToMel(fmax)
-    val hzPoints = FloatArray(MEL_BINS + 2) { i ->
-        melToHz(melMin + (melMax - melMin) * i / (MEL_BINS + 1))
+    val hzPoints = FloatArray(melBins + 2) { i ->
+        melToHz(melMin + (melMax - melMin) * i / (melBins + 1))
     }
-    return Array(MEL_BINS) { m ->
-        val left = hzPoints[m]
-        val center = hzPoints[m + 1]
-        val right = hzPoints[m + 2]
-        val start = floor(left / sampleRate * FFT_N).toInt().coerceIn(0, fftBins - 1)
-        val end = ceil(right / sampleRate * FFT_N).toInt().coerceIn(start, fftBins - 1)
-        val weights = FloatArray(end - start + 1) { j ->
-            val bin = start + j
-            val hz = bin * sampleRate.toFloat() / FFT_N
-            when {
-                hz <= center -> ((hz - left) / (center - left).coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
-                else -> ((right - hz) / (right - center).coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
+    return Array(melBins) { m ->
+        // 在 FFT bin 坐标上对三角滤波器做积分采样，并在线性插值后的功率谱上取权重。
+        // 这样窄带（低采样率/低频 mel band 比一个 FFT bin 还窄）不会退化成全 0 权重黑线，
+        // 权重归一化后各 band 也不会出现亮度忽高忽低的分档条纹。
+        val left = hzPoints[m] * fftN / sampleRate
+        val center = hzPoints[m + 1] * fftN / sampleRate
+        val right = hzPoints[m + 2] * fftN / sampleRate
+        val width = (right - left).coerceAtLeast(1e-4f)
+        val startBin = floor(left).toInt().coerceIn(0, fftBins - 1)
+        val endBin = ceil(right).toInt().coerceIn(startBin, fftBins - 1)
+        val acc = FloatArray(endBin - startBin + 1)
+        val samples = max(8, ceil(width * 4f).toInt().coerceAtMost(256))
+        for (t in 1 until samples) {
+            val x = left + width * t / samples
+            val tri = if (x <= center) {
+                (x - left) / (center - left).coerceAtLeast(1e-4f)
+            } else {
+                (right - x) / (right - center).coerceAtLeast(1e-4f)
             }
+            if (tri <= 0f) continue
+            val k0 = floor(x).toInt()
+            val frac = (x - k0).toFloat()
+            if (k0 in startBin..endBin) acc[k0 - startBin] += tri * (1f - frac)
+            if (k0 + 1 in startBin..endBin) acc[k0 + 1 - startBin] += tri * frac
         }
-        MelFilter(start, weights)
+        var sum = 0f
+        for (v in acc) sum += v
+        if (sum <= 0f) {
+            val nearest = center.roundToInt().coerceIn(startBin, endBin)
+            acc.fill(0f)
+            acc[nearest - startBin] = 1f
+            sum = 1f
+        }
+        for (i in acc.indices) acc[i] /= sum
+        MelFilter(startBin, acc)
     }
 }
 
