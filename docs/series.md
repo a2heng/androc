@@ -111,7 +111,7 @@ oc/apk 的 rootfs 优先级、解压和 marker 由 `MuslRootfs.dir` / `RuntimeAs
 | 对象 | 例子 | 规则 |
 |---|---|---|
 | App | `0.8.4` | 一个 `versionCode`，ui/oc/apk 共用 |
-| opencode | `2.6.4` | 上游稳定版，写在 `opencode.version` |
+| opencode | `2.6.5` | 上游稳定版，写在 `opencode.version` |
 | 运行时 rootfs | `2-1` | `fetch-runtime.py` 固定的包版本 |
 | Android 工具链 | `3-0` | `fetch-android-pack.py` 固定的包版本 |
 

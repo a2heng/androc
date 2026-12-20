@@ -13,7 +13,7 @@
 | 应用 | Androc，`com.a2heng.androc`（debug `.debug`，beta `.beta`） |
 | 发行版 | `ui` / `oc` / `apk`，同一份代码、同一个 `applicationId` |
 | 运行时 | proot + Alpine musl rootfs |
-| opencode | `2.6.4`，唯一来源 `opencode.version` |
+| opencode | `2.6.5`，唯一来源 `opencode.version` |
 | 内置组件 | 资源在打包时并入 APK flavor |
 | 内置包 | `android`（工具链 + skills），全量 tar.zst，无增量 |
 | 测试机 | OPPO PKB110，Android 17，arm64，4 KB 页 |

@@ -1,12 +1,8 @@
-## 0.9.2 - 2026-12-19
+## 0.9.3 - 2026-12-20
 
-- 对齐 OpenCode 2.6.4：`opencode.version` 与官方参考子模块升级到 `2.6.4`，保持现有接口兼容。
-- 上下文 / 命中页整合为官方 Context 面板：`/context/usage`、`/context/raw` 全字段、进度环/比例条/treemap、Session / Setup 明细与原文；三张趋势图卡片（新增、累计、缓存命中率）窄屏纵向/宽屏并排；会话列表命中率直接进入该页，Context 原文消息按 ref 懒加载并缓存。
-- 持久终端对齐官方 v2.6.x：只走 `/api/experimental/session/:id/terminal`，手机布局行列与物理尺寸为唯一标准，修复输入框边框闪烁/resize 回声死循环；支持 snapshot 回放、断线重连、错误提示和 `persistent-pty.*` 刷新。
-- 实时更新与后台保活：SSE 45 秒无字节判定半开并退避重连，回前台补保活/整页同步/补页封口；发送消息立即落地、合并时保留更新的流式文本；停止改为 `interrupt?resume=true` 保留 Pending；压缩/运行状态按会话隔离；补齐会话搜索/分页/归档、表单条件校验与取消原因、后台任务与自动化、MCP/插件/技能/已保存权限管理。
-- 会话媒体升级为独立 `MediaActivity`：按服务端顺序展示全部资产（图片缩略图、视频/音频/文档图标、类型/MIME/大小/时长/时间/来源），保留分类计数与游标分页；兼容旧消息无 blob/path 的内联 `data:` 资产（按 sha256 key 回退读取）。
-- 文件与媒体统一 `PreviewActivity`：文件页/媒体页/聊天 Markdown 链接共用一套 `PreviewTarget` 加载；图片 Telephoto 缩放/分享/保存相册，视频音频用 Media3 ExoPlayer，文本/代码支持行号、换行切换、选择复制，PDF 逐页懒渲染，失败可重试；打开/退出和系统返回使用 Activity 级预测性转场。
-- 文件页与路径：按会话记忆上次浏览目录（首次默认会话目录）；Markdown/正文路径对齐官方识别——显式链接、行内代码形状判断 + 异步存在性校验（60s/5s 缓存）、官方媒体扩展名白名单与媒体卡片；支持 `#L12`/`:12` 行号后缀；文件夹路径直接打开 `FilesActivity` 对应目录，不再误进文件预览。
-- Git 页：本地保留完整 LocalGit，远端对齐 `/api/vcs` 工作区/上一次提交、分支条与结构化 diff（旧/新行号、增删标记、折叠未修改行、懒加载）。
-- 界面与稳定性：Miuix 主题与卡片/底栏布局整理，悬浮球按 Activity 生命周期即时显示/隐藏并记忆可达区位置，新建会话/文件页紧凑交互，文件处理、分享、重命名与异步选择器修复。
-- 版本号 0.9.2（versionCode 23）。
+- 对齐 OpenCode 2.6.5：`opencode.version` 升到 `2.6.5`，保持现有接口兼容。
+- 上下文压缩精简：压缩中/完成不再弹顶部状态卡或占用「思考中」状态行，只保留消息里的上下文压缩产物卡片；压缩事件不再写入 `statusNotice/statusLine/sending`，避免跨会话残留，仅失败时提示。
+- Shell 胶囊后台状态：前台「正在运行」点击弹确认框后「置于后台」；移到后台显示大角标「后台运行」（黄）/「后台完成」（绿），角标高度占满一行，浅色背景用略暗的黄绿配白字、深色背景用略浅的黄绿配黑字；按 `shellID` 查询 `/api/shell/:id` 与输出，并解析服务端 synthetic 完成通知回填最终结果，即使 `/api/shell/:id` 已因保留上限 404 也能显示真实输出；聊天胶囊/详情不再展示 `Command moved to the background…` 提示文本。
+- 聊天字号与详情排版：胶囊正文/标题/角标统一放大（`AndrocTextSize.Card*`，行高 21dp）；点开后的工具详情、思考、Git diff、编辑/Write/文件文本统一使用 `AndrocTextSize.Detail`（13sp/19sp）与 `onSurface` 主文字色；Git diff、编辑 diff、Write 正文自动换行；胶囊分隔线改为 `AndrocColor.CapsuleDivider` 变量；Edit 报错文字同步放大。
+- 预览竞态修复：`PreviewActivity` 增加 `activePreviewToken`，快速返回再打开时旧页面晚销毁不会清掉新预览的加载状态或取消下载任务；`MediaActivity` 不再误清正在使用的预览；加载中明确显示「正在下载/读取 …」，路径解析失败进入错误态可重试。
+- 版本号 0.9.3（versionCode 24）。
