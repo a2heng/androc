@@ -505,6 +505,7 @@ internal fun FilePreviewCard(model: AppModel, onClose: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.width(6.dp))
                 PreviewHeaderActions(model)
             }
             if (subtitle.isNotBlank()) {

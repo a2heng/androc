@@ -43,6 +43,6 @@ fun FolderNameInput(
         label = "新文件夹名",
         useLabelAsPlaceholder = true,
         lineLimits = TextFieldLineLimits.SingleLine,
-        insideMargin = DpSize(width = 12.dp, height = 8.dp),
+        insideMargin = DpSize(width = 12.dp, height = 11.dp),
     )
 }

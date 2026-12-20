@@ -28,11 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +50,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,14 +341,19 @@ fun MediaPreview(
     uri: Uri,
     kind: String, // "video" | "audio"
     title: String,
+    landscape: Boolean = false,
+    meta: String? = null,
+    landscapeHeader: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val isVideo = kind == "video"
     var error by remember(uri) { mutableStateOf<String?>(null) }
-    var playing by remember(uri) { mutableStateOf(true) }
+    var playing by remember(uri) { mutableStateOf(false) }
     var durationMs by remember(uri) { mutableStateOf(0L) }
-    var positionMs by remember(uri) { mutableStateOf(0L) }
+    val positionState = remember(uri) { mutableLongStateOf(0L) }
+    var playbackRevision by remember(uri) { mutableIntStateOf(0) }
+    var scrubbing by remember(uri) { mutableStateOf(false) }
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
@@ -357,9 +367,18 @@ fun MediaPreview(
                 playing = isPlaying
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    error = null
-                    durationMs = player.duration.coerceAtLeast(0L)
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        error = null
+                        durationMs = player.duration.coerceAtLeast(0L)
+                    }
+                    Player.STATE_ENDED -> {
+                        // 播放完回到起点并停在暂停态，竖线/时间一起归零，再点播放可重新开始。
+                        player.playWhenReady = false
+                        player.seekTo(0L)
+                        positionState.longValue = 0L
+                        playbackRevision += 1
+                    }
                 }
             }
             override fun onPlayerError(playerError: PlaybackException) {
@@ -367,18 +386,52 @@ fun MediaPreview(
             }
         }
         player.addListener(listener)
+        if (player.isPlaying) playing = true
         onDispose {
             player.removeListener(listener)
             player.release()
         }
     }
-    LaunchedEffect(player, playing) {
-        while (playing) {
-            positionMs = player.currentPosition.coerceAtLeast(0L)
-            durationMs = player.duration.coerceAtLeast(0L)
-            delay(300)
+    // 文字时间低频刷新；频谱竖线由 AudioVisualizer 自己逐帧重绘，不再带动整张卡片重组。
+    LaunchedEffect(player, playing, scrubbing) {
+        if (scrubbing) return@LaunchedEffect
+        if (playing) {
+            while (true) {
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                // 时间文字只显示到秒，秒数变化时才写状态，避免每 200ms 触发重组。
+                if (pos / 1000L != positionState.longValue / 1000L) {
+                    positionState.longValue = pos
+                }
+                val d = player.duration
+                if (d > 0L) durationMs = d
+                delay(200)
+            }
+        } else {
+            positionState.longValue = player.currentPosition.coerceAtLeast(0L)
+            val d = player.duration
+            if (d > 0L) durationMs = d
         }
-        positionMs = player.currentPosition.coerceAtLeast(0L)
+    }
+    val playbackControls: @Composable () -> Unit = {
+        AudioPlaybackControls(
+            position = positionState,
+            durationMs = durationMs,
+            playing = playing,
+            onToggle = {
+                if (player.isPlaying) {
+                    player.pause()
+                } else {
+                    val atEnd = player.playbackState == Player.STATE_ENDED ||
+                        (durationMs > 0L && player.currentPosition >= durationMs)
+                    if (atEnd) {
+                        player.seekTo(0L)
+                        positionState.longValue = 0L
+                        playbackRevision += 1
+                    }
+                    player.play()
+                }
+            },
+        )
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (isVideo) {
@@ -400,89 +453,90 @@ fun MediaPreview(
                     update = { it.player = player },
                 )
             }
+        } else if (landscape) {
+            // 横屏直接铺在页面背景上，去掉外层卡片，只保留左侧频谱和右侧上下两张独立卡片。
+            AudioVisualizer(
+                uri = uri,
+                playing = playing,
+                positionProvider = { player.currentPosition.coerceAtLeast(0L) },
+                durationMs = durationMs,
+                landscape = true,
+                lineRevision = playbackRevision,
+                onScrubStart = { scrubbing = true },
+                onScrubFraction = { fraction ->
+                    val dur = durationMs.coerceAtLeast(1L)
+                    val target = (fraction * dur).toLong().coerceIn(0L, dur)
+                    positionState.longValue = target
+                    player.seekTo(target)
+                },
+                onScrubEnd = {
+                    scrubbing = false
+                    positionState.longValue = player.currentPosition.coerceAtLeast(0L)
+                },
+                sideHeader = {
+                    landscapeHeader()
+                    if (title.isNotBlank()) {
+                        Text(
+                            title,
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (!meta.isNullOrBlank()) {
+                        Text(
+                            meta,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                sideFooter = {
+                    Surface(
+                        color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MiuixTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                            playbackControls()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(14.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Symbol(
-                            MiuixIcons.Symbol.Music1,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            title,
-                            style = MiuixTheme.textStyles.body1,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            when {
-                                error != null -> "播放失败"
-                                playing -> "正在播放"
-                                else -> "已暂停"
-                            },
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = if (error != null) MiuixTheme.colorScheme.error
-                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                Slider(
-                    value = positionMs.toFloat(),
-                    onValueChange = { raw ->
-                        val target = raw.toLong().coerceIn(0L, durationMs.coerceAtLeast(0L))
-                        positionMs = target
+                AudioVisualizer(
+                    uri = uri,
+                    playing = playing,
+                    positionProvider = { player.currentPosition.coerceAtLeast(0L) },
+                    durationMs = durationMs,
+                    landscape = false,
+                    lineRevision = playbackRevision,
+                    onScrubStart = { scrubbing = true },
+                    onScrubFraction = { fraction ->
+                        val dur = durationMs.coerceAtLeast(1L)
+                        val target = (fraction * dur).toLong().coerceIn(0L, dur)
+                        positionState.longValue = target
                         player.seekTo(target)
                     },
-                    valueRange = 0f..(durationMs.coerceAtLeast(1L)).toFloat(),
-                    modifier = Modifier.fillMaxWidth(),
+                    onScrubEnd = {
+                        scrubbing = false
+                        positionState.longValue = player.currentPosition.coerceAtLeast(0L)
+                    },
                 )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        formatMediaTime(positionMs),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    IconButton(
-                        onClick = {
-                            if (player.isPlaying) player.pause() else player.play()
-                        },
-                        modifier = Modifier.size(42.dp),
-                    ) {
-                        Symbol(
-                            if (playing) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play,
-                            contentDescription = if (playing) "暂停" else "播放",
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Text(
-                        formatMediaTime(durationMs),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                playbackControls()
             }
         }
         if (error != null) {
@@ -492,6 +546,54 @@ fun MediaPreview(
                 color = MiuixTheme.colorScheme.error,
             )
         }
+    }
+}
+
+@Composable
+private fun AudioPlaybackControls(
+    position: State<Long>,
+    durationMs: Long,
+    playing: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 左右时间各占一半、按钮固定在中线，时间文字宽度变化不会推动播放按钮。
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            formatMediaTime(position.value),
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Start,
+            modifier = Modifier.weight(1f),
+        )
+        top.yukonga.miuix.kmp.basic.Surface(
+            color = MiuixTheme.colorScheme.primary,
+            contentColor = MiuixTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .width(64.dp)
+                .height(40.dp)
+                .clickableNoRipple(onToggle),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Symbol(
+                    if (playing) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play,
+                    contentDescription = if (playing) "暂停" else "播放",
+                    tint = MiuixTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Text(
+            formatMediaTime(durationMs),
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

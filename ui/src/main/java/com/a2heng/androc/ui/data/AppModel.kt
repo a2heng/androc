@@ -1376,6 +1376,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Última petición de listado; las respuestas viejas se descartan. */
     private var fsLoadSeq = 0
     /** 当前统一预览目标；文件路径、会话媒体资产共用这一套加载状态。 */
+    /** 预览页临时横屏开关：只是把内容旋转 90° 并切到横屏布局，Activity 本身仍保持竖屏；持久化记忆。 */
+    var previewLandscape by mutableStateOf(prefs.getBoolean("preview_landscape", false))
+        private set
+
+    fun updatePreviewLandscape(enabled: Boolean) {
+        if (previewLandscape == enabled) return
+        previewLandscape = enabled
+        prefs.edit().putBoolean("preview_landscape", enabled).apply()
+    }
+
     var openPreviewTarget by mutableStateOf<PreviewTarget?>(null)
         private set
     /** 兼容旧调用：目标有路径时返回该路径（无路径的 blob 资产为 null）。 */

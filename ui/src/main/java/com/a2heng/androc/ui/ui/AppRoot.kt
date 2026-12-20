@@ -1,6 +1,7 @@
 package com.a2heng.androc.ui.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -282,8 +283,13 @@ fun ErrorBanner(model: AppModel) {
             // 连接错误且确实没连上：给「重连」和「断开」；
             // 已经连上（陈旧错误）或普通操作错误：只给「关闭」，不能一点就把连接断开。
             if (!model.connected && model.connectionError != null) {
-                top.yukonga.miuix.kmp.basic.TextButton(text = "重连", onClick = { model.retryNow() })
-                top.yukonga.miuix.kmp.basic.TextButton(text = "断开", onClick = { model.disconnect() })
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    top.yukonga.miuix.kmp.basic.TextButton(text = "重连", onClick = { model.retryNow() })
+                    top.yukonga.miuix.kmp.basic.TextButton(text = "断开", onClick = { model.disconnect() })
+                }
             } else {
                 top.yukonga.miuix.kmp.basic.TextButton(text = "关闭", onClick = { model.clearError() })
             }

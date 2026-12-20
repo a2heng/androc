@@ -158,6 +158,10 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 
+/** 聊天页四角圆形按钮统一尺寸：左上返回、右上媒体、左下加号、右下发送/停止。 */
+private val CornerButtonSize = 40.dp
+private val CornerButtonRadius = 20.dp
+
 @Composable
 fun ChatScreen(
     model: AppModel,
@@ -389,7 +393,7 @@ fun ChatScreen(
                         )
                         // 和列表顶栏同高，底下那条线才能对齐
                         .heightIn(min = 56.dp)
-                        .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
+                        .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     top.yukonga.miuix.kmp.basic.IconButton(
@@ -401,11 +405,11 @@ fun ChatScreen(
                                 model.refreshSessions()
                             }
                         },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(CornerButtonSize),
                         backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
-                        cornerRadius = 20.dp,
-                        minHeight = 40.dp,
-                        minWidth = 40.dp,
+                        cornerRadius = CornerButtonRadius,
+                        minHeight = CornerButtonSize,
+                        minWidth = CornerButtonSize,
                     ) {
                         Symbol(
                             MiuixIcons.Symbol.Back,
@@ -516,15 +520,17 @@ fun ChatScreen(
                             model.closeFile()
                             com.a2heng.androc.ui.MediaActivity.start(context, session)
                         },
-                        modifier = Modifier.size(36.dp),
-                        minHeight = 36.dp,
-                        minWidth = 36.dp,
+                        modifier = Modifier.size(CornerButtonSize),
+                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                        cornerRadius = CornerButtonRadius,
+                        minHeight = CornerButtonSize,
+                        minWidth = CornerButtonSize,
                     ) {
                         Symbol(
                             MiuixIcons.Symbol.Image,
                             contentDescription = "会话媒体",
-                            modifier = Modifier.size(18.dp),
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(20.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -1375,11 +1381,11 @@ private fun ChatComposer(
             ) {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { actionsOpen = !actionsOpen },
-                    modifier = Modifier.size(42.dp),
+                    modifier = Modifier.size(CornerButtonSize),
                     backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
-                    cornerRadius = 21.dp,
-                    minHeight = 42.dp,
-                    minWidth = 42.dp,
+                    cornerRadius = CornerButtonRadius,
+                    minHeight = CornerButtonSize,
+                    minWidth = CornerButtonSize,
                 ) {
                     Symbol(
                         MiuixIcons.Symbol.Add,
@@ -1501,7 +1507,7 @@ private fun ChatComposer(
                         }
                     },
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(CornerButtonSize)
                         .alpha(if (hasContent || stopMode) 1f else 0.45f),
                     enabled = hasContent || stopMode,
                     backgroundColor = when {
@@ -1509,9 +1515,9 @@ private fun ChatComposer(
                         stopMode -> MiuixTheme.colorScheme.error
                         else -> MiuixTheme.colorScheme.surfaceContainer
                     },
-                    cornerRadius = 21.dp,
-                    minHeight = 42.dp,
-                    minWidth = 42.dp,
+                    cornerRadius = CornerButtonRadius,
+                    minHeight = CornerButtonSize,
+                    minWidth = CornerButtonSize,
                 ) {
                     Symbol(
                         if (stopMode) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Send,

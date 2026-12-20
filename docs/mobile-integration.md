@@ -45,7 +45,7 @@ include(":ui")
 | 后台保活 | `ConnectionService.kt` + `AppModel` | 连上后前台服务保持 SSE；`AppModel` 用进程内 Activity 生命周期计数统一驱动前后台（独立 Activity 切上来不会把根页面 `onStop` 误判成退后台），回前台补保活、同步消息/运行状态/表单/队列并重启半开 SSE |
 | 路径统一 | `Models.kt` → `normPath` / `isAbsolutePath` / `joinPath` | 服务端返回的 `\` 统一成 `/`；`C:` 的上一级是 `C:/` |
 | 相对路径 | `AppModel.resolvePath` / `Markdown.resolveFileRef` | 不以 `/` 开头的路径按「会话目录 → HOME → 文件页根」补全，避免 `/api/fs/read` 按服务端 cwd 解析（404/打开错文件） |
-| 文件页上一级 | `FilesScreen.kt` / `NewSessionDialog.kt` / `FileMentionDialog.kt` | 根路径（`/`、`C:/`）不再往上；相对 `fsDir` 先补到基准根再切父目录 |
+| 文件页上一级 | `FilesScreen.kt` / `NewSessionDialog.kt` / `FileMentionDialog.kt` | 根路径（`/`、`C:/`）不再往上；相对 `fsDir` 先补到基准根再切父目录。文件页顶部不再显示「文件」标题：上一级移到新建文件夹同一行左侧左对齐，有正常按钮背景；进入新建文件夹时隐藏上一级，只留输入框 + 创建/取消；两者都使用 Miuix 标准圆角矩形（16dp squircle）按钮，控件统一 48dp 高，创建/取消与其它圆角按钮之间都保留 12dp 间距 |
 | Git「上一次提交」 | `AppModel.loadGit` | committed 模式传 `base=HEAD~1`；工作区干净时自动切过去 |
 | 会话列表去重 | `SessionsScreen.kt` | 时间视图必须用 `groupedRest`（`recent` 已从 `rest` 取走前 3 条），否则同一会话出现两次 |
 | 键盘跟随滚动 | `ChatScreen.kt` | 只处理**往下滚**：手指向下滑动 ≥28dp 时 `hide()` 收起键盘；往上滚不做任何事，不再“滑出键盘”。只看用户手势，流式内容/程序滚动不管；系统 IME 不能逐像素跟手 |
@@ -64,6 +64,10 @@ include(":ui")
 | 表单增强 | `ChatScreen.kt FormDialog` + `Models.kt` | 按官方 `Form` 语义求值：`when` 条件只引用前面字段、未回答视为不满足；`hidden` 字段不展示但把默认值带入答案；`external` 字段展示链接并可打开（提交需确认）；字符串支持 `format` 键盘；必填 / 数字校验；取消时填可选原因并调 `session.form.cancel?message` |
 | 后台任务 / 自动化 | `ServerManagementDialogs.kt JobsDialog/AutomationsDialog` + `AppModel` | 后台任务显示 `/api/experimental/job` 状态、进度、阶段/ETA，可取消运行中任务，并用 `experimental.job.updated` 增量合并；自动化支持 `/api/experimental/automation` 列表、创建（at/every/cron + prompt/shell/code）、暂停/恢复/立即运行/删除（删除有确认，创建需当前会话归属） |
 | Context 原文懒加载 | `AppModel.loadContextRawMessage` + `SessionCacheScreen.kt` | `/context/raw?includePrompt=true` 已含 system/tools 原文；`message`/`part`/`compaction` 片段展开时按 `ref.messageID` 懒加载 `/api/session/:id/message/:id` 并按 part 过滤渲染，结果按会话 + ref 缓存，失败可重试 |
+| 文件列表图标 | `FileTypeIcon.kt` + `FilesScreen.kt` | 按扩展名使用 Miuix 可变符号图标（Apache-2.0，已逐图标目视核对）：图像/音频/视频/Markdown（Book）/PDF/Word/表格/演示/压缩包/代码/HTML/字体/APK/文本/未知文件，每种配浅底圆角块与类型色（深色背景提亮 34%）；文件夹用主题色 Folder；不加载图片缩略图 |
+| 音频预览可视化 | `AudioVisual.kt` + `Components.MediaPreview` | 去掉音频卡片内重复文件名头，上来直接是波形 + Mel 频谱（NFFT=1024、HOP=512、96 mel bins、Hann 窗、radix-2 FFT 预计算旋转因子/位反转、帧间多核并行）；按源采样率最高 48kHz 解码分析（不再先降到 16k），位图 2048×512；竖屏图高 220dp；横屏时音频页隐藏顶栏：左侧只有频谱/波形并吃满整个高度，右侧 168dp 从上到下依次是返回/横屏/分享三个圆形按钮、文件名、文件信息、上下两张独立卡片（上：第一行全宽「全部」，下面 20秒/10秒、5秒/2秒 两行各二分之一宽，再滑块；下：播放按钮/左右时间，左右时间各占一半、按钮固定在中线不随时间字宽移动）；播完自动停在起点（时间/竖线归零，按钮回到播放态，再点可从 0 重播）；播放竖线改为纯帧间隔单调匀速推进（低频才用播放器位置限幅纠偏，不再每帧读取 currentPosition 引起抖动）并放在独立 graphicsLayer，静态位图缓存为独立层不随竖线重绘，时间文字单独小 composable 只刷新自己，避免整卡重组与卡帧；点按/拖动波形或频谱按当前显示窗口换算时间 scrubbing；窗口取 min(选项秒数, 全曲时长)，滑块只滚动观察窗口不改播放进度；全部/音频短于窗口时滑块灰色禁用；加载时显示「正在分析波形与频谱…」 |
+| 预览临时横屏 | `PreviewPage` + `AppModel.previewLandscape` | 预览页头部增加临时横屏按钮（Remembered 持久化开关 `preview_landscape`）：只在 Compose 内把整页内容旋转 90° 并交换宽高进入横屏布局，Activity 保持竖屏、不重建不闪动；实际屏幕方向变化也不闪（manifest configChanges 保留）；返回直接回到正常的竖屏页面；预览页头按钮统一 40dp 圆形；物理横屏时禁用/隐藏旋转按钮且始终只走横屏布局（不会反转到竖屏），但保留旋转设置记忆，切回竖屏后旋转按钮恢复并沿用记忆状态；旋转后只给右侧分享/导出按钮额外加物理 R 角安全边距，返回按钮保持普通边距与标题栏对齐 |
+| 四角圆形按钮 | `ChatScreen.kt` + `SessionsScreen.kt` | 聊天页左上返回/右上会话媒体/左下加号/右下发送或停止统一 40dp 圆形、圆角 20dp、图标 20dp、左右边距 6dp；右下保留变色/变内容；会话列表顶栏圆形按钮同规格（普通 surfaceContainerHigh + onSurface，新建会话用主题色）；列表底部服务器栏左右各 16dp 安全 padding、右下 Link 圆形服务器按钮 40dp；完整服务器胶囊手机最多 2 个、宽屏最多 3 个、平板最多 4 个且受实际宽度约束；放不下的服务器显示为极简短胶囊（只显示主机尾数数字，永远不带图标），排在完整胶囊与右侧按钮之间；完整胶囊拥挤时先隐藏来源图标把宽度让给名字，宽度计算扣除左右 pad、间距和圆形按钮 |
 | 文件/资产预览只此一份 | `FilePreview.kt` + `PreviewActivity` + `AppModel.openPreviewTarget` + `ImageViewer.kt` + `MediaPanel.kt` | 文件页、媒体页点击条目、聊天里 Markdown 文件/媒体链接都打开独立 `PreviewActivity`（系统 Activity 打开/退出转场，系统返回手势有预测性动画；底层列表保留目录/滚动位置）；`PreviewActivity` 带 `activePreviewToken`，旧预览页晚销毁不会 `closeFile` 清掉新预览；加载中明确显示「正在下载/读取 …」转圈，完成后再落预览，不再出现空白「未选择要预览的内容」；全部经 `PreviewTarget` → `openPreview` 统一读字节（会话资产 blobID 优先失败回退路径，旧消息无 blob/path 时从单条消息原文的 data: URI 按 sha256 key 匹配，无路径文本兜底），再渲染 `FilePreviewContent`（独立预览页用 `PreviewPage`）；加载中有标题，失败有明确错误 + 重试。查看器：图片 Telephoto 双指缩放/双击 + 全屏查看器的分享、保存相册（Android 10+ MediaStore）、尺寸信息；视频/音频用 Media3 ExoPlayer（缓冲、拖动、播放/暂停、进度/错误回传）；文本/代码有行号、换行切换、可选中和复制；PDF 惰性逐页渲染；头部统一提供复制/保存/分享，不重复写第二份预览 |
 | 会话文件目录记忆 | `AppModel.sessionFsDir/rememberSessionFsDir` + `FilesActivity` + `FilesScreen` | 从会话进入文件页首次默认 `session.directory`；之后按会话记住上次浏览目录（SharedPreferences 持久化，切会话各用各的），离开预览/返回再打开该会话文件回到上次目录；外层「文件」入口仍默认 home |
 | Markdown 渲染 | `Markdown.kt` + `AppModel.pathExists` | 表格网格线只有一套 1dp（每格各画 0.5dp 会叠成粗细不齐的接缝）；代码块右上角有复制；独占一行的 `![alt](src)` 渲染成图片卡片，点击全屏缩放。路径识别对齐官方：① 显式 `[label](href)` / `![alt](href)` 的 href 按链接处理（`#`/mailto/tel/URL 除外，UNC 拒绝，`file://`、相对、绝对、`~/`、盘符都进文件预览）；② 行内代码先按官方 `reads_as_path` 形状判断（无外层空格/特殊代码字符/URL scheme，根路径或常见文件名或含 `.` `/` `\` + ASCII 字母），再异步调 `AppModel.pathExists`（列父目录校验存在性，命中缓存 60s、未命中 5s）确认存在后才变成可点击链接；③ 普通正文不再把所有裸路径变成链接，只把经存在性校验、扩展名在官方白名单（图片 png/jpeg/jpg/gif/webp/svg/avif/bmp/ico、视频 mp4/m4v/mov/webm/ogv、音频 mp3/wav/ogg/opus/m4a/aac/flac）里的媒体路径做成链接，独占一行的媒体路径经存在性校验后渲染成媒体卡片（如 `.opus` 音频卡片 → 音频播放器）；`text/plain`、`and/or`、`文本/文本` 等不会被误判，URL/邮箱不误识别，支持 `#L12`/`:12` 等行号后缀清理；点击经 `resolveFileRef` 解析后：文件打开统一 `PreviewActivity`，文件夹（`AppModel.resolveFsPathInfo` 判定 `isDirectory`）直接用 `FilesActivity` 打开该目录并记住为会话路径，不再报“无法读取文件夹”；使用 Compose `LinkAnnotation.Clickable`，保留长按选择/复制 |
@@ -136,8 +140,8 @@ include(":ui")
   不再单独放「取消」；返回键/点外面即可关闭），窄屏时中间提示「会话将在此目录运行」自动让位；
   点「新建文件夹」后整行变成 输入框 + 创建 / 取消，取消恢复，卡片高度不变。
 - 横竖屏是同一套上下结构：横屏时列表高度按屏幕收缩、目录行行距压紧；竖屏列表固定 360dp。
-- 文件页：路径与快捷目录之间常驻一行，右侧「新建文件夹」胶囊按钮；点开原地变胶囊输入 +
-  创建 / 取消，行高固定 46dp。
+- 文件页：路径与快捷目录之间常驻一行，右侧「新建文件夹」标准 Miuix 按钮（48dp 高）；点开原地变
+  同高圆角输入框 + 创建 / 取消，按钮间距 12dp，行高固定 56dp；预览页/连接错误条等相邻圆角按钮也统一保留间距。
 - 两处共用 `FolderNameInput`。
 
 ### 自更新

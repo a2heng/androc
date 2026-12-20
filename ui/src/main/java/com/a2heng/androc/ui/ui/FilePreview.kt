@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,7 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -91,6 +96,8 @@ fun FilePreviewContent(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     fullscreen: Boolean = false,
+    landscape: Boolean = false,
+    landscapeHeader: @Composable () -> Unit = {},
 ) {
     val target = model.openPreviewTarget
     val error = model.openFileError
@@ -130,19 +137,34 @@ fun FilePreviewContent(
 
         special is SpecialPreview.Hex -> HexPreview(special.dump, modifier)
 
-        mediaUri != null && mediaKind != null -> Column(
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MediaPreview(
-                uri = mediaUri,
-                kind = mediaKind,
-                title = title,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            FileMeta(model, mediaKind, Modifier.padding(horizontal = 2.dp))
+        mediaUri != null && mediaKind != null -> {
+            if (mediaKind == "audio" && landscape) {
+                MediaPreview(
+                    uri = mediaUri,
+                    kind = mediaKind,
+                    title = title,
+                    landscape = true,
+                    meta = previewMeta(model, mediaKind),
+                    landscapeHeader = landscapeHeader,
+                    modifier = modifier.fillMaxSize(),
+                )
+            } else {
+                Column(
+                    modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MediaPreview(
+                        uri = mediaUri,
+                        kind = mediaKind,
+                        title = title,
+                        landscape = landscape,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FileMeta(model, mediaKind, Modifier.padding(horizontal = 2.dp))
+                }
+            }
         }
 
         model.openFileImage != null -> {
@@ -243,58 +265,141 @@ fun PreviewPage(
     val target = model.openPreviewTarget
     val isFullscreenImage = model.openFileImage != null &&
         !model.openFileLoading && model.openFileError == null
-    Column(modifier.fillMaxSize()) {
+    val cfg = LocalConfiguration.current
+    val actualLandscape = cfg.screenWidthDp > cfg.screenHeightDp
+    // 旋转设置只作用于竖屏：横屏物理方向下始终只显示横屏布局且不出现旋转按钮，
+    // 但保留 previewLandscape 记忆，切回竖屏后旋转按钮和状态恢复。
+    val rotateContent = model.previewLandscape && !actualLandscape
+    val landscapeLayout = actualLandscape || model.previewLandscape
+    val cornerRadius = rememberDeviceCornerRadius()
+    // 返回按钮保持普通边距和标题栏对齐；只给右侧分享/导出按钮留出物理 R 角避让。
+    val headerStartPadding = 6.dp
+    val headerEndPadding = if (rotateContent) cornerRadius else 6.dp
+    val audioLandscape = landscapeLayout &&
+        model.openFileError == null && !model.openFileLoading &&
+        model.openFileMediaUri != null && model.openFileMediaKind == "audio"
+    val backButton: @Composable () -> Unit = {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.size(40.dp),
+            backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+            cornerRadius = 20.dp,
+            minHeight = 40.dp,
+            minWidth = 40.dp,
+        ) {
+            Symbol(
+                MiuixIcons.Symbol.Back,
+                contentDescription = "返回",
+                modifier = Modifier.size(20.dp),
+                tint = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    }
+    val rotateButton: @Composable () -> Unit = {
+        IconButton(
+            onClick = { model.updatePreviewLandscape(!model.previewLandscape) },
+            modifier = Modifier.size(40.dp),
+            backgroundColor = if (model.previewLandscape) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.surfaceContainerHigh,
+            cornerRadius = 20.dp,
+            minHeight = 40.dp,
+            minWidth = 40.dp,
+        ) {
+            Symbol(
+                MiuixIcons.Symbol.RotateLeft,
+                contentDescription = if (model.previewLandscape) "退出临时横屏" else "临时横屏",
+                modifier = Modifier.size(20.dp),
+                tint = if (model.previewLandscape) MiuixTheme.colorScheme.onPrimary
+                else MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    }
+    val landscapeAudioHeader: @Composable () -> Unit = {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onBack,
-                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
-                cornerRadius = 10.dp,
-                minHeight = 36.dp,
-                minWidth = 36.dp,
-            ) {
-                Symbol(
-                    MiuixIcons.Symbol.Back,
-                    contentDescription = "返回",
-                    modifier = Modifier.size(18.dp),
-                    tint = MiuixTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    model.openFileTitle.ifBlank { target?.title ?: "预览" },
-                    style = MiuixTheme.textStyles.body1,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle = model.openFileSubtitle
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        subtitle,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            backButton()
+            if (!actualLandscape) rotateButton()
+            PreviewHeaderActions(model, tint = MiuixTheme.colorScheme.onSurface)
+        }
+    }
+    val noLandscapeHeader: @Composable () -> Unit = {}
+    val page: @Composable () -> Unit = {
+        Column(modifier.fillMaxSize()) {
+            if (!audioLandscape) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = headerStartPadding,
+                            end = headerEndPadding,
+                            top = 4.dp,
+                            bottom = 4.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    backButton()
+                    Spacer(Modifier.width(4.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            model.openFileTitle.ifBlank { target?.title ?: "预览" },
+                            style = MiuixTheme.textStyles.body1,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val subtitle = model.openFileSubtitle
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                subtitle,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (!actualLandscape) {
+                        rotateButton()
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    PreviewHeaderActions(model)
                 }
             }
-            PreviewHeaderActions(model)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isFullscreenImage) Modifier
+                        else Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ),
+            ) {
+                FilePreviewContent(
+                    model,
+                    Modifier.fillMaxSize(),
+                    fullscreen = true,
+                    landscape = landscapeLayout,
+                    landscapeHeader = if (audioLandscape) landscapeAudioHeader else noLandscapeHeader,
+                )
+            }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (isFullscreenImage) Modifier
-                    else Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                ),
-        ) {
-            FilePreviewContent(model, Modifier.fillMaxSize(), fullscreen = true)
+    }
+    if (rotateContent) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val pageWidth = maxHeight
+            val pageHeight = maxWidth
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .requiredSize(width = pageWidth, height = pageHeight)
+                    .graphicsLayer { rotationZ = 90f },
+            ) {
+                page()
+            }
         }
+    } else {
+        page()
     }
 }
 
@@ -306,6 +411,10 @@ fun PreviewHeaderActions(
 ) {
     val context = LocalContext.current
     if (model.openFileError == null && !model.openFileLoading) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         val image = model.openFileImage
         if (image != null) {
             IconButton(
@@ -317,15 +426,17 @@ fun PreviewHeaderActions(
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
-                modifier = Modifier.size(36.dp),
-                minHeight = 36.dp,
-                minWidth = 36.dp,
+                modifier = Modifier.size(40.dp),
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 20.dp,
+                minHeight = 40.dp,
+                minWidth = 40.dp,
             ) {
                 Symbol(
                     MiuixIcons.Symbol.Download,
                     contentDescription = "保存图片",
                     tint = tint,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -334,32 +445,37 @@ fun PreviewHeaderActions(
                 onClick = {
                     copyToClipboard(context, model.openFileText, model.openFileTitle.ifBlank { "预览内容" })
                 },
-                modifier = Modifier.size(36.dp),
-                minHeight = 36.dp,
-                minWidth = 36.dp,
+                modifier = Modifier.size(40.dp),
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 20.dp,
+                minHeight = 40.dp,
+                minWidth = 40.dp,
             ) {
                 Symbol(
                     MiuixIcons.Symbol.Copy,
                     contentDescription = "复制文本",
                     tint = tint,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
         if (previewShareable(model)) {
             IconButton(
                 onClick = { sharePreview(context, model) },
-                modifier = Modifier.size(36.dp),
-                minHeight = 36.dp,
-                minWidth = 36.dp,
+                modifier = Modifier.size(40.dp),
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 20.dp,
+                minHeight = 40.dp,
+                minWidth = 40.dp,
             ) {
                 Symbol(
                     MiuixIcons.Symbol.Share,
                     contentDescription = "分享",
                     tint = tint,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
+        }
         }
     }
 }

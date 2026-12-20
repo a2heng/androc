@@ -50,8 +50,12 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -156,23 +159,24 @@ private fun FsListPane(
             }
         }
 
-        // 固定一行：平时右侧是「新建文件夹」，点开后原地变成输入框和创建/取消，
-        // 行高不变，下面的列表不会跳。
+        val up = parentDir(model.fsDir, rootBase)
+        // 固定一行：左侧「上一级」、右侧「新建文件夹」；新建文件夹时原地变成输入框 + 创建/取消，
+        // 并隐藏「上一级」。所有控件统一使用 Miuix 标准圆角矩形和同一高度，列表不会跳。
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             if (creatingFolder) {
                 FolderNameInput(
                     value = folderName,
                     onValueChange = { folderName = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(FilesButtonHeight),
                 )
-                Spacer(Modifier.width(4.dp))
-                top.yukonga.miuix.kmp.basic.TextButton(
+                Spacer(Modifier.width(FilesButtonGap))
+                TextButton(
                     text = "创建",
-                    enabled = folderName.isNotBlank(),
                     onClick = {
                         val name = folderName.trim().trim('/')
                         creatingFolder = false
@@ -183,77 +187,60 @@ private fun FsListPane(
                             }
                         }
                     },
+                    modifier = Modifier.height(FilesButtonHeight),
+                    enabled = folderName.isNotBlank(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
-                top.yukonga.miuix.kmp.basic.TextButton(
+                Spacer(Modifier.width(FilesButtonGap))
+                TextButton(
                     text = "取消",
                     onClick = {
                         creatingFolder = false
                         folderName = ""
                     },
+                    modifier = Modifier.height(FilesButtonHeight),
                 )
             } else {
-                Surface(
-                    color = MiuixTheme.colorScheme.secondaryContainer,
-                    contentColor = MiuixTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.clickableNoRipple {
+                Button(
+                    onClick = { up?.let { onOpenDir(it) } },
+                    modifier = Modifier.height(FilesButtonHeight),
+                    enabled = up != null,
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Symbol(
+                        MiuixIcons.Symbol.ChevronForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp).rotate(-90f),
+                        tint = LocalContentColor.current,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("上一级", style = MiuixTheme.textStyles.button)
+                }
+                Button(
+                    onClick = {
                         folderName = ""
                         creatingFolder = true
                     },
+                    modifier = Modifier.height(FilesButtonHeight),
+                    colors = ButtonDefaults.buttonColors(),
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Symbol(
-                            MiuixIcons.Symbol.AddFolder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("新建文件夹", style = MiuixTheme.textStyles.footnote2)
-                    }
+                    Symbol(
+                        MiuixIcons.Symbol.AddFolder,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = LocalContentColor.current,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("新建文件夹", style = MiuixTheme.textStyles.button)
                 }
             }
         }
 
-        // 快速入口：第一个永远是 home，权限/路径迷路时可以一键回来。
-        // 只放根入口：Windows 放盘符根，POSIX 放 home。
-        // 不再依赖 sessions，避免会话轮询把整个文件页重组一遍。
-        // 第一个「此电脑」列出所有盘；后面跟各会话的目录。
-        // 第三级：文件标题 + 上一级胶囊 + 可点击的路径面包屑。
+        // 路径面包屑单独一行，不再带「文件」标题和「上一级」。
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("文件", style = MiuixTheme.textStyles.title3)
-            Spacer(Modifier.width(8.dp))
-            val up = parentDir(model.fsDir, rootBase)
-            val upColor = if (up != null) MiuixTheme.colorScheme.onSurface
-            else MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.4f)
-            Surface(
-                color = if (up != null) MiuixTheme.colorScheme.surfaceVariant else Color.Transparent,
-                contentColor = upColor,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.clickableNoRipple {
-                    up?.let { onOpenDir(it) }
-                },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Symbol(
-                        MiuixIcons.Symbol.ChevronForward,
-                        contentDescription = "上一级目录",
-                        modifier = Modifier.size(14.dp).rotate(-90f),
-                        tint = upColor,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("上一级", style = MiuixTheme.textStyles.footnote2, color = upColor)
-                }
-            }
-            Spacer(Modifier.width(8.dp))
             FsBreadcrumb(
                 dir = model.fsDir,
                 base = rootBase,
@@ -458,6 +445,9 @@ private fun pathLabel(base: String, dir: String): String {
 }
 
 
+private val FilesButtonHeight = 48.dp
+private val FilesButtonGap = 12.dp
+
 @Composable
 private fun FsChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
@@ -544,11 +534,10 @@ private fun FsRow(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Symbol(
-            if (entry.isDir) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Document,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = if (entry.isDir) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
+        FileTypeIcon(
+            path = entry.path,
+            isDir = entry.isDir,
+            size = 32.dp,
         )
         Spacer(Modifier.size(12.dp))
         Text(
