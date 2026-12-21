@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: toolpacks-manual
@@ -125,6 +126,7 @@ jobs:
           name: toolpacks-${{ steps.collect.outputs.tag }}
           path: out/*
           if-no-files-found: error
+          retention-days: 1
 
       - name: Publish GitHub Release
         if: ${{ inputs.publish }}
@@ -142,3 +144,12 @@ jobs:
               --notes "手动触发的 arm64 全量资产构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。" \
               --prerelease
           fi
+
+      - name: Delete workflow artifact after publish
+        if: ${{ inputs.publish && success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --paginate \
+            --jq '.artifacts[].id' |
+            xargs -r -I{} gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/{}"
