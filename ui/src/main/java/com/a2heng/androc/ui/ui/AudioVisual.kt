@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -65,7 +66,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -476,14 +476,12 @@ fun AudioVisualizer(
                     fontSize = 10.sp,
                     onClick = { index -> selectWindow(windowOptions[index].first) },
                 )
-                Slider(
+                WindowScrollSlider(
                     value = if (canScroll) scroll.coerceIn(0f, 1f) else 0f,
-                    onValueChange = { if (canScroll) scroll = it.coerceIn(0f, 1f) },
+                    visibleFraction = visible,
                     enabled = canScroll,
-                    valueRange = 0f..1f,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (canScroll) 1f else 0.4f),
+                    onChange = { if (canScroll) scroll = it.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -691,6 +689,68 @@ private fun SubSelector(
                 }
             }
         }
+    }
+}
+
+/**
+ * 时间窗滚动条：轨道全长代表整段音频，滑块长度 = 当前时间窗占全长的比例。
+ * 例如 10s 音频选 2s → 滑块占 1/5；选 10s 或「全部」→ 滑块占满且置灰（无需滚动）。
+ */
+@Composable
+private fun WindowScrollSlider(
+    value: Float,
+    visibleFraction: Float,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fraction = visibleFraction.coerceIn(0f, 1f)
+    val density = LocalDensity.current
+    val minThumbPx = with(density) { 10.dp.toPx() }
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(18.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .then(
+                if (enabled) Modifier.pointerInput(enabled, fraction) {
+                    awaitEachGesture {
+                        fun update(x: Float) {
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val thumbW = max(minThumbPx, w * fraction)
+                            val usable = (w - thumbW).coerceAtLeast(1f)
+                            onChange(((x - thumbW / 2f) / usable).coerceIn(0f, 1f))
+                        }
+                        val down = awaitFirstDown()
+                        update(down.position.x)
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull() ?: break
+                            if (!ch.pressed) break
+                            update(ch.position.x)
+                            ch.consume()
+                        }
+                    }
+                } else Modifier,
+            ),
+    ) {
+        val thumbW = maxOf(with(density) { 10.dp }, maxWidth * fraction)
+        val usable = (maxWidth - thumbW).coerceAtLeast(0.dp)
+        val thumbX = usable * value.coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .offset(x = thumbX)
+                .width(thumbW)
+                .fillMaxHeight()
+                .padding(1.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    if (enabled) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f),
+                ),
+        )
     }
 }
 
