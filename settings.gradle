@@ -20,7 +20,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Androc"
 
-// 分层见 docs/series.md：
+// 分层见 docs/runtime.md：
 //   :contracts  各层共用的稳定 API
 //   :ui         Compose 客户端
 //   :app        ui / oc / apk 三个发行版
