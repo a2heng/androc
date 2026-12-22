@@ -90,6 +90,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -630,7 +631,6 @@ fun ChatScreen(
                     },
                     onTerminal = {
                         model.closeGit()
-                        model.loadPtys()
                         com.a2heng.androc.ui.TerminalActivity.start(context)
                     },
                 )
@@ -1436,14 +1436,14 @@ private fun ChatComposer(
                     else -> "运行中 · 结束后再发"
                 }
                 // 自绘输入框：比 OutlinedTextField 的默认内边距紧凑，清空按钮能贴右上角
-                Surface(
-                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        MiuixTheme.colorScheme.dividerLine,
-                    ),
-                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .squircleSurface(
+                            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                            cornerRadius = 16.dp,
+                        ),
                 ) {
                     Box(
                         Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 6.dp),
@@ -1608,13 +1608,14 @@ private fun InfoChip(
     valueColor: androidx.compose.ui.graphics.Color = MiuixTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .heightIn(min = 34.dp)
-            // 底栏胶囊要比正文背景亮一档，再加一圈描边，暗色下也有轮廓
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
-            .border(1.dp, MiuixTheme.colorScheme.outline, shape)
+            // 底栏胶囊要比正文背景亮一档，不用描边
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+            )
             .then(if (onClick != null) Modifier.clickableNoRipple(onClick) else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1700,12 +1701,13 @@ private fun ContextHitChip(
     onCache: () -> Unit,
 ) {
     val outline = MiuixTheme.colorScheme.outline
-    val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
             .heightIn(min = 34.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, shape)
-            .border(1.dp, outline, shape),
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1895,8 +1897,10 @@ private fun StatusChip2(
     Column(
         Modifier
             .heightIn(min = 32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
-            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1932,8 +1936,10 @@ private fun StatusIcon(
     Box(
         Modifier
             .size(32.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
-            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+            )
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1955,14 +1961,13 @@ private fun StatusChip(
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(10.dp)
     // 全部胶囊共用同一个中强调底；强调项只把文字换成深主题色。
     val bg = MiuixTheme.colorScheme.secondaryContainer
     val fg = if (emphasized) MiuixTheme.colorScheme.primary else valueColor
     Row(
         modifier
             .heightIn(min = 24.dp)
-            .background(bg, shape)
+            .squircleSurface(color = bg, cornerRadius = 16.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1996,8 +2001,10 @@ private fun TokenStack(tokens: Tokens?, onClick: (() -> Unit)? = null) {
     // 和左边胶囊同一套中强调底，左对齐，上下两行
     Column(
         Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.secondaryContainer,
+                cornerRadius = 16.dp,
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.Start,
@@ -2064,7 +2071,11 @@ private fun ComposerAction(
 ) {
     // 34dp：比输入框的 42dp 矮，展开时不会把整行挤高（高度跳动就是这么来的）；
     // 图标已经是 23~26dp，剩下的只是很小的 pad。
-    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(34.dp),
+        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Symbol(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size.dp))
     }
 }

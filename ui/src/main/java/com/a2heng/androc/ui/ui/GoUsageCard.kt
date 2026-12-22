@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,15 +54,18 @@ fun GoUsageCard(
     val go = model.goLimits?.go
     val activity = model.goActivity
     val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
-    Surface(
-        color = MiuixTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth(),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.secondaryContainer,
+                cornerRadius = 16.dp,
+            ),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "OpenCode Go 额度",
+                    "额度",
                     style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.primary,
@@ -95,7 +99,7 @@ fun GoUsageCard(
                 return@Column
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 go.rolling?.let { MeterTile("5 小时", it, dark, Modifier.weight(1f)) }
                 go.weekly?.let { MeterTile("本周", it, dark, Modifier.weight(1f)) }
@@ -104,9 +108,9 @@ fun GoUsageCard(
 
             val monthly = go.monthly
             if (monthly != null) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 // 图表位固定高度：数据没回来时只换里面的文字，卡片不弹跳。
-                Box(Modifier.fillMaxWidth().height(136.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
                     if (activity != null && activity.daily.isNotEmpty()) {
                         GoUsageChart(monthly, activity, dark)
                     } else {
@@ -142,7 +146,6 @@ fun GoUsageSheet(model: AppModel, onDismiss: () -> Unit) {
                 )
             }
         },
-        contentHeight = 380.dp,
     )
 }
 
@@ -230,10 +233,13 @@ private fun GoUsageChart(monthly: GoMeter, activity: GoActivity, dark: Boolean) 
     else MiuixTheme.colorScheme.onSurfaceVariantSummary
     val frameColor = MiuixTheme.colorScheme.outline
 
-    Surface(
-        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                cornerRadius = 16.dp,
+            ),
     ) {
         Column(Modifier.padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

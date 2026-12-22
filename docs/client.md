@@ -174,7 +174,8 @@ UI 按 `methods[].type` 渲染：`key` 输入 API Key 提交；`oauth` 打开授
   external/command、VCS branches/diff context、PTY location 参数与 persistent PTY、Blob/Media、
   Job、Voice 等。
 - 已有移动端 UI 的能力：会话媒体/资产（`MediaPanel`）、无项目 scratch 会话（`NewSessionDialog`，
-  受 `no_project` flag 控制）、持久终端（`TerminalScreen`，只走官方持久终端 API）、MCP / 插件 / 技能 /
+  受 `no_project` flag 控制）、持久终端（`TerminalScreen`，只走官方持久终端 API，终端列表与界面
+  合一、选中项按服务器 + 会话记忆、外部入口聚合各会话并按项目胶囊区分）、MCP / 插件 / 技能 /
   已保存权限、后台 Job 进度与取消、自动化管理、服务端搜索/分页/归档、表单条件/隐藏/外部链接/取消原因、
   Context 原文消息懒加载、临时横屏与统一预览。
 - 桌面/实验性面（artifacts、machines、space、worktree、browser-tunnel、debug 等）没有移动端入口，

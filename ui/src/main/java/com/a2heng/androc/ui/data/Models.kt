@@ -1167,6 +1167,15 @@ data class PtyInfo(
     val outputHead: Long = 0,
 )
 
+/** 聚合终端列表的一行：终端 + 它所属会话的项目名。 */
+data class PtyOverviewEntry(
+    val pty: PtyInfo,
+    val sessionID: String,
+    val projectName: String,
+    val sessionTitle: String = "",
+    val sessionDirectory: String = "",
+)
+
 fun parsePersistentPty(o: JsonObject): PtyInfo {
     val size = o.obj("size")
     val output = o.obj("output")

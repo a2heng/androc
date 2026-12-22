@@ -74,7 +74,6 @@ fun MainScreen(
         when (tab) {
             0 -> model.refreshSessions()
             1 -> model.loadDir(model.fsDir)
-            2 -> model.loadPtys()
         }
     }
 
@@ -177,12 +176,8 @@ fun MainScreen(
                                 listWidth = sideWidth,
                             )
                         } else if (tab == 2) {
-                            // 终端：右侧始终是手机布局（键盘条在下面），平板只是左边多一列
-                            TerminalScreen(
-                                model,
-                                wide = !model.sidebarCollapsed,
-                                listWidth = sideWidth,
-                            )
+                            // 终端：外部入口聚合所有会话，列表和终端界面合一。
+                            TerminalScreen(model, aggregate = true)
                         } else {
                             Box(Modifier.fillMaxSize()) { content() }
                         }

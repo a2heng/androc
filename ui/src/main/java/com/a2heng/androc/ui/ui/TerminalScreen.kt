@@ -2,7 +2,6 @@ package com.a2heng.androc.ui.ui
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,11 +26,17 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -53,194 +60,39 @@ import java.io.File
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.PtyInfo
+import com.a2heng.androc.ui.data.PtyOverviewEntry
 import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.TerminalEmulator
 
 @Composable
 fun TerminalScreen(
     model: AppModel,
-    wide: Boolean = false,
-    listWidth: androidx.compose.ui.unit.Dp = 320.dp,
+    aggregate: Boolean = false,
     standalone: Boolean = false,
 ) {
-    LaunchedEffect(Unit) {
-        if (model.ptys.isEmpty()) model.loadPtys()
-    }
-
-    if (wide) {
-        // 平板：左侧终端列表，右侧始终是手机布局的终端页（键盘条在下面）。
-        // 这样终端只需要维护「上下」一种布局，平板只是多一列。
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(listWidth).fillMaxHeight()) { PtyList(model) }
-            top.yukonga.miuix.kmp.basic.VerticalDivider(
-                Modifier.fillMaxHeight(),
-                color = MiuixTheme.colorScheme.dividerLine,
-            )
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val active = model.ptyActive
-                if (active != null) {
-                    if (!standalone) BackHandler { model.detachPty() }
-                    TerminalView(model, active, forceCompactControls = true)
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "选一个终端在这里操作",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        )
-                    }
-                }
-            }
+    val ownerSid = model.ptyOwnerSessionID
+    DisposableEffect(aggregate) {
+        if (aggregate) model.setPtyOverviewActive(true)
+        onDispose {
+            if (aggregate) model.setPtyOverviewActive(false)
         }
-        return
+    }
+    LaunchedEffect(aggregate, ownerSid, model.hasPersistentPty) {
+        if (aggregate) model.loadAllPtys(restoreSelection = true)
+        else model.loadPtys(restoreSelection = true)
     }
 
     val active = model.ptyActive
-    if (active != null) {
-        if (!standalone) BackHandler { model.detachPty() }
-        TerminalView(model, active)
-    } else {
-        // Ojo: antes había un lambda dentro de otro lambda y el toque no hacía
-        // nada (el warning "Lambda expression is never invoked").
-        // 统一走服务端 PTY（本机服务也是 PTY）：不再提供单独的“本机终端”入口。
-        PtyList(model)
-    }
-}
-
-@Composable
-private fun PtyList(model: AppModel) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("终端会话", style = MiuixTheme.textStyles.body2)
-                Text(
-                    when {
-                        !model.hasPersistentPty -> "服务端不支持持久终端（需要 OpenCode 2.6+）"
-                        model.ptyPersistent && model.ptyUsingRecentSession ->
-                            "持久终端：当前未开会话，使用最近会话"
-                        else -> "持久终端：切后台/断线后回来还能接着用"
-                    },
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            top.yukonga.miuix.kmp.basic.TextButton(
-                text = if (model.ptyCreating) "创建中…" else "新建",
-                onClick = { model.createPty() },
-                enabled = !model.ptyCreating && model.hasPersistentPty,
-                modifier = Modifier,
-                textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-            )
-        }
-
-        model.ptyError?.let {
-            Text(
-                it,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 14.dp),
-            )
-        }
-
-        if (model.ptys.isEmpty() && model.ptyLoading) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                top.yukonga.miuix.kmp.basic.CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    "正在读取终端…",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                )
-            }
-        } else if (model.ptys.isEmpty() && model.ptyError == null) {
-            EmptyState(
-                "还没有终端",
-                if (model.ptyPersistent && model.ptyUsingRecentSession)
-                    "点「新建」会在最近会话里启动一个持久终端（打开任意会话后会切到该会话）"
-                else "点「新建」会在当前会话里启动一个持久终端",
-            )
-        } else if (model.ptys.isNotEmpty()) {
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(model.ptys, key = { it.id }) { pty ->
-                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                        title = pty.title,
-                        summary = listOfNotNull(
-                            pty.command.takeIf { it.isNotBlank() && it != "shell" },
-                            pty.foregroundProcess?.takeIf { it.isNotBlank() },
-                            pty.cwd.takeIf { it.isNotBlank() },
-                            if (pty.persistent) "持久" else "pid ${pty.pid}".takeIf { pty.pid > 0 },
-                        ).joinToString(" · "),
-                        onClick = { model.attachPty(pty) },
-                        startAction = {
-                            Symbol(
-                                MiuixIcons.Symbol.Install,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = if (pty.status == "running") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
-                            )
-                        },
-                        endActions = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    pty.status,
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = if (pty.status == "running") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
-                                )
-                                top.yukonga.miuix.kmp.basic.IconButton(
-                                    onClick = { model.removePty(pty.id) },
-                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
-                                    cornerRadius = 10.dp,
-                                    minHeight = 36.dp,
-                                    minWidth = 36.dp,
-                                ) {
-                                    top.yukonga.miuix.kmp.symbol.Symbol(
-                                        MiuixIcons.Symbol.Delete,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MiuixTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-                item { Spacer(Modifier.height(20.dp)) }
-            }
-        }
-    }
-}
-
-private val controlKeys = listOf(
-    "Ctrl+C" to "\u0003",
-    "Tab" to "\t",
-    "Esc" to "\u001b",
-    "↑" to "\u001b[A",
-    "↓" to "\u001b[B",
-    "←" to "\u001b[D",
-    "→" to "\u001b[C",
-)
-
-@Composable
-private fun TerminalView(model: AppModel, pty: PtyInfo, forceCompactControls: Boolean = false) {
-    LaunchedEffect(pty.id) {
+    LaunchedEffect(active?.id) {
+        val pty = active ?: return@LaunchedEffect
         if (pty.persistent && !model.ptyConnected && !model.ptyConnecting && pty.status == "running") {
             model.reattachPty()
         }
     }
+
     Column(Modifier.fillMaxSize()) {
         val err = model.ptyError
-        if (err != null && !model.ptyConnected) {
+        if (err != null && active != null && !model.ptyConnected) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -257,7 +109,7 @@ private fun TerminalView(model: AppModel, pty: PtyInfo, forceCompactControls: Bo
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (pty.persistent && pty.status == "running") {
+                if (active.persistent && active.status == "running") {
                     top.yukonga.miuix.kmp.basic.TextButton(
                         text = "重连",
                         onClick = { model.reattachPty() },
@@ -274,19 +126,253 @@ private fun TerminalView(model: AppModel, pty: PtyInfo, forceCompactControls: Bo
                 fontSize = model.ptyFontSize,
                 onFontSize = model::updatePtyFontSize,
                 onInput = model::sendPty,
-                placeholder = if (model.ptyConnecting) "正在连接终端…" else "终端未连接",
-                forceCompactControls = forceCompactControls,
+                placeholder = when {
+                    active == null -> "选择列表中的终端或新建一个"
+                    model.ptyConnecting -> "正在连接终端…"
+                    else -> "终端未连接"
+                },
+                list = { PtyList(model, aggregate) },
             )
         }
     }
 }
 
+@Composable
+private fun PtyList(model: AppModel, aggregate: Boolean) {
+    val cfg = LocalConfiguration.current
+    val landscape = cfg.screenWidthDp > cfg.screenHeightDp
+    // 只给最下面一行留屏幕 R 角避让，大约半个物理圆角半径就够，避免挤占内容宽度。
+    val bottomPad = maxOf(12.dp, minOf(24.dp, rememberDeviceCornerRadius() * 0.5f))
+    val bottomStartPad = if (landscape) 8.dp else bottomPad
+    val entries = if (aggregate) {
+        model.ptyOverview
+    } else {
+        model.ptys.map { PtyOverviewEntry(it, it.sessionID, "") }
+    }
+    Column(Modifier.fillMaxSize()) {
+        model.ptyError?.let {
+            Text(
+                it,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.error,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            )
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (entries.isEmpty() && model.ptyLoading) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    top.yukonga.miuix.kmp.basic.CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        "正在读取终端…",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    )
+                }
+            } else if (entries.isEmpty() && model.ptyError == null) {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when {
+                            aggregate -> "所有会话都还没有终端，点下方「新建」启动一个"
+                            model.ptyUsingRecentSession ->
+                                "还没有终端，点下方「新建」会在最近会话里启动一个"
+                            else -> "还没有终端，点下方「新建」会在当前会话里启动一个"
+                        },
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else if (entries.isNotEmpty()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                ) {
+                    items(entries, key = { it.sessionID + ":" + it.pty.id }) { entry ->
+                        val pty = entry.pty
+                        val selected = model.ptyActive?.id == pty.id
+                        val home = model.homeDir.ifBlank { model.filesHome }
+                        val cwdText = terminalDisplayPath(pty.cwd, home)
+                        val sessionDir = entry.sessionDirectory.trimEnd('/')
+                        val relPath = when {
+                            pty.cwd.isBlank() -> ""
+                            sessionDir.isBlank() -> cwdText
+                            pty.cwd == sessionDir -> ""
+                            pty.cwd.startsWith("$sessionDir/") -> pty.cwd.removePrefix("$sessionDir/")
+                            else -> cwdText
+                        }
+                        val summary = if (aggregate) {
+                            listOfNotNull(entry.sessionTitle.takeIf { it.isNotBlank() }, relPath.takeIf { it.isNotBlank() })
+                                .joinToString(" · ")
+                                .ifBlank { cwdText }
+                        } else {
+                            cwdText.ifBlank {
+                                pty.foregroundProcess?.takeIf { it.isNotBlank() } ?: pty.command
+                            }
+                        }
+                        val label = pty.userTitle?.takeIf { it.isNotBlank() }
+                            ?: pty.foregroundProcess?.takeIf { it.isNotBlank() }
+                            ?: "终端"
+                        Card(
+                            onClick = {
+                                if (model.ptyActive?.id == pty.id) {
+                                    if (pty.persistent && pty.status == "running" &&
+                                        !model.ptyConnected && !model.ptyConnecting
+                                    ) {
+                                        model.reattachPty()
+                                    }
+                                } else {
+                                    model.attachPty(pty)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            colors = CardDefaults.defaultColors(
+                                color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                else AndrocColor.RowCard,
+                                contentColor = MiuixTheme.colorScheme.onSurface,
+                            ),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (aggregate && entry.projectName.isNotBlank()) {
+                                    ProjectCapsule(entry.projectName)
+                                    Spacer(Modifier.width(6.dp))
+                                } else if (!aggregate) {
+                                    Symbol(
+                                        MiuixIcons.Symbol.Install,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = if (pty.status == "running") MiuixTheme.colorScheme.primary
+                                        else MiuixTheme.colorScheme.onSurfaceSecondary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        label,
+                                        style = MiuixTheme.textStyles.body2,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        summary,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                        maxLines = 1,
+                                        overflow = if (aggregate) TextOverflow.Ellipsis else TextOverflow.StartEllipsis,
+                                        softWrap = false,
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                if (pty.status != "running") {
+                                    Text(
+                                        if (pty.status == "exited") "已退出" else pty.status,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                IconButton(
+                                    onClick = { model.removePty(pty.id) },
+                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                    cornerRadius = 10.dp,
+                                    minHeight = 32.dp,
+                                    minWidth = 32.dp,
+                                ) {
+                                    Symbol(
+                                        MiuixIcons.Symbol.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp),
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = bottomStartPad, end = bottomPad, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                if (aggregate) {
+                    Text(
+                        "全部终端",
+                        style = MiuixTheme.textStyles.body2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val project = model.ptyOwnerProjectName
+                        if (project.isNotBlank()) {
+                            ProjectCapsule(project, maxWidth = 120.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            "终端",
+                            style = MiuixTheme.textStyles.body2,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = { model.createPty() },
+                enabled = !model.ptyCreating && model.hasPersistentPty,
+                colors = ButtonDefaults.buttonColors(),
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    if (model.ptyCreating) "创建中…" else "新建",
+                    style = MiuixTheme.textStyles.button,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private val controlKeys = listOf(
+    "Ctrl+C" to "\u0003",
+    "Tab" to "\t",
+    "Esc" to "\u001b",
+    "↑" to "\u001b[A",
+    "↓" to "\u001b[B",
+    "←" to "\u001b[D",
+    "→" to "\u001b[C",
+)
+
 /**
  * 终端外壳：服务端 PTY 和本机终端共用。
  *
  * 占位区固定（竖屏底部 46% 高 / 横屏右侧 37% 宽），软键盘不改变它；
- * 按键区始终在占位区顶部。旋转屏幕时 emulator/进程由 ViewModel 持有，
- * 这里只负责重新绑定视图。
+ * 按键区和终端列表都在占位区内（键盘弹出时覆盖列表）。
+ * 旋转屏幕时 emulator/进程由 ViewModel 持有，这里只负责重新绑定视图。
  */
 @Composable
 internal fun TerminalPane(
@@ -295,7 +381,7 @@ internal fun TerminalPane(
     onFontSize: (Float) -> Unit,
     onInput: (String) -> Unit,
     placeholder: String,
-    forceCompactControls: Boolean = false,
+    list: @Composable () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     val appContext = LocalContext.current.applicationContext
@@ -305,8 +391,7 @@ internal fun TerminalPane(
     var alt by remember { mutableStateOf(false) }
 
     val cfg = LocalConfiguration.current
-    // 平板的右栏也用「上下」布局，只有整页横屏才把按键放到右侧。
-    val wide = !forceCompactControls && cfg.screenWidthDp >= 600
+    val wide = cfg.screenWidthDp > cfg.screenHeightDp
     // 固定键盘占位（不随键盘高度变化）：竖屏底部 46% 高，横屏右侧 37% 宽
     val reserved = if (wide) (cfg.screenWidthDp * 0.37f).dp else (cfg.screenHeightDp * 0.46f).dp
     val controls: @Composable (Boolean) -> Unit = { compact ->
@@ -333,29 +418,31 @@ internal fun TerminalPane(
                 .then(if (wide) Modifier.padding(end = reserved) else Modifier.padding(bottom = reserved)),
         )
         if (wide) {
-            // 横屏：按钮在右侧留白区的顶部
+            // 横屏：按键在右侧占位区顶部，下面紧接终端列表
             Surface(
                 color = MiuixTheme.colorScheme.background,
                 shape = RoundedCornerShape(bottomStart = 10.dp),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .width(reserved),
+                    .width(reserved)
+                    .fillMaxHeight(),
             ) {
-                Column(
-                    Modifier.padding(4.dp).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+                Column(Modifier.fillMaxWidth()) {
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
                             .background(MiuixTheme.colorScheme.dividerLine),
                     )
-                    Box(Modifier.padding(top = 6.dp)) { controls(true) }
+                    Box(
+                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) { controls(true) }
+                    Box(Modifier.fillMaxWidth().weight(1f)) { list() }
                 }
             }
         } else {
-            // 竖屏：按钮在底部留白区的上沿（分隔线下面）
+            // 竖屏：按键在底部占位区上沿（分隔线下面），下面紧接终端列表
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -369,7 +456,11 @@ internal fun TerminalPane(
                         .height(1.dp)
                         .background(MiuixTheme.colorScheme.dividerLine),
                 )
-                Box(Modifier.padding(top = 4.dp), contentAlignment = Alignment.Center) { controls(false) }
+                Box(
+                    Modifier.padding(top = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { controls(false) }
+                Box(Modifier.fillMaxWidth().weight(1f)) { list() }
             }
         }
     }
@@ -410,6 +501,37 @@ private fun TerminalBox(
                 )
             }
         }
+    }
+}
+
+private fun terminalDisplayPath(path: String, home: String): String {
+    val p = path.trim()
+    if (p.isBlank()) return ""
+    val h = home.trimEnd('/')
+    if (h.isNotBlank() && p == h) return "~"
+    if (h.isNotBlank() && p.startsWith("$h/")) return "~" + p.removePrefix(h)
+    return p
+}
+
+@Composable
+private fun ProjectCapsule(name: String, maxWidth: androidx.compose.ui.unit.Dp = 76.dp) {
+    Box(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.primary,
+                cornerRadius = 16.dp,
+            )
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -484,23 +606,24 @@ private fun KeyChip(
     fontSize: androidx.compose.ui.unit.TextUnit,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color = MiuixTheme.colorScheme.surfaceVariant,
-        contentColor = MiuixTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(7.dp),
+    Box(
         modifier = Modifier
             .size(w, h)
-            .clickableNoRipple(onClick),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                fontSize = fontSize,
-                maxLines = 1,
-                softWrap = false,
-                textAlign = TextAlign.Center,
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
             )
-        }
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = fontSize,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -513,28 +636,24 @@ private fun ToggleChip(
     fontSize: androidx.compose.ui.unit.TextUnit,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color = if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceVariant,
-        contentColor = if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
-        border = BorderStroke(
-            1.dp,
-            if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.dividerLine,
-        ),
-        shape = RoundedCornerShape(7.dp),
+    Box(
         modifier = Modifier
             .size(w, h)
-            .clickableNoRipple(onClick),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                fontSize = fontSize,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                softWrap = false,
-                textAlign = TextAlign.Center,
+            .squircleSurface(
+                color = if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
             )
-        }
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = fontSize,
+            color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -547,12 +666,13 @@ private fun EnterChip(
     onSend: (Boolean) -> Unit,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Surface(
-        color = MiuixTheme.colorScheme.primary,
-        contentColor = MiuixTheme.colorScheme.onPrimary,
-        shape = RoundedCornerShape(7.dp),
+    Box(
         modifier = Modifier
             .size(w, h)
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.primary,
+                cornerRadius = 16.dp,
+            )
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onSend(true) },
@@ -562,10 +682,16 @@ private fun EnterChip(
                     },
                 )
             },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("回车", fontSize = fontSize, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-        }
+        Text(
+            "回车",
+            fontSize = fontSize,
+            color = MiuixTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

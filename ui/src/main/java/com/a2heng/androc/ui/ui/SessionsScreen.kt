@@ -36,6 +36,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
@@ -284,7 +285,7 @@ fun SessionsScreen(
                     }
                     if (firstVisible <= 4) {
                         TopBarCircle(MiuixIcons.Symbol.Install, "终端") {
-                            com.a2heng.androc.ui.TerminalActivity.start(context)
+                            com.a2heng.androc.ui.TerminalActivity.start(context, aggregate = true)
                         }
                         Spacer(Modifier.width(10.dp))
                     }
@@ -344,7 +345,7 @@ fun SessionsScreen(
                                                     "search" -> searchOpen = true
                                                     "new" -> onNewSession()
                                                     "files" -> com.a2heng.androc.ui.FilesActivity.start(context)
-                                                    "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context)
+                                                    "terminal" -> com.a2heng.androc.ui.TerminalActivity.start(context, aggregate = true)
                                                     "settings" -> com.a2heng.androc.ui.SettingsActivity.start(context)
                                                     "archived" -> showArchived = !showArchived
                                                     "import" -> importLauncher.launch("*/*")
@@ -859,19 +860,17 @@ private fun SessionRow(
     // 分栏极窄时（手机开平板模式）：按可用宽度丢掉次要元素，宽度用 dp 判断，与 DPI 无关。
     val narrow = maxWidth < 280.dp
     val hideRate = narrow
-    val rowShape = RoundedCornerShape(if (narrow) 8.dp else 12.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = if (narrow) 3.dp else 8.dp, vertical = if (narrow) 1.dp else 4.dp)
-            .then(
-                if (active) {
-                    Modifier
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.07f), rowShape)
-                        .border(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.65f), rowShape)
-                } else {
-                    Modifier
-                },
+            .padding(
+                horizontal = if (narrow) 3.dp else 8.dp,
+                vertical = if (narrow) 1.dp else 3.dp,
+            )
+            .squircleSurface(
+                color = if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                else AndrocColor.RowCard,
+                cornerRadius = 16.dp,
             )
             .clickableNoRipple(onOpen)
             .padding(
@@ -887,10 +886,15 @@ private fun SessionRow(
             val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
             val rateTint = if (rate <= 0.0) MiuixTheme.colorScheme.onSurfaceVariantSummary else rateColor(rate, dark)
             // 左：命中率按钮（整块可点，进入缓存页）
-            Surface(
-                color = rateTint.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.clickableNoRipple { onOpenCache(session) },
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .squircleSurface(
+                        color = rateTint.copy(alpha = 0.16f),
+                        cornerRadius = 16.dp,
+                    )
+                    .clickableNoRipple { onOpenCache(session) },
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     rateLabelSafe(rate),
@@ -900,7 +904,7 @@ private fun SessionRow(
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier
-                        .width(44.dp)
+                        .fillMaxWidth()
                         .padding(vertical = 4.dp),
                 )
             }

@@ -12,17 +12,23 @@ import com.a2heng.androc.ui.ui.TerminalScreen
 /** 独立终端页：返回由系统 Activity 预测式转场收回。 */
 class TerminalActivity : ComponentActivity() {
     companion object {
-        fun start(context: Context) {
-            context.startActivity(Intent(context, TerminalActivity::class.java))
+        private const val EXTRA_AGGREGATE = "aggregate_sessions"
+
+        fun start(context: Context, aggregate: Boolean = false) {
+            val intent = Intent(context, TerminalActivity::class.java).apply {
+                putExtra(EXTRA_AGGREGATE, aggregate)
+            }
+            context.startActivity(intent)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val model = AppModelStore.get(application)
+        val aggregate = intent.getBooleanExtra(EXTRA_AGGREGATE, false)
         setContent {
             StandalonePage(model) {
-                TerminalScreen(model, standalone = true)
+                TerminalScreen(model, aggregate = aggregate, standalone = true)
             }
         }
     }

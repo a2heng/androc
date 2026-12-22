@@ -62,6 +62,14 @@ object AndrocColor {
             alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.20f else 0.24f,
         )
 
+    /** 列表行卡片底色：深色比页面底稍亮但不刺眼，浅色用柔和灰避免白底上灰块过深。 */
+    val RowCard: Color
+        @Composable get() = if (MiuixTheme.colorScheme.background.luminanceIsDark()) {
+            Color(0xFF303030)
+        } else {
+            Color(0xFFE9E9E9)
+        }
+
     /** 后台运行角标黄 / 后台完成角标绿：浅色背景下略暗，配白色字；深色背景下略浅，配黑色字。 */
     val StatusWarning: Color
         @Composable get() = if (MiuixTheme.colorScheme.background.luminanceIsDark()) Color(0xFFF2C94C)

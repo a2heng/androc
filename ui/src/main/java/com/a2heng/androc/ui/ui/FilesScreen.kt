@@ -44,6 +44,7 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -465,21 +466,23 @@ private val FilesButtonGap = 12.dp
 
 @Composable
 private fun FsChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-        else MiuixTheme.colorScheme.surfaceVariant,
-        contentColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(
-            1.dp,
-            if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else MiuixTheme.colorScheme.dividerLine,
-        ),
-        modifier = Modifier.clickableNoRipple(onClick),
+    Box(
+        modifier = Modifier
+            .squircleSurface(
+                color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                else AndrocColor.RowCard,
+                cornerRadius = 16.dp,
+            )
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = AndrocTextSize.DetailMeta, lineHeight = AndrocTextSize.MetaLineHeight),
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = AndrocTextSize.DetailMeta,
+                lineHeight = AndrocTextSize.MetaLineHeight,
+            ),
+            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
@@ -545,8 +548,13 @@ private fun FsRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .squircleSurface(
+                color = AndrocColor.RowCard,
+                cornerRadius = 16.dp,
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FileTypeIcon(
@@ -562,12 +570,13 @@ private fun FsRow(
             modifier = Modifier.weight(1f),
         )
         Box {
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickableNoRipple { menu = true },
-                contentAlignment = Alignment.Center,
+            IconButton(
+                onClick = { menu = true },
+                modifier = Modifier.size(30.dp),
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+                minHeight = 30.dp,
+                minWidth = 30.dp,
             ) {
                 top.yukonga.miuix.kmp.symbol.Symbol(
                     MiuixIcons.Symbol.More,

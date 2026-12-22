@@ -3,14 +3,13 @@ package com.a2heng.androc.ui.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Compress
@@ -37,24 +36,29 @@ private enum class FileKind {
     Archive, Code, Html, Font, Apk, Text, File,
 }
 
-private data class FileVisual(val icon: VariableSymbol, val color: Color)
+private data class FileVisual(
+    val icon: VariableSymbol,
+    val light: Color,
+    val dark: Color,
+)
 
-// Miuix 可变符号图标（Apache-2.0）里实际看过的对应图标；颜色用于一眼区分类型。
-private val VisualImage = FileVisual(MiuixIcons.Symbol.Image, Color(0xFF34A853))
-private val VisualAudio = FileVisual(MiuixIcons.Symbol.Music1, Color(0xFFF59E0B))
-private val VisualVideo = FileVisual(MiuixIcons.Symbol.Video, Color(0xFF8B5CF6))
-private val VisualMarkdown = FileVisual(MiuixIcons.Symbol.Book, Color(0xFF3B82F6))
-private val VisualPdf = FileVisual(MiuixIcons.Symbol.GeneratePdf, Color(0xFFEF4444))
-private val VisualWord = FileVisual(MiuixIcons.Symbol.Document, Color(0xFF2563EB))
-private val VisualSheet = FileVisual(MiuixIcons.Symbol.Data, Color(0xFF16A34A))
-private val VisualSlides = FileVisual(MiuixIcons.Symbol.Ppt, Color(0xFFEA580C))
-private val VisualArchive = FileVisual(MiuixIcons.Symbol.Compress, Color(0xFFD97706))
-private val VisualCode = FileVisual(MiuixIcons.Symbol.Install, Color(0xFF0891B2))
-private val VisualHtml = FileVisual(MiuixIcons.Symbol.HtmlViewer, Color(0xFFE44D26))
-private val VisualFont = FileVisual(MiuixIcons.Symbol.Translate, Color(0xFF9333EA))
-private val VisualApk = FileVisual(MiuixIcons.Symbol.OpenWithOtherApp, Color(0xFF16A34A))
-private val VisualText = FileVisual(MiuixIcons.Symbol.Notes, Color(0xFF64748B))
-private val VisualFile = FileVisual(MiuixIcons.Symbol.File, Color(0xFF64748B))
+// 固定彩色板（不随主题色变化）：浅色/深色各一套，全部为有明确色相的彩色，不含灰/近黑白。
+private val VisualFolder = FileVisual(MiuixIcons.Symbol.Folder, Color(0xFFD97706), Color(0xFFFBBF24))
+private val VisualImage = FileVisual(MiuixIcons.Symbol.Image, Color(0xFF16A34A), Color(0xFF4ADE80))
+private val VisualAudio = FileVisual(MiuixIcons.Symbol.Music1, Color(0xFFDB2777), Color(0xFFF472B6))
+private val VisualVideo = FileVisual(MiuixIcons.Symbol.Video, Color(0xFF7C3AED), Color(0xFFA78BFA))
+private val VisualMarkdown = FileVisual(MiuixIcons.Symbol.Book, Color(0xFF4F46E5), Color(0xFF818CF8))
+private val VisualPdf = FileVisual(MiuixIcons.Symbol.GeneratePdf, Color(0xFFDC2626), Color(0xFFF87171))
+private val VisualWord = FileVisual(MiuixIcons.Symbol.Document, Color(0xFF2563EB), Color(0xFF60A5FA))
+private val VisualSheet = FileVisual(MiuixIcons.Symbol.Data, Color(0xFF0D9488), Color(0xFF2DD4BF))
+private val VisualSlides = FileVisual(MiuixIcons.Symbol.Ppt, Color(0xFFEA580C), Color(0xFFFB923C))
+private val VisualArchive = FileVisual(MiuixIcons.Symbol.Compress, Color(0xFF9A3412), Color(0xFFFDBA74))
+private val VisualCode = FileVisual(MiuixIcons.Symbol.Install, Color(0xFF0891B2), Color(0xFF22D3EE))
+private val VisualHtml = FileVisual(MiuixIcons.Symbol.HtmlViewer, Color(0xFFE44D26), Color(0xFFFF8A65))
+private val VisualFont = FileVisual(MiuixIcons.Symbol.Translate, Color(0xFF9333EA), Color(0xFFC084FC))
+private val VisualApk = FileVisual(MiuixIcons.Symbol.OpenWithOtherApp, Color(0xFF65A30D), Color(0xFFA3E635))
+private val VisualText = FileVisual(MiuixIcons.Symbol.Notes, Color(0xFF0284C7), Color(0xFF38BDF8))
+private val VisualFile = FileVisual(MiuixIcons.Symbol.File, Color(0xFFC026D3), Color(0xFFE879F9))
 
 private val ImageExts = setOf(
     "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "svg", "ico", "heic", "heif",
@@ -147,16 +151,16 @@ fun FileTypeIcon(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
 ) {
-    val visual = if (isDir) FileVisual(MiuixIcons.Symbol.Folder, MiuixTheme.colorScheme.primary)
-    else fileVisual(path)
+    val visual = if (isDir) VisualFolder else fileVisual(path)
     val dark = MiuixTheme.colorScheme.background.luminanceIsDark()
-    // 深色背景下把类型色提亮一档，避免和黑底贴在一起看不清；浅色保持原来的饱和色。
-    val tint = if (dark) lerp(visual.color, Color.White, 0.34f) else visual.color
-    val shape = RoundedCornerShape(9.dp)
+    val tint = if (dark) visual.dark else visual.light
     Box(
-        modifier
+        modifier = modifier
             .size(size)
-            .background(tint.copy(alpha = if (dark) 0.20f else 0.14f), shape),
+            .squircleSurface(
+                color = tint.copy(alpha = if (dark) 0.20f else 0.14f),
+                cornerRadius = 16.dp,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Symbol(

@@ -1705,6 +1705,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** 当前没有打开会话时，持久终端借用最近会话。 */
     var ptyUsingRecentSession by mutableStateOf(false)
         private set
+    /** 外部入口（会话列表的终端按钮）聚合所有会话的终端。 */
+    var ptyOverview by mutableStateOf<List<PtyOverviewEntry>>(emptyList())
+        private set
+    private var ptyOverviewActive = false
+
+    /** 当前终端列表归属的会话（未打开会话时是借用的最近会话）。 */
+    val ptyOwnerSessionID: String
+        get() = ptyOwnerSession()?.id.orEmpty()
+    val ptyOwnerTitle: String
+        get() = ptyOwnerSession()?.let { session ->
+            session.title.ifBlank { session.directory.trimEnd('/').substringAfterLast('/') }
+        }.orEmpty()
+    val ptyOwnerProjectName: String
+        get() = ptyOwnerSession()?.let(::sessionProjectName).orEmpty()
+
+    fun setPtyOverviewActive(active: Boolean) {
+        ptyOverviewActive = active
+    }
     // 终端字号（记住缩放）
     var ptyFontSize by mutableStateOf(prefs.getFloat("pty_font_size", 11f))
         private set
@@ -2845,15 +2863,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         current = resolved
         // 持久终端按会话隔离：切到别的会话时先断开旧的，避免把上一个会话的终端带过来。
         if (previousId != resolved.id) {
-            val active = ptyActive
-            if (active != null && active.sessionID != resolved.id) {
-                detachPty()
-                ptys = emptyList()
-            } else if (active == null) {
-                ptys = emptyList()
-            } else {
-                ptyUsingRecentSession = false
-            }
+            if (ptyActive != null) detachPty()
+            ptys = emptyList()
+            ptyError = null
+            ptyUsingRecentSession = false
         }
         // 每个会话保留自己的文件浏览路径，新会话从空路径开始。
         fsDir = fsDirBySession[resolved.id] ?: ""
@@ -3957,7 +3970,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
         // 终端会话增删
         if (type.startsWith("pty.") || type.startsWith("persistent-pty.")) {
-            loadPtys()
+            if (ptyOverviewActive) loadAllPtys() else loadPtys()
             return
         }
 
@@ -5787,7 +5800,163 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // 终端 PTY
     // =========================================================================
 
-    fun loadPtys() {
+    /** 官方持久终端按会话隔离；选中项按服务器 + 会话记忆（与官方 TUI 一致）。 */
+    private fun ptySelectionKey(sessionID: String): String {
+        val raw = serverUrl.ifBlank { "global" } + "\n" + sessionID
+        val encoded = android.util.Base64.encodeToString(
+            raw.toByteArray(),
+            android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE,
+        )
+        return "pty_selection_$encoded"
+    }
+
+    private fun ptyRemembered(sessionID: String): String? =
+        prefs.getString(ptySelectionKey(sessionID), null)?.takeIf { it.isNotBlank() }
+
+    private fun rememberedPtyId(sessionID: String) = ptyRemembered(sessionID)
+
+    private fun ptyLastSelectionKey(): String {
+        val raw = serverUrl.ifBlank { "global" }
+        val encoded = android.util.Base64.encodeToString(
+            raw.toByteArray(),
+            android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE,
+        )
+        return "pty_last_$encoded"
+    }
+
+    private fun rememberLastPty(sessionID: String, ptyID: String) {
+        prefs.edit()
+            .putString(ptyLastSelectionKey(), "$sessionID\n$ptyID")
+            .apply()
+    }
+
+    private fun rememberedLastPty(): Pair<String, String>? {
+        val raw = prefs.getString(ptyLastSelectionKey(), null)?.takeIf { it.isNotBlank() } ?: return null
+        val idx = raw.indexOf('\n')
+        if (idx <= 0) return null
+        val sid = raw.substring(0, idx)
+        val pty = raw.substring(idx + 1)
+        if (sid.isBlank() || pty.isBlank()) return null
+        return sid to pty
+    }
+
+    private fun clearLastPtyIf(sessionID: String, ptyID: String) {
+        val last = rememberedLastPty() ?: return
+        if (last.first == sessionID && last.second == ptyID) {
+            prefs.edit().remove(ptyLastSelectionKey()).apply()
+        }
+    }
+
+    private fun rememberPtyId(sessionID: String, ptyID: String?) {
+        val key = ptySelectionKey(sessionID)
+        val edit = prefs.edit()
+        if (ptyID.isNullOrBlank()) edit.remove(key) else edit.putString(key, ptyID)
+        edit.apply()
+    }
+
+    private fun sessionProjectName(session: SessionInfo): String =
+        session.directory.trimEnd('/').substringAfterLast('/')
+            .ifBlank { session.title.ifBlank { session.directory.ifBlank { "未命名" } } }
+
+    /** 外部终端页要聚合的会话：当前页会话 + 打开会话，顶层会话且按最近顺序。 */
+    private fun ptyOverviewSessions(): List<SessionInfo> {
+        val seen = LinkedHashMap<String, SessionInfo>()
+        fun add(session: SessionInfo?) {
+            if (session == null) return
+            if (session.id.isBlank() || session.parentID.isNotBlank()) return
+            seen.putIfAbsent(session.id, session)
+        }
+        sessions.forEach(::add)
+        allSessions.forEach(::add)
+        openSessions.forEach(::add)
+        add(current)
+        return seen.values.toList()
+    }
+
+    /** 聚合所有会话的持久终端；外部入口查看时会逐个会话拉列表。 */
+    fun loadAllPtys(restoreSelection: Boolean = false) {
+        val c = client ?: return
+        if (!hasPersistentPty) {
+            ptys = emptyList()
+            ptyOverview = emptyList()
+            ptyPersistent = false
+            ptyUsingRecentSession = false
+            ptyError = "当前服务端不支持持久终端（需要 OpenCode 2.6+）"
+            return
+        }
+        val owners = ptyOverviewSessions()
+        if (owners.isEmpty()) {
+            ptys = emptyList()
+            ptyOverview = emptyList()
+            ptyPersistent = true
+            ptyUsingRecentSession = false
+            ptyError = "还没有可用会话，请先打开或新建一个会话"
+            return
+        }
+        val gen = ++ptyLoadGen
+        ptyLoading = true
+        viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val out = mutableListOf<PtyOverviewEntry>()
+                    var firstError: String? = null
+                    owners.chunked(8).forEach { chunk ->
+                        val lists = chunk.map { session ->
+                            async {
+                                session to runCatching {
+                                    c.persistentPtys(session.id).map(::parsePersistentPty)
+                                }
+                            }
+                        }.awaitAll()
+                        lists.forEach { (session, result) ->
+                            if (result.isFailure && firstError == null) {
+                                firstError = result.exceptionOrNull()?.let(::gitErrText)
+                            }
+                            val list = result.getOrElse { emptyList() }
+                            val project = sessionProjectName(session)
+                            list.forEach { pty ->
+                                out += PtyOverviewEntry(
+                                    pty = pty,
+                                    sessionID = session.id,
+                                    projectName = project,
+                                    sessionTitle = session.shortTitle,
+                                    sessionDirectory = session.directory,
+                                )
+                            }
+                        }
+                    }
+                    out to firstError
+                }
+                if (gen != ptyLoadGen) return@launch
+                val (entries, firstError) = loaded
+                ptyOverview = entries
+                ptyPersistent = true
+                ptyUsingRecentSession = current?.id.isNullOrBlank()
+                ptyError = if (entries.isEmpty() && firstError != null) "读取终端失败：$firstError" else null
+                val active = ptyActive
+                if (active != null && active.sessionID.isNotBlank() &&
+                    entries.none { it.pty.id == active.id && it.sessionID == active.sessionID }
+                ) {
+                    detachPty()
+                }
+                if (restoreSelection && ptyActive == null) {
+                    val last = rememberedLastPty()
+                    val selected = last?.let { (sid, pid) ->
+                        entries.firstOrNull { it.sessionID == sid && it.pty.id == pid }
+                    } ?: entries.firstOrNull { it.pty.id == rememberedPtyId(it.sessionID) }
+                    if (selected != null) attachPty(selected.pty)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == ptyLoadGen) ptyError = "读取终端失败：${gitErrText(e)}"
+            } finally {
+                if (gen == ptyLoadGen) ptyLoading = false
+            }
+        }
+    }
+
+    fun loadPtys(restoreSelection: Boolean = false) {
         val c = client ?: return
         if (!hasPersistentPty) {
             ptys = emptyList()
@@ -5818,6 +5987,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 ptyPersistent = true
                 ptyUsingRecentSession = current?.id.isNullOrBlank()
                 ptyError = null
+                val saved = rememberedPtyId(sessionID)
+                val selected = saved?.let { id -> list.firstOrNull { it.id == id } }
+                if (saved != null && selected == null) rememberPtyId(sessionID, null)
+                val active = ptyActive
+                if (active != null && active.sessionID == sessionID && list.none { it.id == active.id }) {
+                    detachPty()
+                }
+                if (restoreSelection && ptyActive == null && selected != null) {
+                    attachPty(selected)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5946,6 +6125,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 ptyUsingRecentSession = current?.id.isNullOrBlank()
                 ptys = ptys.filterNot { it.id == p.id } + p
                 attachPty(p)
+                if (ptyOverviewActive) loadAllPtys()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5962,6 +6142,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             ptyError = if (!hasPersistentPty) "当前服务端不支持持久终端（需要 OpenCode 2.6+）" else "不是持久终端，无法连接"
             ptyConnecting = false
             return
+        }
+        val ownerSessionID = pty.sessionID.takeIf { it.isNotBlank() }
+            ?: ptyOwnerSession()?.id?.takeIf { it.isNotBlank() }
+        if (ownerSessionID != null) {
+            rememberPtyId(ownerSessionID, pty.id)
+            rememberLastPty(ownerSessionID, pty.id)
         }
         detachPty()
         ptyActive = pty
@@ -6337,11 +6523,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun removePty(id: String) {
         val c = client ?: return
+        val sessionID = ptys.firstOrNull { it.id == id }?.sessionID?.takeIf { it.isNotBlank() }
+            ?: ptyOverview.firstOrNull { it.pty.id == id }?.sessionID?.takeIf { it.isNotBlank() }
+            ?: ptyActive?.takeIf { it.id == id }?.sessionID?.takeIf { it.isNotBlank() }
+            ?: ptyOwnerSession()?.id?.takeIf { it.isNotBlank() }
         if (ptyActive?.id == id) detachPty()
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { c.removePersistentPty(id) }
-                loadPtys()
+                if (sessionID != null && rememberedPtyId(sessionID) == id) {
+                    rememberPtyId(sessionID, null)
+                }
+                if (sessionID != null) clearLastPtyIf(sessionID, id)
+                if (ptyOverviewActive) loadAllPtys() else loadPtys()
             } catch (e: Exception) {
                 ptyError = e.message
             }
