@@ -199,6 +199,7 @@ fun AudioVisualizer(
     onScrubEnd: () -> Unit,
     lineRevision: Int = 0,
     sideHeader: @Composable () -> Unit = {},
+    sidePlayback: @Composable () -> Unit = {},
     sideFooter: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -571,6 +572,7 @@ fun AudioVisualizer(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 sideHeader()
+                sidePlayback()
                 controls(Modifier.fillMaxWidth())
                 subCard(Modifier.fillMaxWidth())
                 sideFooter()

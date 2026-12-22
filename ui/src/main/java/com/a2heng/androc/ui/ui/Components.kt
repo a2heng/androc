@@ -358,7 +358,8 @@ fun MediaPreview(
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
-            playWhenReady = true
+            // 音频/视频一律不自动播放：进入预览、旋转或界面重组后都停在起点，只有点播放按钮才播。
+            playWhenReady = false
         }
     }
     DisposableEffect(player) {
@@ -473,12 +474,24 @@ fun MediaPreview(
                     scrubbing = false
                     positionState.longValue = player.currentPosition.coerceAtLeast(0L)
                 },
-                sideHeader = {
+                sideHeader = { landscapeHeader() },
+                sidePlayback = {
+                    Surface(
+                        color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MiuixTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                            playbackControls()
+                        }
+                    }
+                },
+                sideFooter = {
                     Column(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        landscapeHeader()
                         if (title.isNotBlank()) {
                             Text(
                                 title,
@@ -497,18 +510,6 @@ fun MediaPreview(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-                    }
-                },
-                sideFooter = {
-                    Surface(
-                        color = MiuixTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MiuixTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                            playbackControls()
                         }
                     }
                 },
