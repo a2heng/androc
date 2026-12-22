@@ -44,22 +44,31 @@ import okio.ByteString
 
 class AppModel(app: Application) : AndroidViewModel(app) {
 
+    /**
+     * 当前已 started 的 Activity 集合（按实例记录）。
+     * 不能用简单计数器：AppModel 通常在首帧组合时才创建，晚于首个 Activity 的 onStart，
+     * 首 Activity 没计进去；之后打开独立 ChatActivity 时 ChatActivity onStart +1、根 Activity onStop -1
+     * 会把计数减回 0，从而在聊天页可见时误判退到后台（SSE 暂停、对账跳过，消息列表卡住）。
+     * 用集合后：未记录的首 Activity stop 不会减掉其它 Activity，只有集合为空才算真正后台。
+     */
+    private val startedActivities: MutableSet<android.app.Activity> =
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.app.Activity, Boolean>())
+
     init {
         if (BuildConfig.DEBUG) DebugState.attach(this)
         // 页面切到独立 Activity（聊天/文件/缓存…）时，根 Activity 会 onStop，
-        // 不能把整个 App 当成退到后台。用进程内 Activity started 计数统一驱动前后台，
-        // 这样所有 Activity 共用同一套 SSE、前台恢复和回前台同步逻辑。
+        // 不能把整个 App 当成退到后台；所有 Activity 共用同一套 SSE、前台恢复和回前台同步逻辑。
         app.registerActivityLifecycleCallbacks(
             object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityStarted(activity: android.app.Activity) {
-                    val wasBackground = startedActivities == 0 && !appVisible
-                    startedActivities++
-                    if (startedActivities == 1) onForeground(returning = wasBackground)
+                    val wasBackground = startedActivities.isEmpty() && !appVisible
+                    startedActivities.add(activity)
+                    if (startedActivities.size == 1) onForeground(returning = wasBackground)
                 }
 
                 override fun onActivityStopped(activity: android.app.Activity) {
-                    startedActivities = (startedActivities - 1).coerceAtLeast(0)
-                    if (startedActivities == 0) onBackground()
+                    startedActivities.remove(activity)
+                    if (startedActivities.isEmpty()) onBackground()
                 }
 
                 override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
@@ -1726,7 +1735,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var lastEventAt = 0L
     /** App 是否在前台；后台且没有运行中的回合时暂停 SSE 省电。 */
     private var appVisible = true
-    private var startedActivities = 0
     private var backgroundedAt = 0L
     /** SSE 断流/回前台后，当前回合的流式文本可能有缺口：先屏蔽增量，靠整页同步和全文结束事件补齐。 */
     private var streamGap = false
