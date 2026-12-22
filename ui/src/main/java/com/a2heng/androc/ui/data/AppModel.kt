@@ -1385,14 +1385,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Última petición de listado; las respuestas viejas se descartan. */
     private var fsLoadSeq = 0
     /** 当前统一预览目标；文件路径、会话媒体资产共用这一套加载状态。 */
-    /** 预览页临时横屏开关：只是把内容旋转 90° 并切到横屏布局，Activity 本身仍保持竖屏；持久化记忆。 */
-    var previewLandscape by mutableStateOf(prefs.getBoolean("preview_landscape", false))
-        private set
+    /** 预览页临时横屏开关：只是把内容旋转 90° 并切到横屏布局，Activity 本身仍保持竖屏；按内容类别分别持久化记忆。 */
+    private fun loadPreviewLandscapeKinds(): Set<String> {
+        val saved = prefs.getStringSet("preview_landscape_kinds", null)
+        if (saved != null) return saved.toSet()
+        // 旧版只有一个全局 preview_landscape 开关：升级时视为音频类设置，避免用户之前打开音频旋转后升级失效。
+        val legacy = prefs.getBoolean("preview_landscape", false)
+        val initial = if (legacy) setOf("audio") else emptySet()
+        prefs.edit().putStringSet("preview_landscape_kinds", initial).remove("preview_landscape").apply()
+        return initial
+    }
 
-    fun updatePreviewLandscape(enabled: Boolean) {
-        if (previewLandscape == enabled) return
-        previewLandscape = enabled
-        prefs.edit().putBoolean("preview_landscape", enabled).apply()
+    private var previewLandscapeKinds by mutableStateOf(loadPreviewLandscapeKinds())
+
+    /** 某个预览内容类别当前是否开启临时横屏；类别来自实际渲染类型，不是扩展名。 */
+    fun isPreviewLandscape(kind: String): Boolean = kind.isNotBlank() && kind in previewLandscapeKinds
+
+    fun updatePreviewLandscape(kind: String, enabled: Boolean) {
+        if (kind.isBlank()) return
+        val next = if (enabled) previewLandscapeKinds + kind else previewLandscapeKinds - kind
+        if (next == previewLandscapeKinds) return
+        previewLandscapeKinds = next
+        prefs.edit().putStringSet("preview_landscape_kinds", next).apply()
     }
 
     /** 文件页列表逆序开关；持久化记忆。 */
@@ -1434,6 +1448,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     /** "audio" / "video" */
     var openFileMediaKind by mutableStateOf<String?>(null)
+        private set
+    /** 当前预览的内容类别（按实际渲染类型）：audio/video/image/markdown/text/pdf/archive/apk/font/html/binary。 */
+    var openFileKind by mutableStateOf("")
         private set
     var openFileBytesSize by mutableStateOf(0L)
         private set
@@ -5325,6 +5342,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileMime = target.mimeHint
         openFileMediaUri = null
         openFileMediaKind = null
+        openFileKind = ""
         openFileBytesSize = target.sizeHint
         openFileSpecial = null
         openFileLoading = true
@@ -5414,8 +5432,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         if (uri != null) {
                             openFileMediaKind = mediaKind
                             openFileMediaUri = uri
+                            openFileKind = mediaKind
                         } else {
                             openFileBinary = true
+                            openFileKind = "binary"
                             openFileText = "无法准备${if (mediaKind == "video") "视频" else "音频"}预览（${data.size / 1024} KB）"
                         }
                     }
@@ -5424,13 +5444,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             withContext(Dispatchers.Default) { decodeText(data) },
                             svg = true,
                         )
+                        openFileKind = "image"
                     }
                     lower == "pdf" || effectiveMime == "application/pdf" -> {
                         val f = withContext(Dispatchers.IO) { writeMediaCache(sourceKey, data, "pdf") }
                         if (f != null) {
                             openFileSpecial = SpecialPreview.Pdf(java.io.File(f.path))
+                            openFileKind = "pdf"
                         } else {
                             openFileBinary = true
+                            openFileKind = "binary"
                             openFileText = "PDF 预览准备失败（${data.size / 1024} KB）"
                         }
                     }
@@ -5438,21 +5461,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         openFileSpecial = withContext(Dispatchers.IO) {
                             buildApkPreview(sourceKey, data)
                         }
+                        openFileKind = "apk"
                     }
                     lower in ARCHIVE_EXTS -> {
                         openFileSpecial = withContext(Dispatchers.Default) {
                             buildArchivePreview(lower, data)
                         }
+                        openFileKind = "archive"
                     }
                     lower in FONT_EXTS -> {
                         val f = withContext(Dispatchers.IO) { writeMediaCache(sourceKey, data, lower) }
-                        if (f != null) openFileSpecial = SpecialPreview.Font(java.io.File(f.path))
+                        if (f != null) {
+                            openFileSpecial = SpecialPreview.Font(java.io.File(f.path))
+                            openFileKind = "font"
+                        }
                     }
                     lower in HTML_EXTS || effectiveMime == "text/html" -> {
                         openFileSpecial = SpecialPreview.Html(
                             withContext(Dispatchers.Default) { decodeText(data).take(300_000) },
                             svg = false,
                         )
+                        openFileKind = "html"
                     }
                     lower == "json" -> {
                         val raw = withContext(Dispatchers.Default) { decodeText(data) }
@@ -5469,24 +5498,29 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         } else {
                             openFileText = raw.take(400_000)
                         }
+                        openFileKind = "text"
                     }
                     effectiveMime.startsWith("image/") || lower in IMAGE_EXTS ||
                         target.kindHint.equals("image", ignoreCase = true) -> {
                         val bmp = withContext(Dispatchers.Default) { decodeBitmapCapped(data, 4096) }
                         if (bmp != null) {
                             openFileImage = bmp
+                            openFileKind = "image"
                         } else {
                             openFileBinary = true
+                            openFileKind = "binary"
                             openFileText = "图片无法解码（${data.size / 1024} KB）"
                         }
                     }
                     looksBinary(data) -> {
                         openFileSpecial = SpecialPreview.Hex(hexDump(data))
+                        openFileKind = "binary"
                     }
                     else -> {
                         val text = withContext(Dispatchers.Default) { decodeText(data) }
                         openFileMarkdown = lower in setOf("md", "markdown", "mdx") ||
                             effectiveMime == "text/markdown" || effectiveMime == "text/x-markdown"
+                        openFileKind = if (openFileMarkdown) "markdown" else "text"
                         openFileText = if (text.length > 400_000) {
                             text.take(400_000) + "\n\n…（文件过大，已截断）"
                         } else {
@@ -5587,6 +5621,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileMime = ""
         openFileMediaUri = null
         openFileMediaKind = null
+        openFileKind = ""
         openFileBytesSize = 0L
         openFileSpecial = null
         openFileLoading = false

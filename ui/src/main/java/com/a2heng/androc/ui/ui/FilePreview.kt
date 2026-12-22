@@ -267,10 +267,12 @@ fun PreviewPage(
         !model.openFileLoading && model.openFileError == null
     val cfg = LocalConfiguration.current
     val actualLandscape = cfg.screenWidthDp > cfg.screenHeightDp
-    // 旋转设置只作用于竖屏：横屏物理方向下始终只显示横屏布局且不出现旋转按钮，
-    // 但保留 previewLandscape 记忆，切回竖屏后旋转按钮和状态恢复。
-    val rotateContent = model.previewLandscape && !actualLandscape
-    val landscapeLayout = actualLandscape || model.previewLandscape
+    // 旋转设置按预览内容类别分别记忆（音频一类、视频一类、图片一类、文本一类……），不是全局开关。
+    // 只作用于竖屏：横屏物理方向下始终只显示横屏布局且不出现旋转按钮，但保留该类的旋转记忆。
+    val previewKind = model.openFileKind
+    val previewLandscape = model.isPreviewLandscape(previewKind)
+    val rotateContent = previewLandscape && !actualLandscape
+    val landscapeLayout = actualLandscape || previewLandscape
     val cornerRadius = rememberDeviceCornerRadius()
     // 返回按钮保持普通边距和标题栏对齐；只给右侧分享/导出按钮留出物理 R 角避让。
     val headerStartPadding = 6.dp
@@ -297,9 +299,10 @@ fun PreviewPage(
     }
     val rotateButton: @Composable () -> Unit = {
         IconButton(
-            onClick = { model.updatePreviewLandscape(!model.previewLandscape) },
+            onClick = { model.updatePreviewLandscape(previewKind, !previewLandscape) },
+            enabled = previewKind.isNotBlank(),
             modifier = Modifier.size(40.dp),
-            backgroundColor = if (model.previewLandscape) MiuixTheme.colorScheme.primary
+            backgroundColor = if (previewLandscape) MiuixTheme.colorScheme.primary
             else MiuixTheme.colorScheme.surfaceContainerHigh,
             cornerRadius = 20.dp,
             minHeight = 40.dp,
@@ -307,9 +310,9 @@ fun PreviewPage(
         ) {
             Symbol(
                 MiuixIcons.Symbol.RotateLeft,
-                contentDescription = if (model.previewLandscape) "退出临时横屏" else "临时横屏",
+                contentDescription = if (previewLandscape) "退出临时横屏" else "临时横屏",
                 modifier = Modifier.size(20.dp),
-                tint = if (model.previewLandscape) MiuixTheme.colorScheme.onPrimary
+                tint = if (previewLandscape) MiuixTheme.colorScheme.onPrimary
                 else MiuixTheme.colorScheme.onSurface,
             )
         }
