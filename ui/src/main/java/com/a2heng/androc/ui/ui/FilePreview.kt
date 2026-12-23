@@ -931,6 +931,42 @@ private fun ApkPreview(info: ApkInfo, model: AppModel, modifier: Modifier) {
             ApkInfoRow("条目", "${info.entryCount} 个")
         }
 
+        if (info.permissions.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .squircleSurface(
+                        color = MiuixTheme.colorScheme.secondaryContainer,
+                        cornerRadius = 16.dp,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "权限 · ${info.permissions.size} 项",
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                info.permissions.take(30).forEach { permission ->
+                    Text(
+                        permission,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (info.permissions.size > 30) {
+                    Text(
+                        "… 其余 ${info.permissions.size - 30} 项",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    )
+                }
+            }
+        }
+
         if (download?.status == DownloadStatus.Downloading) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -1035,42 +1071,6 @@ private fun ApkPreview(info: ApkInfo, model: AppModel, modifier: Modifier) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Text("下载 APK", style = MiuixTheme.textStyles.button)
-            }
-        }
-
-        if (info.permissions.isNotEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .squircleSurface(
-                        color = MiuixTheme.colorScheme.secondaryContainer,
-                        cornerRadius = 16.dp,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    "权限 · ${info.permissions.size} 项",
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                info.permissions.take(30).forEach { permission ->
-                    Text(
-                        permission,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (info.permissions.size > 30) {
-                    Text(
-                        "… 其余 ${info.permissions.size - 30} 项",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    )
-                }
             }
         }
     }
