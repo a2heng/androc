@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
@@ -480,6 +484,7 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
     val all = (saved.filter { it.url == current } + saved.filter { it.url != current })
         .distinctBy { it.url }
     var menu by remember { mutableStateOf(false) }
+    var editingUrl by remember { mutableStateOf<String?>(null) }
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val isTablet = model.tabletMode || cfg.smallestScreenWidthDp >= 600
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -499,21 +504,47 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
             isWide -> 3
             else -> 2
         }
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val remarkStyle = MiuixTheme.textStyles.body2
+        val remarkWidths = pinned.associate { conn ->
+            val remark = model.serverRemark(conn.url)
+            if (remark.isBlank()) {
+                conn.url to 0.dp
+            } else {
+                val px = measurer.measure(
+                    text = remark,
+                    style = remarkStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                conn.url to (with(density) { px.toDp() } + 24.dp)
+            }
+        }
+        fun entryMinWidth(index: Int, full: Int): Dp {
+            val conn = pinned[index]
+            val remarkWidth = remarkWidths[conn.url] ?: 0.dp
+            if (remarkWidth > 0.dp) return remarkWidth
+            return if (index < full) fullShrinkMin else compactW
+        }
+        fun totalMinWidth(full: Int, count: Int): Dp {
+            var total = 0.dp
+            for (i in 0 until count) total += entryMinWidth(i, full)
+            return total + gap * count
+        }
         val maxFullByWidth = ((rowInner - circleW) / (fullBase + gap)).toInt().coerceAtLeast(0)
         var fullCount = minOf(pinned.size, deviceFullCap, maxFullByWidth)
-        val maxCompact = (((rowInner - circleW) / (compactW + gap)).toInt()).coerceAtLeast(0)
-        fun pillSpace(full: Int, compact: Int) =
-            (rowInner - circleW - gap * (full + compact).toFloat() - compactW * compact.toFloat())
-                .coerceAtLeast(0.dp)
-        // 只在完整胶囊被挤到低于最小可读宽度时才降级；正常情况下保持前面的完整胶囊，让它们稍微变窄即可。
-        while (fullCount > 0 &&
-            pillSpace(fullCount, minOf(pinned.size - fullCount, maxCompact)) < fullShrinkMin * fullCount.toFloat()
-        ) {
-            fullCount--
+        val budget = (rowInner - circleW - gap).coerceAtLeast(0.dp)
+        while (fullCount > 0 && totalMinWidth(fullCount, pinned.size) > budget) fullCount--
+        var visibleCount = pinned.size
+        while (visibleCount > 0 && totalMinWidth(minOf(fullCount, visibleCount), visibleCount) > budget) {
+            visibleCount--
         }
-        val compactCount = minOf(pinned.size - fullCount, maxCompact)
-        val shown = pinned.take(fullCount)
-        val compactShown = pinned.drop(fullCount).take(compactCount)
+        val visiblePinned = pinned.take(visibleCount)
+        val effectiveFull = minOf(fullCount, visiblePinned.size)
+        val hasFlexibleFull = visiblePinned.withIndex().any { (index, conn) ->
+            index < effectiveFull && model.serverRemark(conn.url).isBlank()
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -523,84 +554,113 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            shown.forEach { conn ->
+            visiblePinned.forEachIndexed { index, conn ->
                 val selected = conn.url == current
-                top.yukonga.miuix.kmp.basic.Surface(
-                    color = if (selected) MiuixTheme.colorScheme.primary
-                    else MiuixTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
-                    else MiuixTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(50),
-                    border = if (selected) null
-                    else BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickableNoRipple { if (!selected) model.switchTo(conn) },
-                ) {
-                    BoxWithConstraints(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                val remark = model.serverRemark(conn.url)
+                if (remark.isNotBlank()) {
+                    // 底部是拼上去的胶囊条：有备注时只显示备注胶囊，宽度跟随文字完整展示。
+                    val width = remarkWidths[conn.url] ?: 0.dp
+                    Box(
+                        modifier = Modifier
+                            .width(width)
+                            .height(40.dp)
+                            .squircleSurface(
+                                color = if (selected) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                cornerRadius = 20.dp,
+                            )
+                            .clickableNoRipple { if (!selected) model.switchTo(conn) }
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // 拥挤时先去掉左侧来源图标，把宽度让给服务器名显示更多字。
-                        val hideIcon = maxWidth < 96.dp
+                        Text(
+                            remark,
+                            style = remarkStyle,
+                            color = if (selected) MiuixTheme.colorScheme.onPrimary
+                            else MiuixTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else if (index < effectiveFull) {
+                    top.yukonga.miuix.kmp.basic.Surface(
+                        color = if (selected) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
+                        else MiuixTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(50),
+                        border = if (selected) null
+                        else BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickableNoRipple { if (!selected) model.switchTo(conn) },
+                    ) {
+                        BoxWithConstraints(
+                            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // 拥挤时先去掉左侧来源图标，把宽度让给服务器名显示更多字。
+                            val hideIcon = maxWidth < 96.dp
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                if (!hideIcon) {
+                                    Symbol(
+                                        connectionIcon(conn.kind),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (selected) MiuixTheme.colorScheme.onPrimary
+                                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(
+                                    hostLabel(conn.url),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    top.yukonga.miuix.kmp.basic.Surface(
+                        color = if (selected) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
+                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        shape = RoundedCornerShape(50),
+                        border = if (selected) null
+                        else BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .width(compactW)
+                            .clickableNoRipple { if (!selected) model.switchTo(conn) },
+                    ) {
                         Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            if (!hideIcon) {
-                                Symbol(
-                                    connectionIcon(conn.kind),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = if (selected) MiuixTheme.colorScheme.onPrimary
-                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
+                            // 后面的短胶囊永远只显示主机尾数，不放图标。
                             Text(
-                                hostLabel(conn.url),
+                                compactServerTail(conn.url),
                                 style = MiuixTheme.textStyles.footnote2,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
                             )
                         }
                     }
                 }
             }
-            if (shown.isEmpty()) Spacer(Modifier.weight(1f))
-            compactShown.forEach { conn ->
-                val selected = conn.url == current
-                top.yukonga.miuix.kmp.basic.Surface(
-                    color = if (selected) MiuixTheme.colorScheme.primary
-                    else MiuixTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = if (selected) MiuixTheme.colorScheme.onPrimary
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    shape = RoundedCornerShape(50),
-                    border = if (selected) null
-                    else BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .width(compactW)
-                        .clickableNoRipple { if (!selected) model.switchTo(conn) },
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        // 后面的短胶囊永远只显示主机尾数，不放图标。
-                        Text(
-                            compactServerTail(conn.url),
-                            style = MiuixTheme.textStyles.footnote2,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
+            if (!hasFlexibleFull) Spacer(Modifier.weight(1f))
             Box {
                 top.yukonga.miuix.kmp.basic.IconButton(
                     onClick = { menu = true },
@@ -619,40 +679,70 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                 }
                 top.yukonga.miuix.kmp.overlay.OverlayListPopup(
                     show = menu,
+                    popupModifier = Modifier.imePadding(),
                     alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
-                    onDismissRequest = { menu = false },
+                    onDismissRequest = {
+                        menu = false
+                        editingUrl = null
+                    },
                     maxHeight = 320.dp,
                 ) {
                     top.yukonga.miuix.kmp.basic.ListPopupColumn {
                         all.forEach { conn ->
                             val pinned = conn.url in model.pinnedServers
-                            CompactMenuRow(
-                                label = hostLabel(conn.url),
-                                icon = connectionIcon(conn.kind),
-                                selected = conn.url == current,
-                                onClick = {
-                                    menu = false
-                                    if (conn.url != current) model.switchTo(conn)
-                                },
-                                endAction = {
-                                    Box(
-                                        Modifier
-                                            .size(30.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .clickableNoRipple { model.togglePinnedServer(conn.url) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Symbol(
-                                            // 空心 Pin = 未置顶；FrequentlyUsed（实心 Pin）= 已置顶
-                                            if (pinned) MiuixIcons.Symbol.FrequentlyUsed else MiuixIcons.Symbol.Pin,
-                                            contentDescription = if (pinned) "取消置顶" else "置顶到底部",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = if (pinned) MiuixTheme.colorScheme.primary
-                                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                },
-                            )
+                            val remark = model.serverRemark(conn.url)
+                            if (editingUrl == conn.url) {
+                                key(conn.url) {
+                                    ServerRemarkEditorRow(
+                                        initial = remark,
+                                        onConfirm = { text ->
+                                            model.updateServerRemark(conn.url, text)
+                                            editingUrl = null
+                                        },
+                                        onCancel = { editingUrl = null },
+                                    )
+                                }
+                            } else {
+                                CompactMenuRow(
+                                    label = hostLabel(conn.url),
+                                    icon = connectionIcon(conn.kind),
+                                    prefix = remark.takeIf { it.isNotBlank() }?.let { value ->
+                                        { ServerRemarkCapsule(value) }
+                                    },
+                                    selected = conn.url == current,
+                                    onClick = {
+                                        menu = false
+                                        editingUrl = null
+                                        if (conn.url != current) model.switchTo(conn)
+                                    },
+                                    endAction = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            top.yukonga.miuix.kmp.basic.IconButton(
+                                                onClick = { editingUrl = conn.url },
+                                                modifier = Modifier.size(32.dp),
+                                                backgroundColor = if (remark.isNotBlank()) {
+                                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                } else {
+                                                    MiuixTheme.colorScheme.surfaceContainerHigh
+                                                },
+                                                cornerRadius = 16.dp,
+                                                minHeight = 32.dp,
+                                                minWidth = 32.dp,
+                                            ) {
+                                                Symbol(
+                                                    MiuixIcons.Symbol.Edit,
+                                                    contentDescription = "备注",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = if (remark.isNotBlank()) MiuixTheme.colorScheme.primary
+                                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                )
+                                            }
+                                            Spacer(Modifier.width(3.dp))
+                                            ServerPinButton(pinned) { model.togglePinnedServer(conn.url) }
+                                        }
+                                    },
+                                )
+                            }
                         }
                         if (all.isNotEmpty()) {
                             top.yukonga.miuix.kmp.basic.HorizontalDivider(
@@ -671,6 +761,92 @@ private fun ServerTabBar(model: AppModel, onOpenLogin: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ServerRemarkEditorRow(
+    initial: String,
+    onConfirm: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val state = rememberTextFieldState(initial)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        top.yukonga.miuix.kmp.basic.TextField(
+            state = state,
+            modifier = Modifier.weight(1f).focusRequester(focus),
+            label = "备注",
+            useLabelAsPlaceholder = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = MiuixTheme.textStyles.footnote1,
+            insideMargin = androidx.compose.ui.unit.DpSize(width = 10.dp, height = 8.dp),
+        )
+        ServerCircleAction(
+            icon = MiuixIcons.Symbol.Ok,
+            description = "确定",
+            accent = true,
+            onClick = { onConfirm(state.text.toString()) },
+        )
+        Spacer(Modifier.width(3.dp))
+        ServerCircleAction(
+            icon = MiuixIcons.Symbol.Close1,
+            description = "取消",
+            accent = false,
+            onClick = onCancel,
+        )
+    }
+}
+
+@Composable
+private fun ServerCircleAction(
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
+    description: String,
+    accent: Boolean,
+    onClick: () -> Unit,
+) {
+    top.yukonga.miuix.kmp.basic.IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(32.dp),
+        backgroundColor = if (accent) MiuixTheme.colorScheme.primary
+        else MiuixTheme.colorScheme.surfaceContainerHigh,
+        cornerRadius = 16.dp,
+        minHeight = 32.dp,
+        minWidth = 32.dp,
+    ) {
+        Symbol(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(16.dp),
+            tint = if (accent) MiuixTheme.colorScheme.onPrimary
+            else MiuixTheme.colorScheme.onSurfaceSecondary,
+        )
+    }
+}
+
+@Composable
+private fun ServerPinButton(pinned: Boolean, onToggle: () -> Unit) {
+    top.yukonga.miuix.kmp.basic.IconButton(
+        onClick = onToggle,
+        modifier = Modifier.size(32.dp),
+        backgroundColor = if (pinned) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+        else MiuixTheme.colorScheme.surfaceContainerHigh,
+        cornerRadius = 16.dp,
+        minHeight = 32.dp,
+        minWidth = 32.dp,
+    ) {
+        Symbol(
+            // 空心 Pin = 未置顶；FrequentlyUsed（实心 Pin）= 已置顶
+            if (pinned) MiuixIcons.Symbol.FrequentlyUsed else MiuixIcons.Symbol.Pin,
+            contentDescription = if (pinned) "取消置顶" else "置顶到底部",
+            modifier = Modifier.size(16.dp),
+            tint = if (pinned) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurfaceSecondary,
+        )
     }
 }
 

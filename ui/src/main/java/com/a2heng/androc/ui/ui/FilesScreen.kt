@@ -8,6 +8,7 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,8 +49,12 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -69,11 +74,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.DownloadItem
+import com.a2heng.androc.ui.data.DownloadStartResult
+import com.a2heng.androc.ui.data.DownloadStatus
 import com.a2heng.androc.ui.data.FsEntry
 import com.a2heng.androc.ui.data.normPath
 
@@ -121,6 +133,10 @@ private fun FsListPane(
     onOpenDir: (String?) -> Unit,
 ) {
     val rootBase = model.fsBase()
+    val context = LocalContext.current
+    var showDownloads by remember { mutableStateOf(false) }
+    var pendingRedownload by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingDownloadRemove by remember { mutableStateOf<DownloadItem?>(null) }
     var creatingFolder by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
     // (完整路径, 当前名称)
@@ -266,6 +282,73 @@ private fun FsListPane(
                 Spacer(Modifier.width(6.dp))
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             }
+            Spacer(Modifier.width(6.dp))
+            Box {
+                IconButton(
+                    onClick = { showDownloads = true },
+                    modifier = Modifier.size(36.dp),
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                    cornerRadius = 18.dp,
+                    minHeight = 36.dp,
+                    minWidth = 36.dp,
+                ) {
+                    Symbol(
+                        MiuixIcons.Symbol.Download,
+                        contentDescription = "最近下载",
+                        modifier = Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+                top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                    show = showDownloads,
+                    alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                    onDismissRequest = { showDownloads = false },
+                    maxHeight = 320.dp,
+                ) {
+                    top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                        Text(
+                            "最近下载",
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                        )
+                        val items = model.downloads
+                        if (items.isEmpty()) {
+                            Text(
+                                "还没有下载",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            )
+                        } else {
+                            items.forEach { item ->
+                                DownloadHistoryRow(
+                                    item = item,
+                                    onOpen = {
+                                        val file = File(item.localPath)
+                                        if (!file.isFile) {
+                                            Toast.makeText(context, "文件已不存在", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            val mime = MimeTypeMap.getSingleton()
+                                                .getMimeTypeFromExtension(file.extension.lowercase())
+                                                ?: "*/*"
+                                            runCatching {
+                                                shareFile(context, file, mime, "分享")
+                                            }.onFailure {
+                                                Toast.makeText(context, "分享失败：${it.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    onRetry = { model.retryDownload(item.id) },
+                                    onCancel = { model.cancelDownload(item.id) },
+                                    onRemove = { pendingDownloadRemove = item },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         model.fsError?.let {
@@ -295,7 +378,23 @@ private fun FsListPane(
                         },
                         onLongClick = {
                             val full = fullPath(model.fsDir.ifBlank { rootBase }, entry.path)
-                            scope.launch { shareEntry(context, full, entry.isDir) }
+                            scope.launch { shareEntry(context, model, full, entry.path, entry.isDir) }
+                        },
+                        onDownload = if (entry.isDir) null else {
+                            {
+                                val full = fullPath(model.fsDir.ifBlank { rootBase }, entry.path)
+                                val name = entry.path.trimEnd('/').substringAfterLast('/')
+                                when (val result = model.startDownload(full, name = name)) {
+                                    is DownloadStartResult.Started ->
+                                        Toast.makeText(context, "已开始下载：$name", Toast.LENGTH_SHORT).show()
+                                    is DownloadStartResult.AlreadyDownloading ->
+                                        Toast.makeText(context, "正在下载中，请查看最近下载", Toast.LENGTH_SHORT).show()
+                                    is DownloadStartResult.NeedsOverwrite ->
+                                        pendingRedownload = full to name
+                                    null ->
+                                        Toast.makeText(context, "尚未连接服务器", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         },
                         onRename = {
                             val full = fullPath(model.fsDir.ifBlank { rootBase }, entry.path)
@@ -366,6 +465,58 @@ private fun FsListPane(
                         text = "取消",
                         style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                     )
+                }
+            },
+        )
+    }
+
+    pendingDownloadRemove?.let { item ->
+        DownloadDeleteDialog(
+            item = item,
+            onDismiss = { pendingDownloadRemove = null },
+            onConfirmDelete = {
+                pendingDownloadRemove = null
+                model.removeDownload(item.id, deleteFile = true)
+            },
+        )
+    }
+
+    pendingRedownload?.let { (full, name) ->
+        AppDialog(
+            onDismissRequest = { pendingRedownload = null },
+            title = { Text("重新下载？", style = MiuixTheme.textStyles.title3) },
+            text = {
+                Text(
+                    "「$name」已经下载过。如果服务器文件发生了变化，可以重新下载并覆盖本地文件。",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+            },
+            confirmButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = {
+                        pendingRedownload = null
+                        when (model.startDownload(full, name = name, replace = true)) {
+                            is DownloadStartResult.Started ->
+                                Toast.makeText(context, "开始重新下载：$name", Toast.LENGTH_SHORT).show()
+                            is DownloadStartResult.AlreadyDownloading ->
+                                Toast.makeText(context, "正在下载中，请查看最近下载", Toast.LENGTH_SHORT).show()
+                            is DownloadStartResult.NeedsOverwrite, null -> Unit
+                        }
+                    },
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text("重新下载", style = MiuixTheme.textStyles.button)
+                }
+            },
+            dismissButton = {
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = { pendingRedownload = null },
+                    enabled = true,
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
                 }
             },
         )
@@ -503,37 +654,256 @@ private fun zipDir(src: File, dest: File) {
     }
 }
 
-private suspend fun shareEntry(context: Context, path: String, isDir: Boolean) {
-    val file = File(path)
-    if (!file.exists()) return
-    val shareFile = if (isDir) {
+private suspend fun shareEntry(
+    context: Context,
+    model: AppModel,
+    path: String,
+    relativePath: String,
+    isDir: Boolean,
+) {
+    val name = relativePath.trimEnd('/').substringAfterLast('/')
+        .ifBlank { path.substringAfterLast('/').ifBlank { "file" } }
+    if (isDir) {
+        val dirFile = File(path)
+        if (!dirFile.isDirectory) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "网络文件夹暂不支持直接分享", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, "正在打包文件夹…", Toast.LENGTH_SHORT).show()
         }
-        withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "share")
-            dir.mkdirs()
-            val safe = file.name.ifBlank { "folder" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val zip = File(dir, "$safe-${System.currentTimeMillis()}.zip")
-            zipDir(file, zip)
-            zip
+        val zip = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "share").apply { mkdirs() }
+            val safe = dirFile.name.ifBlank { "folder" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            File(dir, "$safe-${System.currentTimeMillis()}.zip").also { zipFile ->
+                zipDir(dirFile, zipFile)
+            }
         }
-    } else file
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareFile)
-    val mime = if (isDir) "application/zip" else {
-        context.contentResolver.getType(uri)
-            ?: MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(shareFile.extension.lowercase())
-            ?: "*/*"
+        withContext(Dispatchers.Main) {
+            shareFile(context, zip, "application/zip", "分享")
+        }
+        return
     }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = mime
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val local = File(path).takeIf { it.isFile }
+        ?: model.downloadFileForShare(path, name)
+    if (local == null) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, "分享失败：无法下载文件", Toast.LENGTH_SHORT).show()
+        }
+        return
     }
+    val mime = MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(local.extension.lowercase())
+        ?: "*/*"
     withContext(Dispatchers.Main) {
-        context.startActivity(Intent.createChooser(intent, "共享"))
+        shareFile(context, local, mime, "分享")
     }
+}
+
+@Composable
+private fun DownloadHistoryRow(
+    item: DownloadItem,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val canRetry = item.sourcePath.isNotBlank() || item.blobID.isNotBlank()
+    val statusColor = when (item.status) {
+        DownloadStatus.Failed -> MiuixTheme.colorScheme.error
+        DownloadStatus.Done -> MiuixTheme.colorScheme.onSurfaceSecondary
+        DownloadStatus.Downloading -> MiuixTheme.colorScheme.primary
+    }
+    val summary = when (item.status) {
+        DownloadStatus.Downloading -> {
+            val percent = "${(item.progress.coerceIn(0f, 1f) * 100).toInt()}%"
+            if (item.totalBytes > 0) {
+                "下载中 $percent · ${formatDownloadSize(item.downloadedBytes)} / ${formatDownloadSize(item.totalBytes)}"
+            } else {
+                "下载中 $percent · ${formatDownloadSize(item.downloadedBytes)}"
+            }
+        }
+        DownloadStatus.Done -> "已完成 · ${formatDownloadSize(item.downloadedBytes)} · 点按分享"
+        DownloadStatus.Failed -> buildString {
+            append("下载失败")
+            if (item.error.isNotBlank()) append(" · ").append(item.error)
+            if (canRetry) append(" · 点按重试")
+        }
+    }
+    val rowClick = when {
+        item.status == DownloadStatus.Done -> onOpen
+        item.status == DownloadStatus.Failed && canRetry -> onRetry
+        else -> null
+    }
+        Row(
+            Modifier.fillMaxWidth().then(rowClick?.let { Modifier.clickableNoRipple(it) } ?: Modifier)
+                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    item.name,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    summary,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = statusColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.status == DownloadStatus.Downloading) {
+                    top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                        progress = item.progress.coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 4.dp,
+                        colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                            foregroundColor = MiuixTheme.colorScheme.primary,
+                            backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            when (item.status) {
+                DownloadStatus.Downloading -> DownloadRowIcon(
+                    icon = MiuixIcons.Symbol.Close1,
+                    description = "取消下载",
+                    onClick = onCancel,
+                )
+                DownloadStatus.Failed -> {
+                    if (canRetry) {
+                        DownloadRowIcon(
+                            icon = MiuixIcons.Symbol.Refresh,
+                            description = "重试下载",
+                            onClick = onRetry,
+                        )
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    DownloadRowIcon(
+                        icon = MiuixIcons.Symbol.Delete,
+                        description = "删除下载",
+                        onClick = onRemove,
+                    )
+                }
+                DownloadStatus.Done -> DownloadRowIcon(
+                    icon = MiuixIcons.Symbol.Delete,
+                    description = "删除下载",
+                    onClick = onRemove,
+                )
+            }
+        }
+}
+
+/**
+ * 下载列表里的删除确认：用独立 Dialog 窗口，保证盖在下载列表弹层之上。
+ * 两行操作：上面红色删除记录及文件，下面取消。
+ */
+@Composable
+private fun DownloadDeleteDialog(
+    item: DownloadItem,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.38f))
+                .clickableNoRipple(onDismiss)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickableNoRipple { }
+                    .squircleSurface(
+                        color = MiuixTheme.colorScheme.surfaceContainerHighest,
+                        cornerRadius = 24.dp,
+                    )
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "删除下载",
+                    style = MiuixTheme.textStyles.title3,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "确定要删除「${item.name}」的下载记录并删除本地文件吗？",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+                Spacer(Modifier.height(2.dp))
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = onConfirmDelete,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
+                        contentColor = MiuixTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(
+                        "删除下载记录并删除文件",
+                        style = MiuixTheme.textStyles.button,
+                        color = MiuixTheme.colorScheme.error,
+                    )
+                }
+                top.yukonga.miuix.kmp.basic.Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(),
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadRowIcon(
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
+    description: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(32.dp),
+        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+        cornerRadius = 16.dp,
+        minHeight = 32.dp,
+        minWidth = 32.dp,
+    ) {
+        Symbol(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(17.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+        )
+    }
+}
+
+private fun formatDownloadSize(bytes: Long): String = when {
+    bytes < 0 -> ""
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format(java.util.Locale.getDefault(), "%.1f MB", bytes / 1024.0 / 1024.0)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -542,6 +912,7 @@ private fun FsRow(
     entry: FsEntry,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
+    onDownload: (() -> Unit)? = null,
     onRename: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -593,12 +964,17 @@ private fun FsRow(
                 maxHeight = 320.dp,
             ) {
                 top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                    listOf("rename" to "重命名", "share" to "分享").forEach { (value, label) ->
+                    buildList {
+                        if (onDownload != null) add("download" to "下载")
+                        add("rename" to "重命名")
+                        add("share" to "分享")
+                    }.forEach { (value, label) ->
                         CompactMenuRow(
                             label = label,
                             onClick = {
                                 menu = false
                                 when (value) {
+                                    "download" -> onDownload?.invoke()
                                     "rename" -> onRename()
                                     "share" -> onLongClick()
                                 }

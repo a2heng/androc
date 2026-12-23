@@ -3,6 +3,9 @@ package com.a2heng.androc.ui.data
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
@@ -1328,7 +1331,7 @@ class OcClient(
      * `/api/fs/read` 是 location 作用域的：把文件父目录当 location、文件名当相对路径，
      * 否则项目外的文件会 404（也避免 URL 里的 `..` 被规范化掉）。
      */
-    suspend fun readFileRaw(path: String): FsFile {
+    private fun fsReadEndpoint(path: String): String {
         val dir = if (path.startsWith("/")) {
             path.substringBeforeLast('/', "").ifBlank { "/" }
         } else {
@@ -1336,12 +1339,163 @@ class OcClient(
         }
         val name = path.substringAfterLast('/')
         val q = if (dir.isBlank()) "" else "?location%5Bdirectory%5D=" + urlEncode(dir)
-        val req = request("/api/fs/read/" + urlEncode(name) + q).get().build()
+        return "/api/fs/read/" + urlEncode(name) + q
+    }
+
+    suspend fun readFileRaw(path: String): FsFile {
+        val req = request(fsReadEndpoint(path)).get().build()
         val resp = http.newCall(req).execute()
         return resp.use { r ->
             if (!r.isSuccessful) throw errorOf(r)
             val mime = r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty()
             FsFile(mime, r.body?.bytes() ?: ByteArray(0))
+        }
+    }
+
+    /** 只读指定字节范围（官方 fs.read 支持单段 Range，206 带 Content-Range）。 */
+    suspend fun readFileRange(path: String, start: Long, end: Long): RemoteRangeChunk =
+        executeRange(
+            request(fsReadEndpoint(path))
+                .header("Range", "bytes=$start-$end")
+                .get()
+                .build(),
+        )
+
+    /** 只读 blob 的指定字节范围（官方 blob.content 同样支持 Range）。 */
+    suspend fun blobContentRange(id: String, start: Long, end: Long): RemoteRangeChunk =
+        executeRange(
+            request("/api/experimental/blob/${urlEncode(id)}/content")
+                .header("Range", "bytes=$start-$end")
+                .get()
+                .build(),
+        )
+
+    private suspend fun executeRange(req: Request): RemoteRangeChunk {
+        val resp = execute(req, timeoutMs = 60_000L, maxRetries = 1)
+        return resp.use { r ->
+            val mime = r.header("Content-Type")?.substringBefore(';')?.trim().orEmpty()
+            val contentRange = r.header("Content-Range").orEmpty()
+            if (r.code == 416) {
+                val total = contentRange.substringAfterLast('/', "").toLongOrNull() ?: -1L
+                return RemoteRangeChunk(mime, ByteArray(0), total)
+            }
+            if (!r.isSuccessful) throw errorOf(r)
+            if (r.code != 206) throw IOException("服务端不支持分段读取（HTTP ${r.code}）")
+            val total = contentRange.substringAfterLast('/', "").toLongOrNull()
+                ?: r.body?.contentLength()?.takeIf { it >= 0 }
+                ?: -1L
+            RemoteRangeChunk(mime, r.body?.bytes() ?: ByteArray(0), total)
+        }
+    }
+
+    /** 按需下载整文件到本地（支持从已有 .part 断点续传，用 ETag/If-Range 防止文件变化后拼接错）。 */
+    suspend fun downloadFileTo(
+        path: String,
+        dest: java.io.File,
+        resumeFrom: Long = 0L,
+        ifRange: String? = null,
+        onMeta: (String) -> Unit = {},
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        downloadRequestTo(
+            makeRequest = { offset, validator ->
+                request(fsReadEndpoint(path)).apply {
+                    if (offset > 0L) {
+                        header("Range", "bytes=$offset-")
+                        validator?.let { header("If-Range", it) }
+                    }
+                }.get().build()
+            },
+            dest = dest,
+            resumeFrom = resumeFrom,
+            ifRange = ifRange,
+            onMeta = onMeta,
+            onProgress = onProgress,
+        )
+    }
+
+    suspend fun downloadBlobTo(
+        id: String,
+        dest: java.io.File,
+        resumeFrom: Long = 0L,
+        ifRange: String? = null,
+        onMeta: (String) -> Unit = {},
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        downloadRequestTo(
+            makeRequest = { offset, validator ->
+                request("/api/experimental/blob/${urlEncode(id)}/content").apply {
+                    if (offset > 0L) {
+                        header("Range", "bytes=$offset-")
+                        validator?.let { header("If-Range", it) }
+                    }
+                }.get().build()
+            },
+            dest = dest,
+            resumeFrom = resumeFrom,
+            ifRange = ifRange,
+            onMeta = onMeta,
+            onProgress = onProgress,
+        )
+    }
+
+    private suspend fun downloadRequestTo(
+        makeRequest: (Long, String?) -> Request,
+        dest: java.io.File,
+        resumeFrom: Long,
+        ifRange: String?,
+        onMeta: (String) -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ) {
+        var offset = resumeFrom.coerceAtLeast(0L)
+        var validator = ifRange?.takeIf { it.isNotBlank() }
+        if (offset > 0L && validator == null) offset = 0L
+        while (true) {
+            val resp = execute(makeRequest(offset, validator), timeoutMs = 10 * 60 * 1000L, maxRetries = 2)
+            var restart = false
+            resp.use { r ->
+                if (r.code == 416 && offset > 0L) {
+                    restart = true
+                } else {
+                    if (!r.isSuccessful) throw errorOf(r)
+                    if (r.code == 200 && offset > 0L) {
+                        // Range 不被支持，或 If-Range 校验失败（远端文件已变化）：丢掉旧 .part 从头下。
+                        offset = 0L
+                        dest.delete()
+                    }
+                    val body = r.body ?: throw IOException("空响应")
+                    val respValidator = r.header("ETag")?.takeIf { it.isNotBlank() }
+                        ?: r.header("Last-Modified")?.takeIf { it.isNotBlank() }
+                    if (!respValidator.isNullOrBlank()) onMeta(respValidator)
+                    val contentRange = r.header("Content-Range")
+                    val total = contentRange?.substringAfterLast('/')?.toLongOrNull()
+                        ?: r.header("Content-Length")?.toLongOrNull()
+                        ?: body.contentLength().takeIf { it >= 0 }
+                        ?: -1L
+                    dest.parentFile?.mkdirs()
+                    if (offset == 0L && dest.exists()) dest.delete()
+                    var written = offset
+                    body.byteStream().use { input ->
+                        java.io.FileOutputStream(dest, offset > 0L).buffered().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                written += n
+                                onProgress(written, total)
+                            }
+                        }
+                    }
+                    return
+                }
+            }
+            if (restart) {
+                dest.delete()
+                offset = 0L
+                validator = null
+            }
         }
     }
 

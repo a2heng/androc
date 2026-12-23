@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppBuild
 import com.a2heng.androc.ui.data.AppModel
@@ -803,7 +804,23 @@ fun ConnectScreen(model: AppModel) {
         AppDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("删除这个连接？", style = MiuixTheme.textStyles.title3) },
-            text = { Text(prettyServer(target), style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurfaceSecondary) },
+            text = {
+                val remark = model.serverRemark(target)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (remark.isNotBlank()) {
+                        ServerRemarkCapsule(remark)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        prettyServer(target),
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            },
             confirmButton = {
                 top.yukonga.miuix.kmp.basic.Button(
                     onClick = {
@@ -1058,7 +1075,23 @@ private fun SavedSection(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(prettyServer(item.url), style = type.body1, maxLines = 1)
+                        val remark = model.serverRemark(item.url)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (remark.isNotBlank()) {
+                                ServerRemarkCapsule(remark, maxWidth = 72.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                prettyServer(item.url),
+                                style = type.body1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         Text(
                             if (item.password.isBlank()) "无密码" else "已保存凭据 · ${item.kind.label}",
                             style = type.footnote2,

@@ -141,6 +141,50 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var savedConnections by mutableStateOf(loadSavedConnections())
         private set
 
+    /** 服务器备注名（按 URL 存）；显示在真实地址前面的主题色胶囊里。 */
+    var serverRemarks by mutableStateOf(loadServerRemarks())
+        private set
+
+    private fun loadServerRemarks(): Map<String, String> {
+        val raw = prefs.getString("server_remarks", "").orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        return raw.lineSequence().mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size != 2) return@mapNotNull null
+            runCatching {
+                val url = String(android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE))
+                val note = String(android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE))
+                if (url.isBlank() || note.isBlank()) null else url to note
+            }.getOrNull()
+        }.toMap()
+    }
+
+    private fun persistServerRemarks() {
+        val enc = { s: String ->
+            android.util.Base64.encodeToString(
+                s.toByteArray(),
+                android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE,
+            )
+        }
+        prefs.edit()
+            .putString(
+                "server_remarks",
+                serverRemarks.entries.joinToString("\n") { enc(it.key) + "|" + enc(it.value) },
+            )
+            .apply()
+    }
+
+    fun serverRemark(url: String): String = serverRemarks[url].orEmpty()
+
+    fun updateServerRemark(url: String, remark: String) {
+        val key = url.trim()
+        if (key.isBlank()) return
+        val clean = remark.trim().take(80)
+        val next = if (clean.isBlank()) serverRemarks - key else serverRemarks + (key to clean)
+        serverRemarks = next
+        persistServerRemarks()
+    }
+
     /** 底部服务器条固定显示的服务器（按进入顺序稳定排列）。 */
     var pinnedServers by mutableStateOf(
         prefs.getString("pinned_servers", "").orEmpty()
@@ -225,6 +269,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun forgetConnection(url: String) {
         savedConnections = savedConnections.filterNot { it.url == url }
+        if (url in serverRemarks) {
+            serverRemarks = serverRemarks - url
+            persistServerRemarks()
+        }
         persistSavedConnections()
     }
 
@@ -1457,6 +1505,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** PDF / 压缩包 / APK / 字体 / HTML / 十六进制等扩展预览。 */
     var openFileSpecial by mutableStateOf<SpecialPreview?>(null)
         private set
+    /** 最近下载（文件列表 / APK 预览 / 分享下载共用）；已完成项持久化在 files/downloads 目录。 */
+    var downloads by mutableStateOf(
+        runCatching { loadDownloadHistory() }.getOrDefault(emptyList()),
+    )
+        private set
+    private val downloadJobs = mutableMapOf<String, Job>()
+    private val downloadValidators = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // ---- Git / VCS（上下文按钮打开）-----------------------------------------
     var gitDirectory by mutableStateOf<String?>(null)
@@ -5362,6 +5417,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         previewJob = viewModelScope.launch {
             try {
                 if (c == null) throw IllegalStateException("尚未连接服务器")
+                // APK 不走整文件读取：只按 Range 读 ZIP 尾部和 AndroidManifest.xml 显示信息页，
+                // 只有用户点下载时才真正下载完整 APK。
+                val earlyExt = previewExt(target, target.mimeHint)
+                if (earlyExt == "apk" && (!target.blobID.isNullOrBlank() || !target.path.isNullOrBlank())) {
+                    val info = withContext(Dispatchers.IO) { loadApkInfoOnly(c, target) }
+                    if (seq != previewSeq) return@launch
+                    openFileMime = "application/vnd.android.package-archive"
+                    openFileBytesSize = info.sizeBytes
+                    openFileSpecial = SpecialPreview.Apk(info)
+                    openFileKind = "apk"
+                    return@launch
+                }
                 var mime = target.mimeHint.trim()
                 var bytes: ByteArray? = null
                 var blobError: String? = null
@@ -5471,10 +5538,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     lower in APK_EXTS -> {
-                        openFileSpecial = withContext(Dispatchers.IO) {
-                            buildApkPreview(sourceKey, data)
-                        }
-                        openFileKind = "apk"
+                        throw IllegalStateException("APK 应通过分段读取获取元信息")
                     }
                     lower in ARCHIVE_EXTS -> {
                         openFileSpecial = withContext(Dispatchers.Default) {
@@ -5563,6 +5627,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return ext.takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
         }
         fromName(target.path.orEmpty())?.let { return it }
+        fromName(target.assetName)?.let { return it }
         fromName(target.title)?.let { return it }
         val m = mime.substringBefore(';').trim().lowercase()
         return when {
@@ -5588,6 +5653,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             m == "text/html" -> "html"
             m == "application/json" -> "json"
             m == "application/zip" -> "zip"
+            m == "application/vnd.android.package-archive" -> "apk"
             else -> ""
         }
     }
@@ -5615,7 +5681,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         "md", "markdown", "mdx" -> "text/markdown"
         "html", "htm" -> "text/html"
         "json" -> "application/json"
-        "zip", "jar", "apk", "aab" -> "application/zip"
+        "apk" -> "application/vnd.android.package-archive"
+        "zip", "jar", "aab" -> "application/zip"
         else -> ""
     }
 
@@ -5640,6 +5707,444 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileLoading = false
     }
 
+    private suspend fun loadApkInfoOnly(c: OcClient, target: PreviewTarget): ApkInfo {
+        var last: Exception? = null
+        val blobID = target.blobID
+        if (!blobID.isNullOrBlank()) {
+            try {
+                return RemoteApkInspector.inspectBlob(c, blobID)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        val path = target.path
+        if (!path.isNullOrBlank()) {
+            try {
+                return RemoteApkInspector.inspectPath(c, path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IllegalStateException("没有可读取的 APK 文件")
+    }
+
+    private fun previewTargetName(target: PreviewTarget): String {
+        val raw = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: target.assetName.takeIf { it.isNotBlank() }
+            ?: target.title.takeIf { it.isNotBlank() }
+            ?: "file"
+        return sanitizeDownloadName(raw)
+    }
+
+    /** 当前 APK 预览对应的下载项（离开再回来仍能看到同一个下载任务/进度）。 */
+    fun previewDownloadItem(): DownloadItem? {
+        val target = openPreviewTarget ?: return null
+        val path = target.path.orEmpty()
+        val blob = target.blobID.orEmpty()
+        val name = previewTargetName(target).let {
+            if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk"
+        }
+        val matches = downloads.filter { item ->
+            (path.isNotBlank() && item.sourcePath == path) ||
+                (blob.isNotBlank() && item.blobID == blob) ||
+                (item.sourcePath.isBlank() && item.blobID.isBlank() && item.name == name)
+        }
+        return matches.firstOrNull { it.status == DownloadStatus.Downloading }
+            ?: matches.firstOrNull { it.status == DownloadStatus.Done }
+            ?: matches.firstOrNull { it.status == DownloadStatus.Failed }
+    }
+
+    /** 用户在 APK 信息页点「下载」后才真正拉取完整文件（走统一下载管理器，可后台续跑/续传）。 */
+    fun downloadPreviewApk() {
+        val target = openPreviewTarget ?: return
+        val existing = previewDownloadItem()
+        if (existing != null) {
+            when (existing.status) {
+                DownloadStatus.Downloading, DownloadStatus.Done -> return
+                DownloadStatus.Failed -> {
+                    retryDownload(existing.id)
+                    return
+                }
+            }
+        }
+        val raw = previewTargetName(target)
+        val name = if (raw.endsWith(".apk", ignoreCase = true)) raw else "$raw.apk"
+        startDownload(
+            path = target.path.orEmpty(),
+            name = name,
+            blobID = target.blobID,
+            replace = false,
+        )
+    }
+
+    fun installDownload(id: String) {
+        val item = downloads.firstOrNull { it.id == id } ?: return
+        val file = item.localPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) } ?: return
+        if (!file.isFile) {
+            downloads = downloads.map {
+                if (it.id == id) it.copy(
+                    status = DownloadStatus.Failed,
+                    error = "本地文件已失效，请重新下载",
+                ) else it
+            }
+            return
+        }
+        installApk(file)
+    }
+
+    private fun downloadDir(): java.io.File {
+        val app = getApplication<Application>()
+        return java.io.File(app.filesDir, "downloads").apply { mkdirs() }
+    }
+
+    private fun loadDownloadHistory(): List<DownloadItem> {
+        return downloadDir().listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".part") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.take(30)
+            ?.map { f ->
+                DownloadItem(
+                    id = "history-${f.lastModified()}-${f.name}",
+                    name = f.name,
+                    localPath = f.absolutePath,
+                    downloadedBytes = f.length(),
+                    totalBytes = f.length(),
+                    progress = 1f,
+                    status = DownloadStatus.Done,
+                    createdAt = f.lastModified(),
+                )
+            }
+            .orEmpty()
+    }
+
+    private fun sanitizeDownloadName(raw: String): String {
+        val clean = raw.trim().replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
+            .take(120)
+            .ifBlank { "download" }
+        return clean
+    }
+
+    private fun uniqueDownloadFile(name: String): java.io.File {
+        val dir = downloadDir()
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var candidate = java.io.File(dir, name)
+        var index = 1
+        while (candidate.exists()) {
+            candidate = java.io.File(dir, "$base ($index)$ext")
+            index++
+        }
+        return candidate
+    }
+
+    private fun downloadTempFile(dest: java.io.File): java.io.File =
+        java.io.File(dest.parentFile, dest.name + ".part")
+
+    private fun updateDownload(id: String, transform: (DownloadItem) -> DownloadItem) {
+        downloads = downloads.map { if (it.id == id) transform(it) else it }
+    }
+
+    /** 统一下载入口：文件列表 / 三个点菜单 / APK 页 / 分享；完成后出现在最近下载列表里。 */
+    fun startDownload(
+        path: String,
+        name: String? = null,
+        blobID: String? = null,
+        replace: Boolean = false,
+    ): DownloadStartResult? {
+        val c = client ?: return null
+        if (path.isBlank() && blobID.isNullOrBlank()) return null
+        val rawName = name?.takeIf { it.isNotBlank() }
+            ?: path.substringAfterLast('/').ifBlank { "download" }
+        val safeBaseName = sanitizeDownloadName(rawName)
+        fun sameSource(item: DownloadItem): Boolean =
+            (path.isNotBlank() && item.sourcePath == path) ||
+                (item.sourcePath.isBlank() && item.name == safeBaseName)
+
+        downloads.firstOrNull { it.status == DownloadStatus.Downloading && sameSource(it) && it.blobID == blobID.orEmpty() }
+            ?.let { return DownloadStartResult.AlreadyDownloading(it.id) }
+
+        val existing = downloads.firstOrNull {
+            it.status == DownloadStatus.Done && sameSource(it) &&
+                it.localPath.isNotBlank() && java.io.File(it.localPath).isFile
+        }
+        if (existing != null && !replace) {
+            return DownloadStartResult.NeedsOverwrite(existing.id)
+        }
+
+        val dest = if (existing != null) {
+            java.io.File(existing.localPath)
+        } else {
+            uniqueDownloadFile(safeBaseName)
+        }
+        val id = existing?.id
+            ?: "dl-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
+        if (replace) {
+            downloadValidators.remove(id)
+            downloadTempFile(dest).delete()
+        }
+        val item = DownloadItem(
+            id = id,
+            name = dest.name,
+            sourcePath = path,
+            blobID = blobID.orEmpty(),
+            localPath = dest.absolutePath,
+            status = DownloadStatus.Downloading,
+            createdAt = System.currentTimeMillis(),
+        )
+        downloads = (listOf(item) + downloads.filterNot { it.id == id }).take(30)
+        launchDownloadJob(item, dest, resume = false)
+        return DownloadStartResult.Started(id)
+    }
+
+    private fun launchDownloadJob(item: DownloadItem, dest: java.io.File, resume: Boolean) {
+        val c = client ?: return
+        val path = item.sourcePath
+        val blobID = item.blobID
+        val id = item.id
+        if (downloadJobs[id]?.isActive == true) return
+        val tmp = downloadTempFile(dest)
+        val job = viewModelScope.launch {
+            try {
+                val validator = downloadValidators[id]?.takeIf { it.isNotBlank() }
+                val resumeFrom = if (resume && validator != null && tmp.isFile) {
+                    tmp.length().coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                if (resumeFrom == 0L) {
+                    downloadValidators.remove(id)
+                    if (tmp.exists()) tmp.delete()
+                } else {
+                    updateDownload(id) { current ->
+                        val total = current.totalBytes
+                        current.copy(
+                            status = DownloadStatus.Downloading,
+                            error = "",
+                            downloadedBytes = resumeFrom,
+                            progress = if (total > 0) {
+                                (resumeFrom.toFloat() / total).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            },
+                        )
+                    }
+                }
+                val onMeta: (String) -> Unit = { meta ->
+                    if (meta.isNotBlank()) downloadValidators[id] = meta
+                }
+                val onProgress: (Long, Long) -> Unit = { done, total ->
+                    mainHandler.post {
+                        downloads = downloads.map { current ->
+                            if (current.id == id && current.status == DownloadStatus.Downloading) {
+                                val totalBytes = if (total > 0) total else current.totalBytes
+                                val p = if (totalBytes > 0) {
+                                    (done.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                current.copy(
+                                    downloadedBytes = done,
+                                    totalBytes = totalBytes,
+                                    progress = p,
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    if (!blobID.isNullOrBlank()) {
+                        try {
+                            c.downloadBlobTo(blobID, tmp, resumeFrom, validator, onMeta, onProgress)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (path.isNotBlank()) {
+                                if (tmp.exists()) tmp.delete()
+                                downloadValidators.remove(id)
+                                c.downloadFileTo(path, tmp, 0L, null, onMeta, onProgress)
+                            } else {
+                                throw e
+                            }
+                        }
+                    } else {
+                        if (path.isBlank()) throw IllegalStateException("没有可下载的路径")
+                        c.downloadFileTo(path, tmp, resumeFrom, validator, onMeta, onProgress)
+                    }
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                val now = System.currentTimeMillis()
+                dest.setLastModified(now)
+                downloadValidators.remove(id)
+                updateDownload(id) { current ->
+                    current.copy(
+                        status = DownloadStatus.Done,
+                        downloadedBytes = dest.length(),
+                        totalBytes = dest.length(),
+                        progress = 1f,
+                        localPath = dest.absolutePath,
+                        error = "",
+                    )
+                }
+            } catch (e: CancellationException) {
+                val partial = if (tmp.isFile) tmp.length() else null
+                updateDownload(id) { current ->
+                    if (current.status == DownloadStatus.Downloading) {
+                        current.copy(
+                            status = DownloadStatus.Failed,
+                            error = "已取消",
+                            downloadedBytes = partial ?: current.downloadedBytes,
+                        )
+                    } else {
+                        current
+                    }
+                }
+                throw e
+            } catch (e: Exception) {
+                val partial = if (tmp.isFile) tmp.length() else null
+                updateDownload(id) { current ->
+                    current.copy(
+                        status = DownloadStatus.Failed,
+                        error = friendlyError(e.message),
+                        downloadedBytes = partial ?: current.downloadedBytes,
+                    )
+                }
+            } finally {
+                downloadJobs.remove(id)
+            }
+        }
+        downloadJobs[id] = job
+    }
+
+    fun cancelDownload(id: String) {
+        downloadJobs[id]?.cancel()
+        downloadJobs.remove(id)
+        updateDownload(id) { item ->
+            if (item.status == DownloadStatus.Downloading) {
+                item.copy(status = DownloadStatus.Failed, error = "已取消")
+            } else {
+                item
+            }
+        }
+    }
+
+    fun retryDownload(id: String) {
+        val item = downloads.firstOrNull { it.id == id } ?: return
+        if (item.status == DownloadStatus.Downloading) return
+        if (item.sourcePath.isBlank() && item.blobID.isBlank()) return
+        val dest = item.localPath.takeIf { it.isNotBlank() }?.let { path -> java.io.File(path) } ?: return
+        val tmp = downloadTempFile(dest)
+        val canResume = downloadValidators[id]?.isNotBlank() == true &&
+            item.status == DownloadStatus.Failed &&
+            tmp.isFile && tmp.length() > 0L
+        if (!canResume && tmp.exists()) tmp.delete()
+        val updated = item.copy(
+            status = DownloadStatus.Downloading,
+            error = "",
+            downloadedBytes = if (canResume) tmp.length() else 0L,
+            progress = if (canResume && item.totalBytes > 0) {
+                (tmp.length().toFloat() / item.totalBytes).coerceIn(0f, 1f)
+            } else {
+                0f
+            },
+            createdAt = System.currentTimeMillis(),
+        )
+        downloads = listOf(updated) + downloads.filterNot { it.id == id }
+        launchDownloadJob(updated, dest, resume = canResume)
+    }
+
+    fun removeDownload(id: String, deleteFile: Boolean = true) {
+        val item = downloads.firstOrNull { it.id == id }
+        downloadJobs[id]?.cancel()
+        downloadJobs.remove(id)
+        downloadValidators.remove(id)
+        downloads = downloads.filterNot { it.id == id }
+        if (item != null) {
+            val local = item.localPath.takeIf { it.isNotBlank() }?.let { path -> java.io.File(path) }
+            if (local != null) {
+                downloadTempFile(local).delete()
+                if (deleteFile && local.isFile) local.delete()
+            }
+        }
+    }
+
+    /** 下载到 cache/share 后交给系统分享（网络文件也能真正把文件发出去）。 */
+    suspend fun downloadFileForShare(
+        path: String,
+        name: String? = null,
+        blobID: String? = null,
+    ): java.io.File? {
+        val c = client ?: return null
+        if (path.isBlank() && blobID.isNullOrBlank()) return null
+        val rawName = name?.takeIf { it.isNotBlank() }
+            ?: path.substringAfterLast('/').takeIf { it.isNotBlank() }
+            ?: "file"
+        val safe = sanitizeDownloadName(rawName)
+        val dir = java.io.File(getApplication<Application>().cacheDir, "share").apply { mkdirs() }
+        val dest = java.io.File(dir, safe)
+        val tmp = java.io.File(dir, "$safe.part")
+        return try {
+            withContext(Dispatchers.IO) {
+                val noProgress: (Long, Long) -> Unit = { _, _ -> }
+                if (!blobID.isNullOrBlank()) {
+                    try {
+                        c.downloadBlobTo(blobID, tmp, onProgress = noProgress)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (path.isNotBlank()) {
+                            if (tmp.exists()) tmp.delete()
+                            c.downloadFileTo(path, tmp, onProgress = noProgress)
+                        } else {
+                            throw e
+                        }
+                    }
+                } else {
+                    c.downloadFileTo(path, tmp, onProgress = noProgress)
+                }
+            }
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+            dest
+        } catch (e: CancellationException) {
+            tmp.delete()
+            throw e
+        } catch (e: Exception) {
+            tmp.delete()
+            null
+        }
+    }
+
+    /** 预览页分享按钮用：把当前网络文件下载到 cache/share（或复用已下载的文件）后再分享。 */
+    suspend fun downloadPreviewOriginalFile(): java.io.File? {
+        previewDownloadItem()
+            ?.takeIf { it.status == DownloadStatus.Done }
+            ?.localPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { java.io.File(it) }
+            ?.takeIf { it.isFile }
+            ?.let { return it }
+        val target = openPreviewTarget ?: return null
+        val rawName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: target.assetName.takeIf { it.isNotBlank() }
+            ?: target.title.takeIf { it.isNotBlank() }
+            ?: "file"
+        return downloadFileForShare(target.path.orEmpty(), rawName, target.blobID)
+    }
+
     /** 按 max 边长采样解码，避免 4K 图片直接把内存打爆。 */
     private fun decodeBitmapCapped(bytes: ByteArray, max: Int): android.graphics.Bitmap? {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -5649,56 +6154,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
         return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
-
-    private fun buildApkPreview(path: String, bytes: ByteArray): SpecialPreview {
-        val f = writeMediaCache(path, bytes, "apk")?.let { java.io.File(it.path) }
-        val entries = f?.let(::readZipEntries).orEmpty()
-        val sb = StringBuilder()
-        if (f != null) {
-            runCatching {
-                val pm = getApplication<Application>().packageManager
-                val info = pm.getPackageArchiveInfo(
-                    f.absolutePath,
-                    android.content.pm.PackageManager.GET_PERMISSIONS,
-                )
-                if (info != null) {
-                    info.applicationInfo?.let { ai ->
-                        ai.sourceDir = f.absolutePath
-                        ai.publicSourceDir = f.absolutePath
-                    }
-                    sb.append("包名: ").append(info.packageName).append('\n')
-                    // getLongVersionCode 是 API 28+；26/27 用旧的 versionCode
-                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
-                        info.longVersionCode
-                    } else {
-                        @Suppress("DEPRECATION")
-                        info.versionCode.toLong()
-                    }
-                    sb.append("版本: ").append(info.versionName)
-                        .append(" (").append(code).append(")\n")
-                    info.applicationInfo?.let { ai ->
-                        sb.append("SDK: ").append(ai.minSdkVersion).append(" → ")
-                            .append(ai.targetSdkVersion).append('\n')
-                        runCatching { sb.append("应用名: ").append(pm.getApplicationLabel(ai)).append('\n') }
-                    }
-                    val perms = info.requestedPermissions
-                    sb.append("权限: ").append(perms?.size ?: 0).append(" 项\n")
-                    perms?.take(80)?.forEach { sb.append("  ").append(it).append('\n') }
-                } else {
-                    sb.append("无法解析 APK 元信息\n")
-                }
-            }.onFailure { sb.append("APK 解析失败: ").append(it.message).append('\n') }
-        }
-        return SpecialPreview.Apk(sb.toString(), entries)
-    }
-
-    private fun readZipEntries(file: java.io.File): List<ZipItem> = runCatching {
-        java.util.zip.ZipFile(file).use { zip ->
-            zip.entries().asSequence().take(600)
-                .map { ZipItem(it.name, it.size, it.isDirectory) }
-                .toList()
-        }
-    }.getOrDefault(emptyList())
 
     private fun buildArchivePreview(ext: String, bytes: ByteArray): SpecialPreview {
         val entries = mutableListOf<ZipItem>()

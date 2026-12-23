@@ -10,4 +10,8 @@
     <cache-path name="update" path="update/" />
     <!-- 音视频预览缓存：分享时直接交给 FileProvider -->
     <cache-path name="media" path="media-preview/" />
+    <!-- 文件列表下载保存目录：分享时直接交给 FileProvider -->
+    <files-path name="downloads" path="downloads/" />
+    <!-- APK 预览下载：安装时直接交给 FileProvider -->
+    <cache-path name="apk" path="apk-download/" />
 </paths>

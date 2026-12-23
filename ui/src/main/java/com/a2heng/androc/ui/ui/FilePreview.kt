@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -52,12 +53,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.a2heng.androc.ui.data.ApkInfo
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.data.DownloadStatus
 import com.a2heng.androc.ui.data.SpecialPreview
 import com.a2heng.androc.ui.data.ZipItem
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
@@ -108,7 +113,7 @@ fun FilePreviewContent(
     when {
         model.openFileLoading -> PreviewLoading(
             title = title,
-            downloading = !target?.blobID.isNullOrBlank(),
+            downloading = !target?.blobID.isNullOrBlank() && !targetLooksApk(target),
             modifier = modifier,
         )
 
@@ -129,7 +134,7 @@ fun FilePreviewContent(
 
         special is SpecialPreview.Archive -> ArchivePreview(special.entries, special.text, modifier)
 
-        special is SpecialPreview.Apk -> ApkPreview(special.info, special.entries, modifier)
+        special is SpecialPreview.Apk -> ApkPreview(special.info, model, modifier)
 
         special is SpecialPreview.Font -> FontPreview(special.file, modifier)
 
@@ -413,6 +418,7 @@ fun PreviewHeaderActions(
     tint: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     if (model.openFileError == null && !model.openFileLoading) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -464,7 +470,14 @@ fun PreviewHeaderActions(
         }
         if (previewShareable(model)) {
             IconButton(
-                onClick = { sharePreview(context, model) },
+                onClick = {
+                    scope.launch {
+                        val ok = sharePreview(context, model)
+                        if (!ok) {
+                            Toast.makeText(context, "分享失败：无法获取文件", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
                 modifier = Modifier.size(40.dp),
                 backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
                 cornerRadius = 20.dp,
@@ -488,36 +501,64 @@ private fun previewShareable(model: AppModel): Boolean {
     return model.openFileImage != null ||
         model.openFileMediaUri != null ||
         model.openFileText.isNotBlank() ||
-        model.openFileSpecial is SpecialPreview.Pdf ||
-        model.openFileSpecial is SpecialPreview.Font ||
-        !target?.textHint.isNullOrBlank()
+        model.openFileSpecial != null ||
+        !target?.textHint.isNullOrBlank() ||
+        !target?.path.isNullOrBlank() ||
+        !target?.blobID.isNullOrBlank()
 }
 
-private fun sharePreview(context: Context, model: AppModel) {
+private suspend fun sharePreview(context: Context, model: AppModel): Boolean {
     val target = model.openPreviewTarget
     val title = model.openFileTitle.ifBlank { target?.title.orEmpty() }.ifBlank { "preview" }
-    val mime = model.openFileMime.ifBlank { "application/octet-stream" }
+    val mime = model.openFileMime.ifBlank { target?.mimeHint.orEmpty() }.ifBlank { "application/octet-stream" }
     when {
-        model.openFileImage != null -> shareImage(context, model.openFileImage!!, title)
+        model.openFileImage != null -> {
+            shareImage(context, model.openFileImage!!, title)
+            return true
+        }
 
         model.openFileMediaUri != null -> {
             val file = model.openFileMediaUri!!.path?.let(::File)
             if (file != null && file.isFile) {
                 shareFile(context, file, mime, "分享")
-            } else {
-                Toast.makeText(context, "媒体缓存已失效，请重新打开", Toast.LENGTH_SHORT).show()
+                return true
             }
+            val downloaded = model.downloadPreviewOriginalFile() ?: return false
+            shareFile(context, downloaded, mime, "分享")
+            return true
         }
 
-        model.openFileSpecial is SpecialPreview.Pdf ->
-            shareFile(context, (model.openFileSpecial as SpecialPreview.Pdf).file, "application/pdf", "分享 PDF")
+        model.openFileSpecial is SpecialPreview.Pdf -> {
+            val cached = (model.openFileSpecial as SpecialPreview.Pdf).file
+            val file = if (cached.isFile) cached else model.downloadPreviewOriginalFile() ?: return false
+            shareFile(context, file, "application/pdf", "分享 PDF")
+            return true
+        }
 
-        model.openFileSpecial is SpecialPreview.Font ->
-            shareFile(context, (model.openFileSpecial as SpecialPreview.Font).file, "font/ttf", "分享字体")
+        model.openFileSpecial is SpecialPreview.Font -> {
+            val cached = (model.openFileSpecial as SpecialPreview.Font).file
+            val file = if (cached.isFile) cached else model.downloadPreviewOriginalFile() ?: return false
+            shareFile(context, file, "font/ttf", "分享字体")
+            return true
+        }
 
-        model.openFileText.isNotBlank() -> shareText(context, model.openFileText, title)
+        !target?.path.isNullOrBlank() || !target?.blobID.isNullOrBlank() -> {
+            val file = model.downloadPreviewOriginalFile() ?: return false
+            shareFile(
+                context,
+                file,
+                if (model.openFileSpecial is SpecialPreview.Apk) "application/vnd.android.package-archive" else mime,
+                "分享",
+            )
+            return true
+        }
 
-        else -> Toast.makeText(context, "暂不支持分享此内容", Toast.LENGTH_SHORT).show()
+        model.openFileText.isNotBlank() -> {
+            shareText(context, model.openFileText, title)
+            return true
+        }
+
+        else -> return false
     }
 }
 
@@ -525,6 +566,13 @@ private fun copyToClipboard(context: Context, text: String, label: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
     Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+}
+
+private fun targetLooksApk(target: com.a2heng.androc.ui.data.PreviewTarget?): Boolean {
+    if (target == null) return false
+    val name = listOfNotNull(target.path, target.assetName, target.title).joinToString(" ")
+    return name.contains(".apk", ignoreCase = true) ||
+        target.mimeHint.equals("application/vnd.android.package-archive", ignoreCase = true)
 }
 
 @Composable
@@ -836,32 +884,244 @@ private fun ArchivePreview(entries: List<ZipItem>, text: String, modifier: Modif
 }
 
 @Composable
-private fun ApkPreview(info: String, entries: List<ZipItem>, modifier: Modifier) {
+private fun ApkPreview(info: ApkInfo, model: AppModel, modifier: Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val download = model.previewDownloadItem()
+    val downloaded = download
+        ?.takeIf { it.status == DownloadStatus.Done }
+        ?.localPath
+        ?.takeIf { it.isNotBlank() }
+        ?.let { File(it) }
+        ?.takeIf { it.isFile }
     Column(
-        modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(2.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            info.ifBlank { "APK" },
-            fontFamily = FontFamily.Monospace,
-            fontSize = AndrocTextSize.Detail,
-            lineHeight = AndrocTextSize.DetailLineHeight,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
-        if (entries.isNotEmpty()) {
-            Text("文件: ${entries.size} 个", style = MiuixTheme.textStyles.footnote2)
-            entries.take(200).forEach {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .squircleSurface(
+                    color = MiuixTheme.colorScheme.secondaryContainer,
+                    cornerRadius = 16.dp,
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (info.label.isNotBlank()) {
                 Text(
-                    it.name,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = AndrocTextSize.DetailMeta,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    info.label,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            ApkInfoRow("包名", info.packageName.ifBlank { "—" })
+            val version = buildString {
+                append(info.versionName.ifBlank { "—" })
+                if (info.versionCode > 0) append(" (").append(info.versionCode).append(")")
+            }
+            ApkInfoRow("版本", version)
+            ApkInfoRow("大小", formatSize(info.sizeBytes))
+            if (info.minSdk > 0 || info.targetSdk > 0) {
+                ApkInfoRow("SDK", "${info.minSdk} → ${info.targetSdk}")
+            }
+            ApkInfoRow("条目", "${info.entryCount} 个")
+        }
+
+        if (download?.status == DownloadStatus.Downloading) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "正在下载 APK… ${(download.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+                top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                    progress = download.progress.coerceIn(0f, 1f),
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 4.dp,
+                    colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = MiuixTheme.colorScheme.primary,
+                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = "取消下载",
+                    onClick = { model.cancelDownload(download.id) },
+                    minWidth = 0.dp,
+                    minHeight = 36.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    textStyle = MiuixTheme.textStyles.footnote2,
+                )
+            }
+        } else if (download?.status == DownloadStatus.Failed) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    download.error.ifBlank { "下载失败" },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { model.retryDownload(download.id) },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text("继续下载", style = MiuixTheme.textStyles.button)
+                    }
+                    Button(
+                        onClick = { model.removeDownload(download.id, deleteFile = true) },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        colors = ButtonDefaults.buttonColors(),
+                    ) {
+                        Text("删除", style = MiuixTheme.textStyles.button)
+                    }
+                }
+            }
+        } else if (downloaded != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { model.installDownload(download.id) },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text("安装", style = MiuixTheme.textStyles.button)
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                saveApkToDownloads(context, downloaded, downloaded.name)
+                            }
+                            Toast.makeText(
+                                context,
+                                if (ok) "已保存到 Download/${downloaded.name}" else "保存到下载失败",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Text("保存到下载", style = MiuixTheme.textStyles.button)
+                }
+            }
+            Text(
+                "已下载：${downloaded.name}",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Button(
+                onClick = { model.downloadPreviewApk() },
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Symbol(
+                    MiuixIcons.Symbol.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.onPrimary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("下载 APK", style = MiuixTheme.textStyles.button)
+            }
+        }
+
+        if (info.permissions.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .squircleSurface(
+                        color = MiuixTheme.colorScheme.secondaryContainer,
+                        cornerRadius = 16.dp,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "权限 · ${info.permissions.size} 项",
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                info.permissions.take(30).forEach { permission ->
+                    Text(
+                        permission,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (info.permissions.size > 30) {
+                    Text(
+                        "… 其余 ${info.permissions.size - 30} 项",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ApkInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+            modifier = Modifier.width(42.dp),
+        )
+        Text(
+            value,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun saveApkToDownloads(context: Context, source: File, name: String): Boolean {
+    val resolver = context.contentResolver
+    return runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return false
+            resolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { input -> input.copyTo(out) }
+            } ?: return false
+            values.clear()
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            true
+        } else {
+            val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS,
+            )
+            if (!dir.exists()) dir.mkdirs()
+            source.copyTo(File(dir, name), overwrite = true)
+            true
+        }
+    }.getOrDefault(false)
 }
 
 @Composable

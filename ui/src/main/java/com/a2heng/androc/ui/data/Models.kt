@@ -1018,6 +1018,9 @@ data class FsPathInfo(val path: String, val isDirectory: Boolean)
 /** `/api/fs/read` 返回的原始内容（服务端是流式字节 + MIME，不是 JSON）。 */
 data class FsFile(val mime: String, val bytes: ByteArray)
 
+/** 分段读取返回：请求范围字节 + 整个文件总大小（来自 Content-Range）。 */
+data class RemoteRangeChunk(val mime: String, val bytes: ByteArray, val totalSize: Long)
+
 data class Queued(val id: String, val text: String, val delivery: String = "queue")
 
 data class CommandInfo(val name: String, val description: String)
@@ -1215,11 +1218,48 @@ data class CacheStep(
 /** ZIP/APK 里的一个条目。 */
 data class ZipItem(val name: String, val size: Long, val isDir: Boolean)
 
+enum class DownloadStatus { Downloading, Done, Failed }
+
+sealed interface DownloadStartResult {
+    data class Started(val id: String) : DownloadStartResult
+    data class AlreadyDownloading(val id: String) : DownloadStartResult
+    /** 已有同名/同源下载文件，需要用户确认是否重新下载并覆盖。 */
+    data class NeedsOverwrite(val id: String) : DownloadStartResult
+}
+
+/** 最近下载列表里的一项（文件列表下载、下载后分享共用）。 */
+data class DownloadItem(
+    val id: String,
+    val name: String,
+    val sourcePath: String = "",
+    val blobID: String = "",
+    val localPath: String = "",
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val progress: Float = 0f,
+    val status: DownloadStatus = DownloadStatus.Downloading,
+    val error: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** 远端 APK 元信息（只读清单与中央目录，不下载完整 APK）。 */
+data class ApkInfo(
+    val label: String = "",
+    val packageName: String = "",
+    val versionName: String = "",
+    val versionCode: Long = 0L,
+    val minSdk: Int = 0,
+    val targetSdk: Int = 0,
+    val permissions: List<String> = emptyList(),
+    val sizeBytes: Long = 0L,
+    val entryCount: Int = 0,
+)
+
 /** openFile 的扩展预览类型；不支持的类型继续走文本/二进制。 */
 sealed interface SpecialPreview {
     data class Pdf(val file: java.io.File) : SpecialPreview
     data class Archive(val entries: List<ZipItem>, val text: String) : SpecialPreview
-    data class Apk(val info: String, val entries: List<ZipItem>) : SpecialPreview
+    data class Apk(val info: ApkInfo) : SpecialPreview
     data class Font(val file: java.io.File) : SpecialPreview
     data class Html(val content: String, val svg: Boolean) : SpecialPreview
     data class Hex(val dump: String) : SpecialPreview

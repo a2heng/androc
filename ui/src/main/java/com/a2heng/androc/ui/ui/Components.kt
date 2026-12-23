@@ -213,6 +213,7 @@ fun CompactMenuRow(
     label: String,
     modifier: Modifier = Modifier,
     icon: top.yukonga.miuix.kmp.symbol.VariableSymbol? = null,
+    prefix: (@Composable () -> Unit)? = null,
     summary: String? = null,
     selected: Boolean = false,
     endAction: (@Composable () -> Unit)? = null,
@@ -237,6 +238,10 @@ fun CompactMenuRow(
                 tint = MiuixTheme.colorScheme.onSurfaceSecondary,
             )
             Spacer(Modifier.width(10.dp))
+        }
+        if (prefix != null) {
+            prefix()
+            Spacer(Modifier.width(6.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
