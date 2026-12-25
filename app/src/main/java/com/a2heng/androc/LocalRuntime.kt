@@ -28,6 +28,7 @@ import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.LinkedHashMap
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 object LocalRuntime {
@@ -633,6 +634,10 @@ object LocalRuntime {
             env["ANDROID_SDK_ROOT"] = "/opt/android-sdk"
         }
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
+        // fff（Rust 文件索引库）在这台手机上初始化会死锁：首个 /api/location 触发它加载后
+        // 整个 opencode 服务不再响应任何请求，App 停在「正在启动本机 OpenCode」。
+        // 关掉后文件搜索退回普通实现，其余功能正常。
+        env["OPENCODE_DISABLE_FFF"] = "1"
         env["OPENCODE_RUNTIME"] = "proot"
         env["OC_ENGINE"] = "proot"
         env["OPENCODE_NATIVE_LIB_DIR"] = "/opt/androc/lib"
@@ -945,16 +950,7 @@ object LocalRuntime {
         )
         val body = StringBuilder("127.0.0.1 localhost\n")
         for ((host, fallback) in hosts) {
-            var ip: String? = null
-            try {
-                for (address in InetAddress.getAllByName(host)) {
-                    if (address is Inet4Address) {
-                        ip = address.hostAddress
-                        break
-                    }
-                }
-            } catch (_: Exception) {
-            }
+            val ip = resolveHostIp(app, host)
             body.append(ip ?: fallback).append(' ').append(host).append('\n')
         }
         FileWriter(File(etc, "hosts"), false).use { w -> w.write(body.toString()) }
@@ -985,6 +981,41 @@ object LocalRuntime {
         resolv.append("options timeout:1 attempts:1\n")
         FileWriter(File(etc, "resolv.conf"), false).use { w -> w.write(resolv.toString()) }
     }
+
+    /**
+     * 解析 hosts 固定项。每次启动都同步 getAllByName 在弱网/离线时会卡好几秒
+     * （就挡在 opencode 启动之前）；这里先吃 24 小时内的缓存，过期时最多等 800ms，
+     * 超时就先用旧值/兜底静态 IP，下次启动再刷新。
+     */
+    private fun resolveHostIp(app: Context, host: String): String? {
+        val sp = app.getSharedPreferences("androc_net_hosts", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val cached = sp.getString(host, null)
+        val at = sp.getLong("$host.at", 0L)
+        if (!cached.isNullOrEmpty() && now - at in 0..HOST_IP_TTL_MS) return cached
+        val task = FutureTask<String?> {
+            try {
+                for (address in InetAddress.getAllByName(host)) {
+                    if (address is Inet4Address) return@FutureTask address.hostAddress
+                }
+            } catch (_: Exception) {
+            }
+            null
+        }
+        Thread(task, "dns-$host").apply { isDaemon = true }.start()
+        val resolved = try {
+            task.get(800, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            null
+        }
+        if (resolved != null) {
+            sp.edit().putString(host, resolved).putLong("$host.at", now).apply()
+            return resolved
+        }
+        return cached
+    }
+
+    private const val HOST_IP_TTL_MS = 24L * 3600 * 1000
 
     /**
      * 安装替代 grep/glob 的工具。它们在全局配置目录里，调用随包带的

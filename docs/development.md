@@ -218,6 +218,7 @@ CI 上传的 debug artifacts 只保留 1 天并在新构建前清理旧 artifact
 |---|---|---|
 | **16 KB 页设备** | 真机只在 4 KB 页（PKB110）验证；`jniLibs` 与 android rootfs 的 ELF 只做静态检查 | 用 16 KB 页 Android 15/16 真机跑完整启动、终端、`assembleDebug`；保留 `ANDROC_16KB_STRICT=1` 的 CI 检查 |
 | **android 包体积/首次解压** | 压缩约 300 MB、解压约 607 MB；全量内置，首次启动解压耗时取决于存储 | 首次安装/启动前提示空间；评估更小分层或按需工具层 |
+| **opencode 2.6.7 fff 文件索引死锁** | 旧内核真机（Kirin 960 / 内核 4.9 实测）上，首个 `/api/location` 触发 fff（Rust `@ff-labs/fff-bin-android-arm64`）加载后整个服务无响应，App 卡在「正在启动本机 OpenCode」；`buildEnv` 固定 `OPENCODE_DISABLE_FFF=1` 规避（代价：文件搜索不走 fff 索引） | 跟踪上游修复后去掉该开关；复现看 `TMPDIR` 里是否解出 `.bun-*-917c5c40818aad5c.so` |
 
 ## 8. 报错对照
 
@@ -228,3 +229,5 @@ CI 上传的 debug artifacts 只保留 1 天并在新构建前清理旧 artifact
 | `OpenCode 组件未安装` | 当前是 ui | ui 只做远程客户端，本机能力用 oc/apk |
 | `java: cannot execute` / JVM 崩溃 | 没加载 fixexec shim | 先 `. /opt/androc/env.sh` |
 | 本机连接一直转圈/失败 | 内置包未解压完、端口被占、健康检查超时 | 查看 `adb logcat -s OpenCodeLocal OpenCodeRuntimeAssets OpenCodeAndroidAssets`；重进或检查 `files/logs/` |
+| 「正在启动本机 OpenCode」一直不结束 | 旧内核上 opencode 2.6.7 的 fff 文件索引库初始化死锁（见已知缺口） | `buildEnv` 固定 `OPENCODE_DISABLE_FFF=1`；`OPENCODE_CONFIG_DIR` 下的 `opencode.json` 每次启动会重写，别往那里加开关 |
+| 锁屏/后台拉起时进程闪退（`ForegroundServiceStartNotAllowedException`） | Android 12+ 后台调用 `startForegroundService` 会被系统拒绝；锁屏时被拉起、或连接中切后台都会触发 | `LocalServerService.start` 已捕获并记 `pendingStart`，`resumePending` 在 Activity `onResume` / 健康检查循环里补启动 |

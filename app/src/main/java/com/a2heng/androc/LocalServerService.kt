@@ -102,11 +102,39 @@ class LocalServerService : Service() {
         const val ACTION_STOP = "com.a2heng.androc.LOCAL_STOP"
         private const val CHANNEL = "local_runtime"
         private const val NID = 2201
+        private const val TAG = "OpenCodeLocal"
 
+        /** 后台被系统拒绝启动时记下来，等 Activity 回到前台再补一次。 */
+        @Volatile
+        private var pendingStart = false
+
+        /**
+         * 启动本地服务。Android 12+ 在后台（锁屏、刚切出去）调用
+         * `startForegroundService` 会抛 `ForegroundServiceStartNotAllowedException`，
+         * 直接让整个进程崩掉（锁屏时被拉起、或连接中切后台就会遇到）。
+         * 这里吞掉异常并记下待启动，由 [resumePending] 在前台补发。
+         *
+         * @return true 表示系统已接受启动请求。
+         */
         @JvmStatic
-        fun start(ctx: Context) {
+        fun start(ctx: Context): Boolean {
             val i = Intent(ctx, LocalServerService::class.java).setAction(ACTION_START)
-            ContextCompat.startForegroundService(ctx, i)
+            return try {
+                ContextCompat.startForegroundService(ctx, i)
+                pendingStart = false
+                true
+            } catch (t: Throwable) {
+                pendingStart = true
+                Log.w(TAG, "no se pudo iniciar el servicio en segundo plano: $t")
+                false
+            }
+        }
+
+        /** Activity 回到前台时调用：之前因后台限制没起来的本地服务补一次。 */
+        @JvmStatic
+        fun resumePending(ctx: Context) {
+            if (!pendingStart) return
+            if (!LocalRuntime.running()) start(ctx) else pendingStart = false
         }
 
         @JvmStatic

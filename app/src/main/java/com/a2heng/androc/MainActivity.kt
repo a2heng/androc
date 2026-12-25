@@ -828,6 +828,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         appForeground = true
+        LocalServerService.resumePending(this)
         web.onResume()
         web.resumeTimers()
         checkStatus(false)

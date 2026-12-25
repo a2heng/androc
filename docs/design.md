@@ -76,7 +76,11 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
    - `LocalRuntime.start(port)` 用 `MuslRootfs.dir` 选 rootfs；
    - `proot -r <rootfs>` 绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、`/dev`、`/proc`、
      `/sys`、`/system`、`hosts`/`resolv.conf`，cwd 为 `$HOME`；
-   - 执行 `opencode serve --hostname 127.0.0.1 --port <SERVER_PORT>`。
+   - 执行 `opencode serve --hostname 127.0.0.1 --port <SERVER_PORT>`；
+   - 环境里固定 `OPENCODE_DISABLE_FFF=1`：旧内核（如 Kirin 960 / 4.9）上 fff 文件索引库
+     会在首个 `/api/location` 死锁，导致 App 永远停在「正在启动本机 OpenCode」；
+   - 后台（锁屏/刚切出去）被系统拒绝 `startForegroundService` 时不崩：记 pending，
+     回到前台由 Activity `onResume`（或健康检查循环）补启动。
 3. **健康检查与登录。** 轮询 `/api/info`（Basic `opencode:<password>`）；通过后把
    `http://127.0.0.1:<port>` 和随机密码注入普通 `connect`，本机就是一套普通服务器。
 4. **终端。** `LocalRuntime.localShell` 在同一 rootfs 内启动 `/bin/bash -i -l`，由宿主注入 `:ui`；

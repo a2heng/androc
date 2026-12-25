@@ -291,6 +291,8 @@ class MobileFrontendActivity : AppCompatActivity() {
                         LocalServerService.start(this@MobileFrontendActivity)
                         val deadline = System.currentTimeMillis() + HEALTH_TIMEOUT_MS
                         while (System.currentTimeMillis() < deadline) {
+                            // 启动时若还在后台被系统拒绝，回到前台后这里会补发
+                            LocalServerService.resumePending(this@MobileFrontendActivity)
                             if (probe()) {
                                 onReady(URL, LocalRuntime.serverPassword(this@MobileFrontendActivity))
                                 return@Thread
@@ -347,6 +349,8 @@ class MobileFrontendActivity : AppCompatActivity() {
         // 进程被重建或服务还没就绪时会自动重试。
         // ui 构建永远不启动本机 server。
         // 不在 onResume 自动拉起本机 server；由用户显式启动。
+        // 唯一例外：之前因为后台/锁屏被系统拒绝启动、已经记下的那次补上。
+        LocalServerService.resumePending(this)
     }
 
     companion object {

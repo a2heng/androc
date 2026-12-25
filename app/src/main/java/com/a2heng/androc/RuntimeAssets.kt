@@ -91,7 +91,7 @@ internal object RuntimeAssets {
         synchronized(LOCK) {
             if (marker.isFile) return
             try {
-                BufferedInputStream(ctx.assets.open(TOOLS_ASSET), 1 shl 16).use { raw ->
+                BufferedInputStream(ctx.assets.open(TOOLS_ASSET), 1 shl 18).use { raw ->
                     ZstdCompressorInputStream(raw).use { dec ->
                         TarArchiveInputStream(dec).use { tar ->
                             Log.i(TAG, "extracting oc tools: $TOOLS_ASSET")
@@ -129,7 +129,7 @@ internal object RuntimeAssets {
             val asset = bundledAsset(ctx) ?: throw IOException("no runtime asset")
             Log.i(TAG, "extracting runtime: $asset")
             try {
-                BufferedInputStream(ctx.assets.open(asset), 1 shl 16).use { raw ->
+                BufferedInputStream(ctx.assets.open(asset), 1 shl 18).use { raw ->
                     val dec: InputStream =
                         if (asset.endsWith(".zst")) ZstdCompressorInputStream(raw) else XZInputStream(raw)
                     dec.use { TarArchiveInputStream(it).use { tar -> extract(tar, root) } }
@@ -148,16 +148,15 @@ internal object RuntimeAssets {
     @JvmStatic
     @Throws(IOException::class)
     fun extract(tar: TarArchiveInputStream, dest: File) {
-        val destCanonical = dest.canonicalPath
-        val root = destCanonical + File.separator
+        // 一次解压要处理上万个条目：整包共用一块读缓冲，路径校验走纯字符串，
+        // 不再对每个条目做 File.canonicalPath（逐级 realpath）。旧机上这两项都是
+        // 可观的系统调用/GC 开销。
+        val buf = ByteArray(1 shl 18)
         var entry: TarArchiveEntry? = tar.nextEntry
         while (entry != null) {
             val e = entry!!
-            val out = File(dest, e.name)
-            val canonical = out.canonicalPath
-            if (canonical != destCanonical && !canonical.startsWith(root)) {
-                throw IOException("unsafe tar entry ${e.name}")
-            }
+            val rel = normalizedEntryName(e.name)
+            val out = File(dest, rel)
             when {
                 e.isDirectory -> {
                     if (!out.isDirectory && !out.mkdirs() && !out.isDirectory) {
@@ -166,11 +165,7 @@ internal object RuntimeAssets {
                 }
                 e.isLink -> {
                     // 硬链接：解压时直接链到目标；目标不可用时退化为复制。
-                    val target = File(dest, e.linkName)
-                    val targetCanonical = target.canonicalPath
-                    if (!targetCanonical.startsWith(root) && targetCanonical != destCanonical) {
-                        throw IOException("unsafe hardlink ${e.linkName}")
-                    }
+                    val target = File(dest, normalizedEntryName(e.linkName))
                     out.parentFile?.mkdirs()
                     Files.deleteIfExists(out.toPath())
                     try {
@@ -189,7 +184,6 @@ internal object RuntimeAssets {
                     out.parentFile?.mkdirs()
                     Files.deleteIfExists(out.toPath())
                     BufferedOutputStream(FileOutputStream(out), 1 shl 16).use { os ->
-                        val buf = ByteArray(1 shl 16)
                         var n = tar.read(buf)
                         while (n > 0) {
                             os.write(buf, 0, n)
@@ -207,6 +201,17 @@ internal object RuntimeAssets {
             }
             entry = tar.nextEntry
         }
+    }
+
+    /** 纯词法校验 tar 条目路径：必须是相对路径且不含 `..` 段。 */
+    private fun normalizedEntryName(name: String): String {
+        var n = name.replace('\\', '/')
+        while (n.startsWith("./")) n = n.substring(2)
+        n = n.trimStart('/')
+        if (n.isEmpty() || n.split('/').any { it == ".." }) {
+            throw IOException("unsafe tar entry $name")
+        }
+        return n
     }
 
     @JvmStatic
