@@ -29,6 +29,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -1368,7 +1372,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private data class PathExistsCache(val exists: Boolean, val isDirectory: Boolean, val at: Long)
-    private val pathExistsCache = mutableMapOf<String, PathExistsCache>()
+    private data class DirEntriesCache(val entries: List<FsEntry>, val at: Long)
+    private data class FsListCache(val dir: String, val entries: List<FsEntry>, val at: Long)
+    /** 文件页目录缓存：返回/切换目录先显示上一份列表，再后台刷新，避免白屏/闪动。 */
+    private val fsListCache = java.util.concurrent.ConcurrentHashMap<String, FsListCache>()
+    private fun fsCacheKey(path: String): String = collapseFsPath(path).trimEnd('/').ifBlank { "/" }
+    private val pathExistsCache = java.util.concurrent.ConcurrentHashMap<String, PathExistsCache>()
+    /** Markdown 里多个同目录路径共享一次 fs/list，避免每条下划线路径都各查一次。 */
+    private val dirEntriesCache = java.util.concurrent.ConcurrentHashMap<String, DirEntriesCache>()
+    private val dirLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    /** 全局限制路径校验并发，防止多个 Markdown 块同时各开一批请求。 */
+    private val pathLookupLimit = Semaphore(8)
 
     /**
      * 对齐官方 code_paths：路径只有服务端确认存在才显示为链接。
@@ -1404,20 +1418,45 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         val name = compact.substringAfterLast('/')
         if (name.isBlank()) return null
+        // 先直接探测文件本身（Range 0-0，1 字节响应）；
+        // 绝大多数 Markdown 路径是文件，不用把整个父目录 list 一遍。
+        val stat = withContext(Dispatchers.IO) {
+            pathLookupLimit.withPermit { runCatching { c.statFile(compact) }.getOrNull() }
+        }
+        if (stat != null) {
+            if (pathExistsCache.size > 512) pathExistsCache.clear()
+            pathExistsCache[compact] = PathExistsCache(true, false, System.currentTimeMillis())
+            return FsPathInfo(compact, false)
+        }
         val parentQuery = if (parent.length == 2 && parent[1] == ':') "$parent/" else parent
-        val match = withContext(Dispatchers.IO) {
-            runCatching {
-                val (_, entries) = c.listDir(parentQuery.ifEmpty { null })
-                entries.firstOrNull { e ->
-                    val p = normPath(e.path).trimEnd('/')
-                    p == name || p.endsWith("/$name") || p == compact
+        // 文件探测失败再回退到父目录列表（用于确认目录或不存在路径）；
+        // 同一目录并发请求只允许一个真正发 fs/list，其余等锁后直接读缓存。
+        val lock = dirLocks.computeIfAbsent(parentQuery) { Mutex() }
+        val entries = lock.withLock {
+            val dirNow = System.currentTimeMillis()
+            val dirCached = dirEntriesCache[parentQuery]
+            if (dirCached != null && dirNow - dirCached.at in 0..15_000L) {
+                dirCached.entries
+            } else {
+                val fetched = pathLookupLimit.withPermit {
+                    withContext(Dispatchers.IO) {
+                        runCatching { c.listDir(parentQuery.ifEmpty { null }).second }.getOrNull()
+                    }
                 }
-            }.getOrNull()
+                val list = fetched ?: emptyList()
+                if (dirEntriesCache.size > 128) dirEntriesCache.clear()
+                dirEntriesCache[parentQuery] = DirEntriesCache(list, dirNow)
+                list
+            }
+        }
+        val match = entries.firstOrNull { e ->
+            val p = normPath(e.path).trimEnd('/')
+            p == name || p.endsWith("/$name") || p == compact
         }
         val exists = match != null
         val isDir = match?.isDir == true
         if (pathExistsCache.size > 512) pathExistsCache.clear()
-        pathExistsCache[compact] = PathExistsCache(exists, isDir, now)
+        pathExistsCache[compact] = PathExistsCache(exists, isDir, System.currentTimeMillis())
         return if (exists) FsPathInfo(compact, isDir) else null
     }
     var fsRoot by mutableStateOf("")
@@ -1432,6 +1471,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Última petición de listado; las respuestas viejas se descartan. */
     private var fsLoadSeq = 0
+    private var fsStatJob: Job? = null
     /** 当前统一预览目标；文件路径、会话媒体资产共用这一套加载状态。 */
     /** 预览页临时横屏开关：只是把内容旋转 90° 并切到横屏布局，Activity 本身仍保持竖屏；按内容类别分别持久化记忆。 */
     private fun loadPreviewLandscapeKinds(): Set<String> {
@@ -3530,6 +3570,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return withContext(Dispatchers.IO) { c.listDir(absoluteFsPath(path) ?: "") }
     }
 
+    /** 并发为文件条目补充体积和修改时间（HEAD fs.read，不传内容）；目录保持原样。 */
+    suspend fun fillFsStats(entries: List<FsEntry>, dir: String): List<FsEntry> {
+        val c = client ?: return entries
+        val files = entries.filter { !it.isDir }
+        if (files.isEmpty()) return entries
+        return withContext(Dispatchers.IO) {
+            val updated = java.util.concurrent.ConcurrentHashMap<String, FsEntry>()
+            kotlinx.coroutines.coroutineScope {
+                val limit = kotlinx.coroutines.sync.Semaphore(6)
+                files.forEach { entry ->
+                    launch {
+                        limit.withPermit {
+                            val stat = runCatching { c.statFile(joinPath(dir, entry.path)) }.getOrNull()
+                            if (stat != null) {
+                                updated[entry.path] = entry.copy(size = stat.size, mtime = stat.mtime)
+                            }
+                        }
+                    }
+                }
+            }
+            entries.map { updated[it.path] ?: it }
+        }
+    }
+
     /** 在指定目录下新建文件夹（走服务端的 shell，随后让对话框自己刷新）。 */
     fun createFolder(parent: String, name: String, onDone: () -> Unit) {
         val c = client ?: return
@@ -3540,6 +3604,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     c.runShell("mkdir -p -- " + shellQuote(target), base)
                 }
+                fsListCache.clear()
                 delay(400)
                 onDone()
             } catch (e: Exception) {
@@ -3566,6 +3631,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         parent,
                     )
                 }
+                fsListCache.clear()
                 delay(400)
                 onDone()
             } catch (e: Exception) {
@@ -5256,6 +5322,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadDir(path: String?) {
+        fsStatJob?.cancel()
         // 虚拟「此电脑」：不请求服务端，直接把探测到的盘符当目录列表。
         if (path == DRIVES_PATH) {
             fsDir = DRIVES_PATH
@@ -5291,17 +5358,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             requested = null
         }
         var target = requested ?: fsRootOverride?.let(::normPath)
+        val cacheKey = target?.takeIf { it.isNotBlank() }?.let(::fsCacheKey)
+        val cached = cacheKey?.let { fsListCache[it] }
+            ?.takeIf { System.currentTimeMillis() - it.at in 0..30_000L }
+        if (cached != null) {
+            fsRoot = fsBase()
+            fsDir = cached.dir
+            current?.let { fsDirBySession[it.id] = fsDir }
+            fsEntries = cached.entries
+            fsError = null
+        }
         val seq = ++fsLoadSeq
         fsLoading = true
-        fsError = null
+        if (cached == null) fsError = null
         viewModelScope.launch {
             try {
                 val (dir, entries) = withContext(Dispatchers.IO) { c.listDir(target) }
                 if (seq != fsLoadSeq) return@launch
                 fsRoot = fsBase()
-                fsDir = normPath(dir.ifBlank { target.orEmpty() }).trimEnd('/').ifBlank { "/" }
+                val resolvedDir = normPath(dir.ifBlank { target.orEmpty() }).trimEnd('/').ifBlank { "/" }
+                fsDir = resolvedDir
                 current?.let { fsDirBySession[it.id] = fsDir }
-                fsEntries = entries.sortedWith(compareByDescending<FsEntry> { it.isDir }.thenBy { it.name.lowercase() })
+                val listed = entries.sortedWith(compareByDescending<FsEntry> { it.isDir }.thenBy { it.name.lowercase() })
+                fsEntries = listed
+                val dirKey = fsCacheKey(resolvedDir)
+                fsListCache[dirKey] = FsListCache(resolvedDir, listed, System.currentTimeMillis())
+                // 元数据在列表显示后再补，避免每个文件一次 HEAD 把目录打开拖慢
+                fsStatJob = launch {
+                    val enriched = fillFsStats(listed, resolvedDir)
+                    if (seq == fsLoadSeq) {
+                        fsEntries = enriched
+                        fsListCache[dirKey] = FsListCache(resolvedDir, enriched, System.currentTimeMillis())
+                    }
+                }
             } catch (e: Exception) {
                 if (seq == fsLoadSeq) {
                     // 跨系统/失效路径：404 时回到服务端根目录，用户不用先点胶囊。
@@ -5314,8 +5403,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             return@launch
                         }
                     }
-                    fsError = e.message
-                    fsEntries = emptyList()
+                    if (cached == null) {
+                        fsError = e.message
+                        fsEntries = emptyList()
+                    }
                 }
             } finally {
                 if (seq == fsLoadSeq) fsLoading = false
@@ -5344,6 +5435,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 subtitle = filePath.substringBeforeLast('/', ""),
                 path = filePath,
                 baseDir = filePath.substringBeforeLast('/', ""),
+            ),
+        )
+    }
+
+    /** 打开已下载的本地文件：直接预览本地副本（APK 读本地清单，图片/文本等直接读本地字节）。 */
+    fun openLocalFile(path: String) {
+        val file = java.io.File(path)
+        openPreview(
+            PreviewTarget(
+                title = file.name.ifBlank { "文件" },
+                subtitle = "本地下载",
+                localPath = file.absolutePath,
             ),
         )
     }
@@ -5416,12 +5519,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         openFileLoading = true
         previewJob = viewModelScope.launch {
             try {
-                if (c == null) throw IllegalStateException("尚未连接服务器")
+                val localFile = target.localPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                if (c == null && localFile == null) throw IllegalStateException("尚未连接服务器")
                 // APK 不走整文件读取：只按 Range 读 ZIP 尾部和 AndroidManifest.xml 显示信息页，
                 // 只有用户点下载时才真正下载完整 APK。
                 val earlyExt = previewExt(target, target.mimeHint)
-                if (earlyExt == "apk" && (!target.blobID.isNullOrBlank() || !target.path.isNullOrBlank())) {
-                    val info = withContext(Dispatchers.IO) { loadApkInfoOnly(c, target) }
+                if (earlyExt == "apk" && (localFile != null || !target.blobID.isNullOrBlank() || !target.path.isNullOrBlank())) {
+                    val info = withContext(Dispatchers.IO) {
+                        if (localFile != null) RemoteApkInspector.inspectLocal(localFile)
+                        else loadApkInfoOnly(c!!, target)
+                    }
                     if (seq != previewSeq) return@launch
                     openFileMime = "application/vnd.android.package-archive"
                     openFileBytesSize = info.sizeBytes
@@ -5434,9 +5541,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 var blobError: String? = null
                 var pathError: String? = null
                 var inlineError: String? = null
-                if (!target.blobID.isNullOrBlank()) {
+                if (localFile != null) {
                     try {
-                        val f = withContext(Dispatchers.IO) { c.blobContent(target.blobID) }
+                        bytes = withContext(Dispatchers.IO) { localFile.readBytes() }
+                        if (mime.isBlank()) mime = mimeOfExt(previewExt(target, ""))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        pathError = friendlyError(e.message)
+                    }
+                }
+                if (bytes == null && !target.blobID.isNullOrBlank()) {
+                    try {
+                        val oc = c ?: throw IllegalStateException("尚未连接服务器")
+                        val f = withContext(Dispatchers.IO) { oc.blobContent(target.blobID) }
                         bytes = f.bytes
                         if (mime.isBlank()) mime = f.mime
                     } catch (e: CancellationException) {
@@ -5447,7 +5565,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (bytes == null && !target.path.isNullOrBlank()) {
                     try {
-                        val f = withContext(Dispatchers.IO) { c.readFileRaw(target.path) }
+                        val oc = c ?: throw IllegalStateException("尚未连接服务器")
+                        val f = withContext(Dispatchers.IO) { oc.readFileRaw(target.path) }
                         bytes = f.bytes
                         if (mime.isBlank()) mime = f.mime
                     } catch (e: CancellationException) {
@@ -5459,8 +5578,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 // 旧消息（media_blob 开启前写入）资产索引只有 key/messageID：从消息原文的 data: URI 提取。
                 if (bytes == null && !target.sessionID.isNullOrBlank() && !target.messageID.isNullOrBlank()) {
                     try {
+                        val oc = c ?: throw IllegalStateException("尚未连接服务器")
                         val inline = inlineAssetBytes(
-                            c = c,
+                            c = oc,
                             sessionID = target.sessionID,
                             messageID = target.messageID,
                             assetKey = target.assetKey,
@@ -5745,12 +5865,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val target = openPreviewTarget ?: return null
         val path = target.path.orEmpty()
         val blob = target.blobID.orEmpty()
+        val local = target.localPath.orEmpty()
         val name = previewTargetName(target).let {
             if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk"
         }
         val matches = downloads.filter { item ->
             (path.isNotBlank() && item.sourcePath == path) ||
                 (blob.isNotBlank() && item.blobID == blob) ||
+                (local.isNotBlank() && item.localPath == local) ||
                 (item.sourcePath.isBlank() && item.blobID.isBlank() && item.name == name)
         }
         return matches.firstOrNull { it.status == DownloadStatus.Downloading }
@@ -5764,7 +5886,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val existing = previewDownloadItem()
         if (existing != null) {
             when (existing.status) {
-                DownloadStatus.Downloading, DownloadStatus.Done -> return
+                DownloadStatus.Downloading -> return
+                DownloadStatus.Done -> {
+                    val local = existing.localPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                    if (local != null && local.isFile) return
+                    // 本地文件已被删除：清掉旧记录后允许重新下载。
+                    removeDownload(existing.id, deleteFile = true)
+                }
                 DownloadStatus.Failed -> {
                     retryDownload(existing.id)
                     return
@@ -5994,6 +6122,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         progress = 1f,
                         localPath = dest.absolutePath,
                         error = "",
+                        createdAt = now,
                     )
                 }
             } catch (e: CancellationException) {
@@ -6138,6 +6267,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.isFile }
             ?.let { return it }
         val target = openPreviewTarget ?: return null
+        val local = target.localPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { java.io.File(it) }
+            ?.takeIf { it.isFile }
+        if (local != null) return local
         val rawName = target.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: target.assetName.takeIf { it.isNotBlank() }
             ?: target.title.takeIf { it.isNotBlank() }

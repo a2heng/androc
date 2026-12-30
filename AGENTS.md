@@ -36,16 +36,27 @@
    因此 `apk` 必须同时具备 OC 的运行时/工具层和 Android 工具链（JDK/SDK/Gradle/aapt2/adb
    + android skills），不能只带 Android 工具链；`oc` 必须带完整 Runtime；`ui` 只有界面。
    新增工具或环境层时先按这个组合关系判断它该进哪一层。
-6. **用固定工具链构建/验证：**
+6. **本地编译默认只用 release 压缩的 UI 包：**
 
    ```sh
-   python3 scripts/fetch-opencode.py
-   python3 scripts/fetch-runtime.py
-   python3 scripts/fetch-android-pack.py
-   ./gradlew :app:assembleUiDebug :app:assembleOcDebug :app:assembleApkDebug
-   python3 scripts/check-opencode-latest.py --strict
+   ./scripts/build-ui.sh          # 只构建 UI localRelease（release 压缩体积 + debug 身份）
+   ./scripts/deploy-debug.sh      # 构建并安装到真机（可选 --launch）
    ```
 
+   `localRelease` = release 的 R8 压缩/资源裁剪 + debug 身份（debug 签名、`.debug` 后缀、
+   图标内部代码文字为红色（背景同普通版）、应用名 `Androc debug`），包体与正式 release 相当，app id 为
+   `com.a2heng.androc.ui.debug`，与正式 release 共存。**不要默认再打
+   `assembleUiDebug` / `assembleOcDebug` / `assembleApkDebug` 或 oc/apk 大包**；只有任务明确
+   需要其它 flavor、正式发布或调试接口时才按需构建，不要顺手把三个 debug/release 全打一遍。
+
+   正式发布/校验仍用固定工具链：
+
+   ```sh
+   python3 scripts/check-opencode-latest.py --strict
+   ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
+   ```
+
+   需要运行时资产时才执行 `fetch-opencode.py` / `fetch-runtime.py` / `fetch-android-pack.py`；
    版本固定文件：`opencode.version`、`android-pack.version`、`android-pack.sha256`。
 
 6.1 **全量端侧资产走手动 arm64 workflow：** GitHub Actions 里的

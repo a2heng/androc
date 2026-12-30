@@ -36,7 +36,8 @@ Gradle 属性：
 | `scripts/publish-packs.sh` | 把本地包发布到 androc release，供 CI 下载 | GitHub release assets |
 | `python3 scripts/check-opencode-latest.py --strict` | 检查 `opencode.version` 是否最新 | 退出码 1 表示落后 |
 | `python3 scripts/check-16kb.py <apk…>` / `scripts/check-elf-align.py` | 检查 64 位 ELF 16 KB 页对齐 | 退出码 1 表示不合格 |
-| `scripts/deploy-debug.sh [serial] [--launch]` | 构建并安装 UI debug APK | 默认第一台在线 adb 设备 |
+| `scripts/build-ui.sh` | 只构建 UI 本地调试发行包 `localRelease`（release 压缩 + debug 身份） | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
+| `scripts/deploy-debug.sh [serial] [--launch]` | 构建并安装 UI localRelease APK | 默认第一台在线 adb 设备 |
 | `scripts/phone-lab.sh doctor\|inventory\|shell\|logs\|push\|pull\|install` | 真机调试台，走 debug `127.0.0.1:42010`，自动 adb forward + 超时 | 开发排查 |
 | `scripts/oc-debug.sh [serial] state\|git <dir> <args...>\|shell <cmd...>` | 本机调试 API 便捷脚本 | 需要 debug 构建 |
 | `scripts/gen-app-icons.py` | 从 `docs/icons/*.svg` 生成 PNG（需 `RESVG`） | 启动图标 |
@@ -48,24 +49,37 @@ Gradle 属性：
 
 ## 3. 构建与安装
 
+本地开发默认只构建 **UI 的 `localRelease`**：沿用 release 的 R8 压缩/资源裁剪（体积和 release
+相当，约 10 MB），但保留 debug 身份（debug 签名、`.debug` 后缀、图标内部代码文字红色、应用名 `Androc debug`），
+app id 为 `com.a2heng.androc.ui.debug`，与正式 release 共存：
+
+```sh
+./scripts/build-ui.sh
+# 或构建并安装到手机
+./scripts/deploy-debug.sh
+
+# 等价于
+./gradlew :app:assembleUiLocalRelease
+```
+
+| 任务 | APK |
+|---|---|
+| `assembleUiLocalRelease` | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
+| `assembleUiDebug` | `app/build/outputs/apk/ui/debug/app-ui-debug.apk`（需要 DebugApi/未压缩调试时） |
+| `assembleOcDebug` / `assembleApkDebug` | 仅任务需要 oc/apk 调试包时构建 |
+
+需要运行时资产的 flavor / 正式发布包：
+
 ```sh
 python3 scripts/fetch-opencode.py
 python3 scripts/fetch-runtime.py
 python3 scripts/fetch-android-pack.py
 
-./gradlew :app:assembleUiDebug
-./gradlew :app:assembleOcDebug
-./gradlew :app:assembleApkDebug
+./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
 ```
 
-| 任务 | APK |
-|---|---|
-| `assembleUiDebug` | `app/build/outputs/apk/ui/debug/app-ui-debug.apk` |
-| `assembleOcDebug` | `app/build/outputs/apk/oc/debug/app-oc-debug.apk` |
-| `assembleApkDebug` | `app/build/outputs/apk/apk/debug/app-apk-debug.apk` |
-
-发布构建对应 `assembleUiRelease` / `assembleOcRelease` / `assembleApkRelease`，产物名
-`androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`。
+正式发布构建产物名 `androc-<ver>-ui.apk` / `-oc.apk` / `-apk.apk`；`assemble*Release` 保持
+正式签名与正式 app id，不受本地 `localRelease` 影响。
 
 真机安装与日志：
 

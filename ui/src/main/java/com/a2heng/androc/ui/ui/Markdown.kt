@@ -74,7 +74,12 @@ import com.a2heng.androc.ui.data.collapseFsPath
 import com.a2heng.androc.ui.data.isAbsolutePath
 import com.a2heng.androc.ui.data.joinPath
 import com.a2heng.androc.ui.data.normPath
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.File
@@ -676,16 +681,23 @@ private fun MarkdownLines(
             verifiedInline = emptySet()
             return@LaunchedEffect
         }
-        val found = mutableSetOf<String>()
-        for (candidate in candidates) {
-            val exists = try {
-                checkPath(candidate.query)
-            } catch (_: Exception) {
-                false
-            }
-            if (exists) found += candidate.key
+        // 并行校验（限流 6 并发）而不是一条条串行查：路径链接的下划线不用再等一整条队列。
+        // 同目录路径由 AppModel 的目录缓存合并成一次 fs/list。
+        val limit = Semaphore(6)
+        val result = coroutineScope {
+            candidates.map { candidate ->
+                async {
+                    limit.withPermit {
+                        val exists = try {
+                            checkPath(candidate.query)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (exists) candidate.key else null
+                    }
+                }
+            }.awaitAll().filterNotNull().toSet()
         }
-        val result = found.toSet()
         if (verifiedInline != result) verifiedInline = result
     }
     // 一个文本块只用一个 SelectionContainer：以前每个 Markdown 行一个，
@@ -836,10 +848,7 @@ private fun MarkdownImageCard(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                remote && !failed -> CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                )
+                remote && !failed -> AppSpinner()
                 else -> Text(
                     if (failed) "图片加载失败" else "本地图片",
                     style = MiuixTheme.textStyles.footnote2,

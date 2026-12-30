@@ -16,11 +16,21 @@ Androc 是 Android 上的 OpenCode 客户端与本机运行时。它把
 
 ## 构建
 
+本地默认只构建 release 压缩的 UI 调试发行包（体积小，和正式 release 共存）：
+
+```sh
+./scripts/build-ui.sh
+# 或构建并安装到真机
+./scripts/deploy-debug.sh
+```
+
+构建其它 flavor / 正式发布包时再拉取运行时资产：
+
 ```sh
 python3 scripts/fetch-opencode.py
 python3 scripts/fetch-runtime.py
 python3 scripts/fetch-android-pack.py
-./gradlew :app:assembleUiDebug :app:assembleOcDebug :app:assembleApkDebug
+./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
 ```
 
 发布与真机步骤见 [`docs/development.md`](docs/development.md)。
