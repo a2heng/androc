@@ -56,6 +56,8 @@ class MobileFrontendActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 先铺好 HOME/XDG 目录（含 OpenCode 持久终端状态目录），避免终端 503 ENOENT。
+        runCatching { LocalRuntime.ensureRuntimeDirs(this) }
         // 内置浏览器的 MCP 服务（仅 127.0.0.1 + 随机 token，产品功能）。
         BrowserMcpServer.start(this)
         // 临时调试接口：源码只在 debug source set 里；release/localRelease 根本不编译。

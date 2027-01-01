@@ -59,6 +59,21 @@ object LocalRuntime {
     }
 
     /** 项目根目录；服务端以它为 cwd 启动。 */
+    /** 预先创建运行时需要的 HOME/XDG 目录（含 OpenCode 持久终端状态目录）。 */
+    @JvmStatic
+    fun ensureRuntimeDirs(ctx: Context) {
+        val home = homeDir(ctx)
+        try {
+            mkdirs(home)
+            mkdirs(File(home, ".local/share"))
+            mkdirs(File(home, ".cache"))
+            mkdirs(File(home, ".local/state/opencode/pty"))
+            mkdirs(File(home, ".run"))
+        } catch (e: IOException) {
+            Log.w(TAG, "cannot create runtime dirs: " + e.message)
+        }
+    }
+
     @JvmStatic
     fun workspaceDir(ctx: Context): File {
         val w = File(homeDir(ctx), "workspace")
@@ -593,13 +608,7 @@ object LocalRuntime {
         env["OPENCODE_SERVER_PASSWORD"] = serverPassword(app)
         env["OPENCODE_SERVER_USERNAME"] = "opencode"
         env["OPENCODE_PASSWORD"] = serverPassword(app)
-        mkdirs(File(home, ".local/share"))
-        mkdirs(File(home, ".cache"))
-        mkdirs(File(home, ".local/state"))
-        // OpenCode 持久终端会把 service.json 写到 XDG_STATE_HOME/opencode/pty/<id>/；
-        // 父目录不存在时服务端直接 ENOENT 503，先在启动前铺好。
-        mkdirs(File(home, ".local/state/opencode/pty"))
-        mkdirs(File(home, ".run"))
+        ensureRuntimeDirs(app)
         return env
     }
 
