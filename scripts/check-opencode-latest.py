@@ -13,7 +13,8 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join(ROOT, "opencode.version")
-RELEASES_API = "https://api.github.com/repos/anomalyco/opencode/releases?per_page=100"
+LATEST_API = "https://api.github.com/repos/anomalyco/opencode/releases/latest"
+RELEASES_API = "https://api.github.com/repos/anomalyco/opencode/releases?per_page=30"
 
 
 def read_pinned():
@@ -32,6 +33,16 @@ def fetch_latest():
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    # Prefer the small /latest response; fall back to the list if it is not a stable X.Y.Z tag.
+    try:
+        req = urllib.request.Request(LATEST_API, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rel = json.load(resp)
+        tag = rel.get("tag_name", "")
+        if not rel.get("prerelease") and re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+            return tag.lstrip("v")
+    except Exception:
+        pass
     req = urllib.request.Request(RELEASES_API, headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         releases = json.load(resp)
