@@ -224,7 +224,8 @@ object LocalGit {
 
     fun commitDiff(dir: String, hash: String, file: String): String = exec(
         dir,
-        git(dir, "show --no-color -U3 ${quote(hash)} -- ${quote(file)}") + " | head -c 1000000",
+        // --format= 去掉 commit 头与提交说明，否则它们会被 diff 解析成第一行前的伪上下文。
+        git(dir, "show --no-color --format= -U3 ${quote(hash)} -- ${quote(file)}") + " | head -c 1000000",
         45_000,
     )
 

@@ -9,4 +9,5 @@
 - 运行时与构建：修复 aarch64 上 musl `accept`/`accept4(flags=0)` 走老号 `accept(202)` 被 Android seccomp 拒绝导致 Gradle/JVM 服务端 `Operation not permitted`；`android-build` 的 `build.sh` 增加 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 规避 JDK spawn helper 崩溃，实测 Gradle 构建恢复可用。
 - 界面：更小档马赛克卡片的图标与命中率改为顶部水平居中成组排列；思考详情/缩略图统一使用 MemoryFunction 图标并保持 icon 在「思考」标题前。
 - Git diff：行号精简为单列（新增/上下文用新行号、删除用旧行号），并收紧弹出层与补丁行左右内边距，给代码正文留更多宽度。
+- Git diff：提交详情使用 `git show --format=` 去掉 commit 头与提交说明，修复 diff 第 1 行前出现 6~7 行伪上下文/行号的问题；同时修复会话很长时底部卡片条被父宽度压缩导致不显示的问题（马赛克条改为不限宽布局）。
 - 发版前检查：版本号 1.0.1（versionCode 10001），`opencode.version` 为 2.7.0。
