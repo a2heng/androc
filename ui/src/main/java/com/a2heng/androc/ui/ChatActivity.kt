@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import com.a2heng.androc.ui.rememberAndrocUriHandler
 import com.a2heng.androc.ui.data.AppModelStore
 import com.a2heng.androc.ui.data.SessionInfo
 import com.a2heng.androc.ui.ui.ChatScreen
@@ -52,12 +55,16 @@ class ChatActivity : ComponentActivity() {
         model.openSession(session, force = true)
         setContent {
             OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
-                ChatScreen(
-                    model = model,
-                    session = model.current ?: session,
-                    standalone = true,
-                    onClose = { finish() },
-                )
+                // Markdown 里的 http(s) 链接统一走内置 BrowserActivity；缺少这个 provider
+                // 时 Compose 默认的 LocalUriHandler 会调用系统 ACTION_VIEW 跳到外部浏览器。
+                CompositionLocalProvider(LocalUriHandler provides rememberAndrocUriHandler()) {
+                    ChatScreen(
+                        model = model,
+                        session = model.current ?: session,
+                        standalone = true,
+                        onClose = { finish() },
+                    )
+                }
             }
         }
     }

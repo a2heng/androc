@@ -1,6 +1,6 @@
 ---
 name: Android Library Cache
-description: 解析、下载并复用 Gradle/Maven 依赖；构建提示 "Could not resolve" 或离线缺少某个库时使用。
+description: Resolve, download, and reuse Gradle/Maven dependencies when builds fail with "Could not resolve" or need offline libraries.
 ---
 
 # Android 库缓存
@@ -21,7 +21,7 @@ description: 解析、下载并复用 Gradle/Maven 依赖；构建提示 "Could 
 `gradle-deps.tar.zst` 解压进去（AGP 9.5.1 + 最小项目），所以离线构建直接可用：
 
 ```sh
-OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
+OC_BUILD_ONLINE=0 bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug
 ```
 
 只有缓存里没有的新依赖才需要联网构建一次补齐。
@@ -29,7 +29,7 @@ OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh 
 ## 单独预热
 
 ```sh
-bash ~/.config/opencode/skills/android-lib-cache/scripts/warm-gradle.sh . assembleDebug
+bash ~/.config/opencode-android/skills/android-lib-cache/scripts/warm-gradle.sh . assembleDebug
 ```
 
 `warm-gradle.sh` 用共享的 `GRADLE_USER_HOME` 跑一次真实构建；之后所有项目复用。
@@ -37,7 +37,7 @@ bash ~/.config/opencode/skills/android-lib-cache/scripts/warm-gradle.sh . assemb
 ## 清理
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/clean-caches.sh --builds
+bash ~/.config/opencode-android/skills/android-build/scripts/clean-caches.sh --builds
 ```
 
 只清项目里的 `build/` 和 `.gradle/`；依赖缓存用 `--all`。

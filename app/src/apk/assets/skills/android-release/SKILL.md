@@ -1,6 +1,6 @@
 ---
 name: Android Release
-description: 在手机上产出已签名的 release APK/AAB：keystore、签名配置、R8/minify、版本号、验证与校验和。当用户要求 release 构建或可发布的 APK 时使用。
+description: Produce signed Android release APK/AAB artifacts: keystore, signing config, R8/minify, versioning, verification, and checksums.
 ---
 
 # Android 发布构建
@@ -61,7 +61,7 @@ keyPassword=${KEY_PASS}
 ## 3. 构建并验证
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh . release
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . release
 ```
 
 然后：

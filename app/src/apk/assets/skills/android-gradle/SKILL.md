@@ -1,6 +1,6 @@
 ---
 name: Android Gradle
-description: 在手机上修复 Android Gradle 构建：AGP/Gradle 兼容性、SDK/build-tools、内存、守护进程、离线模式和常见报错。适用于配置或插件解析失败时。
+description: Fix Android Gradle builds on-device: AGP/Gradle compatibility, SDK/build-tools, memory, daemon, offline mode, and errors.
 ---
 
 # Android Gradle
@@ -53,7 +53,7 @@ org.gradle.offline=true
 ## 调试构建
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug
 ```
 
 需要更多细节时，用 `--stacktrace --info` 运行同样的 Gradle 命令（改一份

@@ -1,6 +1,7 @@
 package com.a2heng.androc
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 
 /**
@@ -13,6 +14,7 @@ import java.io.File
  */
 internal object SyscallShimRuntime {
     private const val LOADER = "libsyscall_shim.so"
+    private const val TAG = "SyscallShimRuntime"
 
     @JvmStatic
     fun loader(ctx: Context): File? {
@@ -64,7 +66,14 @@ internal object SyscallShimRuntime {
 
         val binds = LinkedHashSet<String>()
         fun bind(guest: String, host: String) {
-            binds.add("$guest:$host")
+            val hosts = LinkedHashSet<String>()
+            try { hosts.add(File(host).canonicalPath) } catch (_: Exception) {}
+            hosts.add(File(host).absolutePath)
+            for (h in hosts.toList()) {
+                if (h.startsWith("/data/data/")) hosts.add("/data/user/0/" + h.removePrefix("/data/data/"))
+                else if (h.startsWith("/data/user/0/")) hosts.add("/data/data/" + h.removePrefix("/data/user/0/"))
+            }
+            for (h in hosts) binds.add("$guest:$h")
         }
 
         val homePath = home.absolutePath
@@ -83,6 +92,17 @@ internal object SyscallShimRuntime {
         val resolv = File(etc, "resolv.conf")
         if (resolv.isFile) bind("/etc/resolv.conf", resolv.absolutePath)
 
+        // DSH-style host roots: bind the real host directories at the same paths
+        // (most-specific first, /data last). This makes every ancestor used by
+        // realpath()/lstat() exist on the host side and keeps host absolute paths
+        // working inside the container, instead of relying on per-path aliases.
+        for (root in listOf(
+            "/data/data", "/data/user", "/data",
+            "/storage/emulated/0", "/storage", "/sdcard",
+        )) {
+            if (File(root).isDirectory) bind(root, root)
+        }
+
         // Bind mount points must exist inside the rootfs as directories:
         // musl realpath() traverses parent components before resolving the
         // final path, otherwise the server's Location check fails with
@@ -94,7 +114,12 @@ internal object SyscallShimRuntime {
             val host = File(spec.substring(sep + 1))
             val dir = if (host.isDirectory) File(guest) else File(guest).parentFile
             val rel = dir?.path?.trimStart('/') ?: continue
-            if (rel.isNotEmpty()) File(rootfs, rel).mkdirs()
+            if (rel.isNotEmpty()) {
+                val stub = File(rootfs, rel)
+                if (!stub.mkdirs() && !stub.isDirectory) {
+                    Log.w(TAG, "cannot create bind mount point: $stub")
+                }
+            }
         }
 
         val cmd = ArrayList<String>()

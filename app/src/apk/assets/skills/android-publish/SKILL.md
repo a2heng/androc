@@ -1,6 +1,6 @@
 ---
 name: Android Publish
-description: 在手机上发布构建好的 Android 应用：GitHub Releases、F-Droid、直接分发 APK、签名、校验和与发布说明。当用户要求发布或分享 APK 时使用。
+description: Publish built Android apps via GitHub Releases, F-Droid, or direct APK distribution with signing, checksums, and notes.
 ---
 
 # Android 发布

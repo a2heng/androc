@@ -1,6 +1,6 @@
 ---
 name: Android Architecture
-description: 整洁地组织 Android 应用结构：MVVM/MVI、ViewModel、StateFlow、仓库层、导航和可选的依赖注入。适用于项目超出单个界面，或用户要求可维护的结构时。
+description: Organize Android app architecture with MVVM/MVI, ViewModel, StateFlow, repositories, navigation, and DI.
 ---
 
 # Android Architecture

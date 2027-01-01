@@ -58,9 +58,11 @@ class MobileFrontendActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // 内置浏览器的 MCP 服务（仅 127.0.0.1 + 随机 token，产品功能）。
         BrowserMcpServer.start(this)
-        // 临时调试接口：只允许 debug 构建，release 绝不能有监听。
-        if (BuildConfig.DEBUG) DebugApi.start(this)
-        if (BuildConfig.DEBUG) AutomationServer.start(this)
+        // 临时调试接口：源码只在 debug source set 里；release/localRelease 根本不编译。
+        if (BuildConfig.DEBUG) {
+            startDebugSurface("com.a2heng.androc.DebugApi")
+            startDebugSurface("com.a2heng.androc.AutomationServer")
+        }
         if ("mobile" != BuildConfig.UI_MODE) {
             // 兜底：旧的 WebView 前端。
             startActivity(Intent(this, MainActivity::class.java))
@@ -93,6 +95,15 @@ class MobileFrontendActivity : AppCompatActivity() {
         // 每次启动都先 ensure（已解压时立即返回）：保证不会在解压完成前
         // 自动恢复上次的本机连接。
         showPreparation()
+    }
+
+    /** 调试类只存在于 debug source set，main 里用反射调用，release 不会引用到类。 */
+    private fun startDebugSurface(className: String) {
+        runCatching {
+            Class.forName(className)
+                .getMethod("start", android.content.Context::class.java)
+                .invoke(null, this)
+        }.onFailure { Log.w("OpenCodeLocal", "debug surface $className unavailable: $it") }
     }
 
     private fun requestNotifPermission() {
@@ -350,7 +361,7 @@ class MobileFrontendActivity : AppCompatActivity() {
             // 文件浏览器和终端用真实文件系统：
             // "/" 是 Android 根，"~" 是 App 的 HOME。以前传的是软链 rootfs，
             // 但 v2 服务端不列 symlink，根目录显示为空。
-            // 本机 Git：直接在 proot 里跑 git，不走 OpenCode 的 location 缓存。
+            // 本机 Git：直接在 shim 沙箱里跑 git，不走 OpenCode 的 location 缓存。
             LocalGitHost.runner = { command, timeout ->
                 LocalRuntime.runInSandbox(this, command, timeout, 4_000_000)
             }

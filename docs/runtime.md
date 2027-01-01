@@ -1,7 +1,8 @@
 # 运行时、路径与内置包
 
-Androc 只有一个运行时：**proot + Alpine musl rootfs**。所有目录都在 App 私有目录内，
-`files/home` 就是 `$HOME`；proot 把 `$HOME` 按原绝对路径 bind 进 rootfs，宿主和沙箱里看到的是同一路径。
+Androc 只有一个运行时：**syscall-shim（`libsyscall_shim.so`，seccomp-BPF + SIGSYS）+ Alpine musl rootfs**。
+没有 proot、ptrace 或 namespace。所有目录都在 App 私有目录内，`files/home` 就是 `$HOME`；
+shim 把 `$HOME` 按原绝对路径 bind 进 rootfs，宿主和沙箱里看到的是同一路径。
 Android 工具链在同一个 rootfs 内通过 `/opt/androc/env.sh` 使用。
 
 ## 1. 三个发行版
@@ -28,7 +29,7 @@ Android 工具链在同一个 rootfs 内通过 `/opt/androc/env.sh` 使用。
 | `<files>/packs/<id>/<ver>/` | 兼容旧安装的目录包 |
 | `<files>/logs/androc.log` | 应用与运行时日志，512 KB 轮转；`native-runtime.log` 为原生运行时日志 |
 | `<files>/lib/` | loader 库目录 |
-| `cache/tmp`、`cache/tmp/proot` | `TMPDIR` / `PROOT_TMP_DIR` |
+| `cache/tmp` | `TMPDIR`（缓存目录，可丢） |
 
 `$HOME` 布局：
 
@@ -55,16 +56,27 @@ Android 工具链在同一个 rootfs 内通过 `/opt/androc/env.sh` 使用。
 | 4 | `<files>/runtime-core/rootfs` | oc/apk 内置 runtime |
 | 5 | `<files>/packs/runtime-core/<ver>/rootfs` | 兼容旧包 |
 
-### proot 挂载与环境
+### syscall-shim 挂载与环境
+
+`SyscallShimRuntime.command` 按“更具体优先、根最后”的顺序生成 `-m guest:host` 绑定：
 
 | 沙箱路径 | 宿主路径 |
 |---|---|
 | `/` | rootfs |
-| `$HOME` | `$HOME`（绝对路径保持一致） |
-| `/opt/androc/lib` | `nativeLibraryDir` |
-| `/dev` `/proc` `/sys` `/system` | 同名 |
-| `/etc/hosts` | `$HOME/.oc-etc/hosts` |
-| `/etc/resolv.conf` | `$HOME/.oc-etc/resolv.conf` |
+| `$HOME` | `$HOME`（绝对路径保持一致，并同时提供 `/data/data` ↔ `/data/user/0` 别名） |
+| `/opt/androc/lib` | `nativeLibraryDir`（shim loader + opencode + 依赖库） |
+| `/opt/androc/bin` | 运行时工具目录（如与 `nativeLibraryDir` 不同） |
+| `/system` | 同名（只读工具偶尔需要） |
+| `/etc/hosts`、`/etc/resolv.conf` | `$HOME/.oc-etc/hosts`、`$HOME/.oc-etc/resolv.conf` |
+| `/data/data`、`/data/user`、`/data` | 同名宿主目录（DSH 风格，保证 `realpath`/`lstat` 祖先存在） |
+| `/storage/emulated/0`、`/storage`、`/sdcard` | 同名宿主目录 |
+
+挂载点目录会在 rootfs 内预先 `mkdirs`（文件绑定则建父目录），否则 musl `realpath()` 逐段 `lstat`
+会因为父级不存在把 `$HOME` 判成 `Location not found`。`/dev`、`/proc`、`/sys` 在 Android 上
+由系统提供或按需透传，shim 只翻译路径相关 syscall，其余 syscall 原生执行。
+
+`openat2`、`readlinkat` 等路径 syscall 也做 guest↔host 双向映射；在 rootfs 内无法解析的
+绝对路径可按 DSH 方式回落到宿主根路径。
 
 `PATH` 包含 `/opt/android-sdk/*`、`/opt/gradle/gradle-9.9.1/bin` 和常规系统路径；
 `JAVA_HOME=/usr/lib/jvm/java-21-openjdk`，`ANDROID_HOME=/opt/android-sdk`；
@@ -79,7 +91,8 @@ debug 调试 API `127.0.0.1:42010`（均见 [`development.md`](development.md)�
 1. 清理遗留 git/缓存/半成品 rootfs；
 2. 建 `$HOME` 目录与配置；
 3. 写 `opencode.jsonc`、`opencode-android/opencode.json`、skills、hosts/resolv；
-4. 用 proot 启动 `opencode serve --hostname 127.0.0.1 --port <SERVER_PORT>`。
+4. 用 `libsyscall_shim.so -m guest:host ... <rootfs> <interp>` 启动 guest 程序
+   `opencode serve --hostname 127.0.0.1 --port <SERVER_PORT>`；没有 proot 回退分支。
 
 ## 3. 内置组件与包
 
@@ -108,8 +121,9 @@ debug 调试 API `127.0.0.1:42010`（均见 [`development.md`](development.md)�
 - **小文件直接 assets**：小型配置、文本、脚本、`*.so`（放 `jniLibs/`）不额外压缩。
 - **顶层结构固定**：runtime 顶层 `rootfs/...`；android 顶层 `skills/` + `rootfs/...`；解压必须做
   canonical path 检查，拒绝绝对路径/`..`/设备文件。
-- **版本固定**：`opencode.version`、`runtime-pack.version` + `.sha256`、`android-pack.version` +
-  `.sha256`、`packs/android/manifest.json`、`packs/runtime/manifest.json`；仓库不提交大产物。
+- **版本固定**：`toolpacks.version` + `toolpacks.sha256`（CI/release 引用的统一预构建资产 release，含 opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta）、
+  `opencode.version`、`runtime-pack.version` + `.sha256`、`android-pack.version` + `.sha256`、
+  `packs/android/manifest.json`、`packs/runtime/manifest.json`；仓库不提交大产物。
 - 本地构建用 `scripts/build-*-pack.py`（ARM64 Alpine chroot），CI/其他机器用 `fetch-*.py` 下载校验，
   `scripts/publish-packs.sh` 发布到 release；命令见 [`development.md`](development.md)。
 
@@ -133,12 +147,14 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 已知限制：
 
 - 4 KB 页设备已验证；16 KB 页设备需要重新确认内置 ELF 对齐（CI 保留 `check-16kb.py` 静检）。
+- 当前 syscall-shim 沙箱实测（调试 API `/shell`）：Python/C/C++/CMake/Ninja/Make/Git/ssh/Node/npm/git-lfs/rg/fd/jq/yq/zip/tar/xz/zstd/rsync/openssl/curl/wget/adb/aapt2/apksigner 正常；`java`/`javac`/`jar`/`gradle -v` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`；Gradle 实际构建无法启动子 Java 守护进程（`Could not start .../java`），属于当前运行时环境限制。`/etc/passwd` 的 guest uid 条目由 `ensureGuestUser` 维护（已修复 Kotlin `split` 限制 bug 与 shim `readlinkat`/`getcwd` NUL 问题）。
+- Node/JS 脚本不要作为工具链必需依赖（改用 Python）；遇到上述已知限制不要反复重试或改系统文件。
 - Android 包首次安装耗时取决于网络与存储写入速度。
-- proot 的 `/etc/resolv.conf` 优先当前网络 DNS，再追加 `223.5.5.5` / `119.29.29.29` 兜底
+- `/etc/resolv.conf` 优先当前网络 DNS，再追加 `223.5.5.5` / `119.29.29.29` 兜底
   （`options timeout:1 attempts:1`），不写死 `1.1.1.1` / `8.8.8.8`。
 - 每次启动幂等写入手机场景全局提示词到 `~/.config/opencode-android/AGENTS.md` 和
   `~/.config/opencode/AGENTS.md`（`<!-- androc-mobile:start/end -->` 标记块，保留用户内容）。
-- proot 内 HTTP(S) 走 `LocalNetworkProxy`（`LocalRuntime.buildEnv` 注入 `HTTP(S)_PROXY`），
+- 沙箱内 HTTP(S) 走 `LocalNetworkProxy`（`LocalRuntime.buildEnv` 注入 `HTTP(S)_PROXY`），
   域名由 App 进程用 Android netd 解析；`/etc/hosts` 只固定 `opencode.ai` 和 `models.opencode.ai`。
 
 ## 4. 存储边界
@@ -147,7 +163,7 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 
 | 方案 | 典型路径 | 权限 | 能直接 exec | 卸载保留 | 适合 |
 |---|---|---|---|---|---|
-| 内部私有 | `/data/data/<pkg>/files` | 无 | 仅 `nativeLibraryDir`；其余经 proot | 否 | `$HOME`、runtime、packs |
+| 内部私有 | `/data/data/<pkg>/files` | 无 | 仅 `nativeLibraryDir`；其余经 shim | 否 | `$HOME`、runtime、packs |
 | 外部私有 | `/sdcard/Android/data/<pkg>/files` | 无 | 否 | 否 | 大文件缓存、日志中转 |
 | SAF 目录树 | 用户选目录 | 用户授权 + persistable | 否 | 是 | 项目导入/导出 |
 | MediaStore | `Downloads/`、`Documents/` | 按集合 | 否 | 是 | 导出 APK/图片/日志 |
@@ -156,13 +172,14 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 
 - 共享存储通常 `noexec`，SELinux 也不允许从 `/sdcard` 执行 ELF；还缺完整 POSIX 权限、symlink 语义。
 - 当前 manifest 未申请 `MANAGE_EXTERNAL_STORAGE`；workspace 默认在私有 `$HOME/workspace`。
-- 任何外部文件先复制到私有目录，再交给 proot/构建；导出用 SAF/MediaStore。
+- 任何外部文件先复制到私有目录，再交给 shim/构建；导出用 SAF/MediaStore。
+- 文件页支持手机文件上传（SAF 选择后写入当前本地/远端目录）和下载；工具栏保持单行图标。
 
 ## 5. 组件状态与管理入口
 
 | 能力 | 就绪判定 | 版本 | 入口 |
 |---|---|---|---|
-| UI / proot | 随 APK | `versionName` | App 本体 |
+| UI / syscall-shim | 随 APK | `versionName` | App 本体 |
 | OpenCode（oc/apk） | `RuntimeAssets.rootfs(ctx) != null` 或可解压 | `BuildConfig.OPENCODE_VERSION` | 登录页“本机”启动并登录 |
 | Android 工具链（apk） | `AndroidAssets.rootfs(ctx) != null`，含 skills | `builtin`（`PACK_VERSION`） | 设置页只显示服务端扩展/技能列表；工具链通过文件/终端使用 |
 
@@ -170,9 +187,11 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 
 | 责任 | 文件 |
 |---|---|
-| rootfs 定位与 proot 命令 | `app/src/main/java/com/a2heng/androc/MuslRootfs.kt` |
+| rootfs 定位 | `app/src/main/java/com/a2heng/androc/MuslRootfs.kt` |
+| shim loader bind/argv | `app/src/main/java/com/a2heng/androc/SyscallShimRuntime.kt` |
+| 原生 shim 源码 | `third_party/linux-syscall-shim/syscall_shim.c`、`scripts/build-syscall-shim.sh` |
 | runtime 解压 / oc-tools | `app/src/main/java/com/a2heng/androc/RuntimeAssets.kt` |
 | Android pack / sdk-meta / skills | `app/src/main/java/com/a2heng/androc/AndroidAssets.kt` |
-| 本机启动、bind、终端、密码 | `app/src/main/java/com/a2heng/androc/LocalRuntime.kt`、`LocalServerService.kt` |
+| 本机启动、环境、终端、密码 | `app/src/main/java/com/a2heng/androc/LocalRuntime.kt`、`LocalServerService.kt` |
 | Gradle 离线缓存 | `app/src/main/java/com/a2heng/androc/GradleSeed.kt` |
 | 原生 musl 启动器（兼容路径） | `app/src/main/java/com/a2heng/androc/NativeRuntime.kt` |

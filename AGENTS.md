@@ -1,6 +1,6 @@
 # Androc 仓库规则
 
-**设计信条：** 复杂度由机制承担，用户/代理保持透明。只有一个运行时（proot + musl），
+**设计信条：** 复杂度由机制承担，用户/代理保持透明。只有一个运行时（syscall-shim + Alpine musl rootfs），
 每样东西只有一个权威路径，任何失败都能自愈或续跑。如果某个改动让用户必须了解
 内部细节，它大概率是错的。
 
@@ -20,8 +20,8 @@
 ## 准则
 
 1. **先读文档：** 按任务读上方索引里的对应文档，不要只凭记忆改行为；行为改动同步更新对应文档。
-2. **运行时只有一套：** proot + Alpine musl rootfs。Android 工具在同一个
-   rootfs 里通过 `/opt/androc/env.sh` 使用。
+2. **运行时只有一套：** syscall-shim（`libsyscall_shim.so`，seccomp-BPF + SIGSYS，无 ptrace/namespace/proot）+ Alpine musl rootfs。Android 工具在同一个 rootfs 里通过 `/opt/androc/env.sh` 使用。
+   没有 proot 回退，也没有 `libproot*.so`。
 3. **rootfs 优先级唯一：** `files/packs/android/builtin/rootfs` →
    `files/packs/android/<ver>/rootfs` → `files/runtime/<ver>/rootfs` →
    `files/runtime-core/rootfs` → `files/packs/runtime-core/<ver>/rootfs`。
@@ -56,19 +56,20 @@
    ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
    ```
 
-   需要运行时资产时才执行 `fetch-opencode.py` / `fetch-runtime.py` / `fetch-android-pack.py`；
-   版本固定文件：`opencode.version`、`android-pack.version`、`android-pack.sha256`。
+   需要运行时资产时执行 `python3 scripts/fetch-toolpacks.py`（统一按 `toolpacks.version` + `toolpacks.sha256` 拉取预构建 opencode 本体与各 pack）；
+   工具/环境变化时先跑 arm64 `packs.yml` 重建并更新 `toolpacks.version/sha256`。
 
 6.1 **全量端侧资产走手动 arm64 workflow：** GitHub Actions 里的
    `Tool Packs (arm64, manual)` 在原生 arm64 runner 上构建 runtime rootfs、
    android pack、oc-tools、gradle-deps、sdk-meta 和 opencode，并发布到
-   `toolpacks-*` Release。工具/环境变化用它重新出包，不因此重发两个 base pack；
-   验证看 workflow 的构建日志（包大小、条目数、工具清单），不要下载大包再验。
+   `toolpacks-<toolpacks.version>` Release。工具/环境变化用它重新出包并更新
+   `toolpacks.version/sha256`；验证看 workflow 的构建日志（包大小、条目数、工具清单），
+   不要下载大包再验。CI/release 只 fetch 预构建结果，**禁止编译时重建这些 pack**。
 
-6.2 **升级 opencode 版本号只改一个文件：** 只把 `opencode.version` 改成目标版本号即可，
-   不要在本地下 `scripts/fetch-opencode.py` / 下载 arm64 二进制，也不要为了版本号去
-   fetch/checkout 子模块；CI 在构建/发版时会按 `opencode.version` 自动下载对应运行时。
-   只有确实需要查阅上游协议/源码时才按需更新 `reference/opencode`，它不是版本升级的必要步骤。
+6.2 **升级 opencode 版本：** 先改 `opencode.version`，再跑 arm64 `packs.yml` 产出新的
+   toolpacks（含 opencode 本体），更新 `toolpacks.version/sha256`；平时构建/发版只按
+   `toolpacks.version` + `toolpacks.sha256` 拉取预构建资产，不要在本地下大二进制。
+   只有确实需要查阅上游协议/源码时才按需更新 `reference/opencode`。
 
 7. **发版前：** `check-opencode-latest.py --strict` 通过，`opencode.version` 是最新
    上游版本，ui/oc/apk 三个 APK 都能装能启动。
@@ -85,16 +86,19 @@
     `ci`、`chore`、`revert`。`scope` 只用：`ui`、`app`、`server`、`shim`、
     `toolbox`、`plugin`、`skill`、`model`、`conn`、`chat`、`fs`、`build`、
     `release`（可省略）。
-13. **临时调试接口只允许 debug 构建，release 必须没有监听。** 开发期可以用 App 内的
-    loopback 调试服务（`DebugApi`，`127.0.0.1:42010` + `adb forward`）查 `/state`、
-    `/git`、`/shell`；它只用来让 agent 在不看截图的情况下看状态。规则：
-    - 启动必须包在 `if (BuildConfig.DEBUG)` 里；禁止监听 `0.0.0.0`，禁止暴露密码。
-    - 发版前检查 release 里没有它：`app/build/outputs/mapping/ocRelease/usage.txt`
-      中 `com.a2heng.androc.DebugApi` 必须出现在「removed」列表，且
-      `curl 127.0.0.1:42010/health` 连不上。
-    - 开发结束后删除：`app/src/main/java/com/a2heng/androc/DebugApi.kt`、
-      `ui/src/main/java/com/a2heng/androc/ui/data/DebugState.kt`、
-      `MobileFrontendActivity` 的 `DebugApi.start`、`AppModel` 的 `DebugState.attach`、
-      `scripts/oc-debug.sh` 以及 `docs/development.md` 的调试 API 段落。
-    - 这类接口是临时脚手架，不是产品功能；不要为了调试把用户内容接口带进 release。
+13. **调试接口只存在于 debug source set，release/localRelease 必须完全没有。**
+    `DebugApi`（`127.0.0.1:42010` + `adb forward`）和 `AutomationServer` 在
+    `app/src/debug/java/`，`DebugState` 在 `ui/src/debug/java/`；只有 debug variant
+    会编译它们。它让整个应用对调试 API 透明：`/state`（完整当前会话/消息/parts/文件/Git）、
+    `/sessions`（全量会话）、`/sessions/<id>/messages`（完整对话）、`/conversations`、
+    `/view`（View 树）、`/screenshot`（应用自身 View 截图 PNG）、`/api/...`（带凭据转发到当前
+    opencode 后端）、`/git`、`/shell`。规则：
+    - 保持 `DebugApi`/`DebugState`/`AutomationServer` 只在 debug source set；main 里只能通过
+      `if (BuildConfig.DEBUG)` 反射启动，不能让 release 编译或直接引用这些类。
+    - 禁止监听 `0.0.0.0`，禁止暴露密码；只绑定 `127.0.0.1`。
+    - 发版前检查 `app/build/outputs/mapping/*Release*/usage.txt` 没有 DebugApi/DebugState，
+      release/localRelease APK 里搜不到 `debug-api`/`42010`/`DebugApi` 类，且
+      `curl 127.0.0.1:42010/health` 连不上。localRelease 是 release 变体：不能有调试接口。
+    - 不要再用 adb 截屏看应用（用户会占用手机）；用 `/view`、`/screenshot`、`/state`
+      或 `scripts/render-miuix-icons.py` 渲染图标。
 14. **命名直白，路径即提示词：** 文件名、目录、脚本、二进制、类和环境变量都要一眼说明用途，禁止黑话、缩写、来源代号（例如 `ikernel`、`dsh_alpine`）；路径和内容要互相印证。改动组件行为时同步修改路径、内容和文档/skills，保持双保险一致。

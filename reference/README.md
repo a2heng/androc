@@ -34,5 +34,5 @@ Our own code is MIT (see `LICENSE`). GPL projects are kept **only** as
 submodules under `reference/`. If you need an idea from a GPL project,
 re-implement it from the documented behavior, not by copying source.
 
-Prebuilt binaries that are bundled into the APK (Termux packages, proot, JDK,
+Prebuilt binaries that are bundled into the APK (Alpine packages, linux syscall shim, JDK,
 etc.) have their own licenses; see `THIRD_PARTY_LICENSES.md`.

@@ -2,9 +2,9 @@
 # Install and launch an APK, then print the first log lines for its package.
 # Usage: install-run.sh <apk> <package> [activity]
 set -eu
-# Everything runs inside proot; no wrapper/re-exec is needed.
+# Everything runs inside the syscall-shim sandbox; no wrapper/re-exec is needed.
 : "${HOME:?HOME is not set}"
-: "${OC_ENGINE:=proot}"
+: "${OC_ENGINE:=syscall-shim}"
 APK="${1:?usage: install-run.sh <apk> <package> [activity]}"
 PKG="${2:?usage: install-run.sh <apk> <package> [activity]}"
 ACT="${3:-}"

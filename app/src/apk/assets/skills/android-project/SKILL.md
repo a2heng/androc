@@ -1,6 +1,6 @@
 ---
 name: Android Project
-description: 在这台手机上创建或修复 Android Gradle 项目：模块、AGP/Gradle 版本、manifest、包名和首次构建。适用于新建应用或项目结构损坏时。
+description: Create or repair an Android Gradle project on-device: modules, AGP/Gradle versions, manifest, package name, and first build.
 ---
 
 # Android Project
@@ -95,7 +95,7 @@ android {
 
 1. 创建上面的目录和文件。
 2. 用 `android-build` 技能构建：
-   `bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug`
+   `bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug`
 3. 如果 Gradle 需要的依赖不在缓存里，用 `android-lib-cache`（`warm-gradle.sh`），
    让下载结果可以被所有项目复用。使用移动数据前先询问用户。
 4. 用 `android-install` 或 `android-debug` 技能安装。

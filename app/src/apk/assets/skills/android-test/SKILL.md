@@ -1,6 +1,6 @@
 ---
 name: Android Test
-description: 编写并运行 Android 单元测试与真机仪器化/UI 测试。适用于用户要求测试、覆盖率，或在手机上验证某个界面/流程时。
+description: Write and run Android unit tests and on-device instrumentation/UI tests, including coverage and flows.
 ---
 
 # Android Test
@@ -10,7 +10,7 @@ description: 编写并运行 Android 单元测试与真机仪器化/UI 测试。
 测试放在 `app/src/test/java/...`，运行：
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug testDebugUnitTest
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug testDebugUnitTest
 ```
 
 JUnit 4 通常已可直接解析；如果不行，添加：
@@ -26,7 +26,7 @@ testImplementation 'junit:junit:4.13.2'
 测试放在 `app/src/androidTest/java/...`，运行：
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug connectedDebugAndroidTest
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug connectedDebugAndroidTest
 ```
 
 这需要已连接的 adb 设备。在这台手机上，用 `android-debug`

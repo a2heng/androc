@@ -55,7 +55,7 @@ echo "[3/5] install: $PACKAGES"
 echo "[4/5] diff"
 mkdir -p "$WORK/new/rootfs/opt/androc"
 cat > "$WORK/new/rootfs/opt/androc/env.sh" <<'EOS'
-# Androc OC 运行时统一环境（Alpine musl / proot）
+# Androc OC 运行时统一环境（Alpine musl / syscall-shim）
 # 基础工具全部在标准路径下；不要在这里加入 Android SDK/JDK。
 export PATH=/opt/androc/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PAGER=less

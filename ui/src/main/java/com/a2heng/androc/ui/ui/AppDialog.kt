@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
@@ -73,8 +76,11 @@ fun AppDialog(
     }
     // 横屏/矮窗口：把外边距和内边距收一收，内容超高时滚动，保证底部按钮始终可见。
     val screenH = LocalConfiguration.current.screenHeightDp.dp
-    val short = screenH < 600.dp
-    val contentMax = minOf(maxContentHeight, (screenH * 0.62f).coerceAtLeast(140.dp))
+    val density = LocalDensity.current
+    val imeDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val usableH = (screenH - imeDp).coerceAtLeast(240.dp)
+    val short = usableH < 600.dp
+    val contentMax = minOf(maxContentHeight, (usableH * 0.58f).coerceAtLeast(120.dp))
     top.yukonga.miuix.kmp.overlay.OverlayDialog(
         show = true,
         onDismissRequest = onDismissRequest,

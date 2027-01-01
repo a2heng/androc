@@ -210,6 +210,35 @@ fun ChatScreen(
         dismissKeyboard()
         selectedDetail = DetailCardRef.Tool(tool.toolID)
     }
+    val cardTile: @Composable (DetailCardRef, Boolean, () -> Unit) -> Unit = { ref, selected, onClick ->
+        when (ref) {
+            is DetailCardRef.Tool -> {
+                val tool = resolveTool(model.messages, ref.toolID) { model.displayMessage(it) }?.second
+                DeckMosaicTile(
+                    icon = tool?.let { toolIcon(it.name) } ?: MiuixIcons.Symbol.Info,
+                    tint = when (tool?.status) {
+                        "error", "failed" -> MiuixTheme.colorScheme.error
+                        "running" -> MiuixTheme.colorScheme.primary
+                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    selected = selected,
+                    onClick = onClick,
+                )
+            }
+            is DetailCardRef.Reasoning -> DeckMosaicTile(
+                icon = cardIcon("思考"),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                selected = selected,
+                onClick = onClick,
+            )
+            is DetailCardRef.Note -> DeckMosaicTile(
+                icon = cardIcon(ref.title),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                selected = selected,
+                onClick = onClick,
+            )
+        }
+    }
     // 文本里的路径/媒体链接：文件夹 → 文件页对应目录；文件 → 统一预览 Activity。
     // 支持 file://、~/、绝对路径，以及相对当前会话目录的路径。
     val openPath: (String) -> Unit = { raw ->
@@ -804,10 +833,11 @@ fun ChatScreen(
                             buildRuns(model.messages.asReversed())
                         }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val columns = capsuleColumns(
-                            model.detailLevel,
-                            if (simWidth > 0f) simWidth.dp else maxWidth,
-                        )
+                        // LazyColumn 的 contentPadding 左右各 12dp 会吃掉可用宽度；
+                        // 这里先扣掉，保证扁平化行与 PartsMasonry 内层算出的列数一致，
+                        // 不会出现同一页有的行 7 列、有的行 6 列（卡片一大一小）。
+                        val listWidth = (if (simWidth > 0f) simWidth.dp else maxWidth) - 24.dp
+                        val columns = capsuleColumns(model.detailLevel, listWidth)
                         val liveKey = remember(runs, model.liveAssistantId, model.sending) {
                             liveRunKey(runs, model.liveAssistantId)
                                 ?: if (model.sending) {
@@ -1009,11 +1039,29 @@ fun ChatScreen(
 
     // 后台 shell 悬浮球 + 展开卡片：放在 Scaffold 外面，和详情卡共用 DetailOverlay。
     if (runningShells.isNotEmpty()) {
+        val shellToolID = runningShells.firstOrNull()?.let { sh ->
+            model.messages.asReversed().asSequence()
+                .flatMap { it.parts.asSequence() }
+                .filterIsInstance<Part.Tool>()
+                .firstOrNull { it.shellID == sh.id }?.toolID
+        }
+        val shellIndex = detailCards.indexOfFirst { it is DetailCardRef.Tool && it.toolID == shellToolID }
+            .coerceAtLeast(0)
         FloatingShells(
             model = model,
             sessionID = session.id,
             expanded = shellsExpanded,
             onExpandedChange = { shellsExpanded = it },
+            footer = if (detailCards.isEmpty()) null else {
+                {
+                    DetailMosaicStrip(
+                        cards = detailCards,
+                        selectedIndex = shellIndex,
+                        onSelect = { shellsExpanded = false; selectedDetail = it },
+                        tile = cardTile,
+                    )
+                }
+            },
         )
     }
 
@@ -1022,6 +1070,16 @@ fun ChatScreen(
         expanded = goalExpanded,
         onExpandedChange = { goalExpanded = it },
         onCommand = { action -> model.goalControl(action) },
+        footer = if (detailCards.isEmpty()) null else {
+            {
+                DetailMosaicStrip(
+                    cards = detailCards,
+                    selectedIndex = 0,
+                    onSelect = { goalExpanded = false; selectedDetail = it },
+                    tile = cardTile,
+                )
+            }
+        },
     )
 
     if (pickModel) {
@@ -1160,35 +1218,7 @@ fun ChatScreen(
             selected = selectedDetail,
             onSelect = { selectedDetail = it },
             wide = wide,
-            tile = { ref, selected, onClick ->
-                when (ref) {
-                    is DetailCardRef.Tool -> {
-                        val tool = resolveTool(model.messages, ref.toolID) { model.displayMessage(it) }?.second
-                        DeckMosaicTile(
-                            icon = tool?.let { toolIcon(it.name) } ?: MiuixIcons.Symbol.Info,
-                            tint = when (tool?.status) {
-                                "error", "failed" -> MiuixTheme.colorScheme.error
-                                "running" -> MiuixTheme.colorScheme.primary
-                                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            selected = selected,
-                            onClick = onClick,
-                        )
-                    }
-                    is DetailCardRef.Reasoning -> DeckMosaicTile(
-                        icon = cardIcon("思考"),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        selected = selected,
-                        onClick = onClick,
-                    )
-                    is DetailCardRef.Note -> DeckMosaicTile(
-                        icon = cardIcon(ref.title),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        selected = selected,
-                        onClick = onClick,
-                    )
-                }
-            },
+            tile = cardTile,
         ) { ref, close ->
             when (ref) {
                 is DetailCardRef.Tool -> {

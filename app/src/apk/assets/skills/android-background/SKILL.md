@@ -1,6 +1,6 @@
 ---
 name: Android Background
-description: 在 Android 上正确地执行后台工作：WorkManager、前台服务、闹钟、唤醒锁以及电池/Doze 限制。用于同步、上传、长时间构建或通知。
+description: Run Android background work correctly with WorkManager, foreground services, alarms, wake locks, and Doze limits.
 ---
 
 # Android 后台任务

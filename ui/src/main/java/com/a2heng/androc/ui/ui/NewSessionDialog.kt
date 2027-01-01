@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2heng.androc.ui.data.AppModel
@@ -53,10 +56,10 @@ import com.a2heng.androc.ui.data.FsEntry
  * 目录来自 /api/fs/list：entry.path 是相对**当前 location** 的，所以拼绝对
  * 路径时要用当前 path（不是固定的根）。
  *
- * `HOME` 和 `项目区` 指向我们自己的规范位置：
- * - `HOME`  = 服务端 HOME（GET /api/location）；
- * - `项目区` = HOME/workspace。真正的 Android 根目录既不能当项目，
- *   还会让整个选择器卡住，所以不在这里暴露。
+ * 本地与远端分开：
+ * - 本地：胶囊只有「workspace」+ 已有会话目录，默认目录是 `workspace`；
+ * - 远端（局域网 / Linux / Windows）：胶囊是「~」+ 已有会话目录，默认目录是远端 HOME。
+ *   已出现过对应目录时不再重复加固定胶囊。
  *
  * 根节点固定为真实 `/`，不随服务端返回的 location 变化；两个胶囊负责跳到
  * 规范位置，「上一级」不会被重置。
@@ -68,13 +71,23 @@ fun NewSessionDialog(
     onCreate: (String?) -> Unit,
     onCreateScratch: (() -> Unit)? = null,
 ) {
-    LaunchedEffect(Unit) { model.loadFeatureFlags() }
+    val local = model.isLocalServer()
+    LaunchedEffect(Unit) {
+        model.loadFeatureFlags()
+        if (!local) model.ensureFilesHome()
+    }
     val canScratch = onCreateScratch != null && model.featureFlags["no_project"] == true
-    val home = model.homeDir.trimEnd('/')
-    val initial = model.expandSessionDir(model.current?.directory)
+    val home = (if (local) model.homeDir else model.filesHome.ifBlank { model.homeDir }).trimEnd('/')
+    val workspace = model.sessionRoot().trimEnd('/')
+    // 第二个胶囊：本地 Workspace，远端 ~（远端真实 HOME）。
+    val secondDir = (if (local) workspace else home).trimEnd('/')
+    // 没有当前/历史会话时的默认目录：本地 workspace，远端 HOME。
+    val defaultDir = secondDir.ifBlank { home }
+    val currentSessionDir = model.expandSessionDir(model.current?.directory)
         ?: model.expandSessionDir(model.sessions.firstOrNull()?.directory)
-        ?: home
-    var path by remember { mutableStateOf(initial) }
+        ?: ""
+    val initial = currentSessionDir.ifBlank { defaultDir }
+    var path by remember(local, home, workspace, currentSessionDir) { mutableStateOf(initial) }
     var dirs by remember { mutableStateOf<List<FsEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -91,7 +104,7 @@ fun NewSessionDialog(
             val (location, list) = model.browseDirs(requested.ifBlank { null })
             // 快速点按/切目录时，旧请求可能晚到：只认最后一次。
             if (path != requested) return@LaunchedEffect
-            if (path.isBlank()) path = home.ifBlank { location }
+            if (path.isBlank()) path = defaultDir.ifBlank { location }
             dirs = list.filter { it.isDir && !it.name.startsWith(".") }
                 .sortedBy { it.name.lowercase() }
         } catch (e: Exception) {
@@ -109,13 +122,16 @@ fun NewSessionDialog(
     val baseRoot = "/"
     val upTarget = sessionParentDir(path, baseRoot)
     val screenH = LocalConfiguration.current.screenHeightDp.dp
-    // 横竖屏同一套上下结构；横屏可用高度只有竖屏的一半左右，列表按屏幕收缩、
-    // 目录行行距压紧。按钮和「新建文件夹」合并到同一行，省出一整行高度。
+    val density = LocalDensity.current
+    val imeDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val usableH = (screenH - imeDp).coerceAtLeast(260.dp)
+    // 横竖屏同一套上下结构；横屏和弹出键盘时按可用高度收缩列表，
+    // 始终给标题与底部按钮/新建文件夹输入行留出空间。
     val landscape = screenH < 500.dp
     val listHeight = if (landscape) {
-        (screenH * 0.38f).coerceIn(110.dp, 220.dp)
+        (usableH * 0.38f).coerceIn(96.dp, 220.dp)
     } else {
-        360.dp
+        (usableH - 220.dp).coerceIn(96.dp, 360.dp)
     }
     val recents = remember(model.sessions, home) {
         model.sessions.mapNotNull { model.expandSessionDir(it.directory) }
@@ -185,17 +201,24 @@ fun NewSessionDialog(
                         .padding(vertical = if (landscape) 0.dp else 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val recentClean = recents.map { it.trimEnd('/') }.filter { it.isNotBlank() }.distinct()
+                    val currentDir = currentSessionDir.trimEnd('/')
+                    val fixedLabel = if (local) "workspace" else "~"
+                    val chips = LinkedHashMap<String, String>()
+                    // 第一个固定是「当前任务」目录；本地第二个是 workspace，远端第二个是 ~。
+                    // 同一个目录只出现一次，已有当前任务/历史目录时不再重复固定胶囊。
+                    if (currentDir.isNotBlank()) chips.putIfAbsent(currentDir, "当前任务")
+                    if (secondDir.isNotBlank() && secondDir !in chips) {
+                        chips[secondDir] = fixedLabel
+                    }
+                    recentClean.forEach { dir ->
+                        if (dir !in chips) chips[dir] = shortDir(dir, home)
+                    }
+                    chips.forEach { (dir, label) ->
+                        SessionChip(label, path.trimEnd('/') == dir) { path = dir }
+                    }
                     if (canScratch) {
                         SessionChip("临时（无项目）", false) { onCreateScratch?.invoke() }
-                    }
-                    SessionChip("HOME", path.trimEnd('/') == home) {
-                        if (home.isNotBlank()) path = home
-                    }
-                    recents.forEach { dir ->
-                        SessionChip(
-                            shortDir(dir, model.homeDir),
-                            path.trimEnd('/') == dir.trimEnd('/'),
-                        ) { path = dir }
                     }
                 }
                 top.yukonga.miuix.kmp.basic.HorizontalDivider()

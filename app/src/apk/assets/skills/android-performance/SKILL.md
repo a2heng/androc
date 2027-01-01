@@ -1,6 +1,6 @@
 ---
 name: Android Performance
-description: 在手机上测量并改善 Android 应用性能：启动时间、卡顿、内存、基线配置文件、R8 与主线程工作。应用感觉变慢或用户要求优化时使用。
+description: Measure and improve Android app performance: startup, jank, memory, baseline profiles, R8, and main-thread work.
 ---
 
 # Android 性能
@@ -12,7 +12,7 @@ adb shell am force-stop com.example.app
 adb shell am start -W -n com.example.app/.MainActivity
 ```
 
-`auto` 在 proot 内运行 adb（以及变量/复合命令行）；无需包装脚本。
+直接运行 adb（以及变量/复合命令行）；整个 shell 已在 syscall-shim 沙箱内，无需包装脚本。
 
 `TotalTime`/`WaitTime` 就是启动耗时。运行 3 次，报告中位数，
 而不是最好的一次。

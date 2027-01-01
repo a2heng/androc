@@ -14,6 +14,6 @@ reproduction. Never include real API keys or tokens.
 - the offline toolbox/toolchain provisioning
 - the local opencode server pairing/auth flow
 
-Third-party components (opencode, Termux packages, proot, JDK, Android SDK)
+Third-party components (opencode, Alpine/musl, linux-syscall-shim, JDK, Android SDK)
 should be reported to their respective upstream projects when the issue is in
 those components.

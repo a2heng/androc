@@ -91,7 +91,7 @@ curl $AUTH -X POST $BASE/api/session -H 'Content-Type: application/json' -d '{}'
 - **Web Console**：opencode server 自带 Web UI（`/`）。本机 `MainActivity` 保留为 WebView 兜底：
   得到 `LocalRuntime.pairingUrl` 后先 `webLoad(pairing)` 设 cookie，再进 `/`。
   外部浏览器用 `http://<服务器IP>:<端口>/` 或 pairing 链接；Basic auth 浏览器兼容性不一，优先 pairing。
-- **TUI**：在 proot 终端里可直接运行 `opencode` TUI；手机输入体验有限，作为高级能力保留。
+- **TUI**：在 shim 终端里可直接运行 `opencode` TUI；手机输入体验有限，作为高级能力保留。
 - **系统分享**：文件/图片预览通过 `ACTION_SEND` + `FileProvider` 导出；`MainActivity` 保留
   `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（文本/图片/音频/视频/文档）入口。
 - **深链**：不建议把密码放 URL；真正的接入用 pairing 链接或用户手动输入。

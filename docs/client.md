@@ -1,7 +1,7 @@
 # 客户端：连接、模型与实时同步
 
 Androc 的 `:ui` 直接内置在仓库 `ui/` 中，包含数据层、全部 Compose 界面、终端、文件和设置页；
-`:app` 是唯一宿主，负责 proot、端口、密码、前台服务和自更新。原来独立的
+`:app` 是唯一宿主，负责 syscall-shim、端口、密码、前台服务和自更新。原来独立的
 `a2heng/opencode-android-ui` 不再维护，不复制第二份源码，也不需要 git submodule。
 
 ## 1. 连接模型
@@ -21,7 +21,7 @@ Androc 的 `:ui` 直接内置在仓库 `ui/` 中，包含数据层、全部 Comp
 
 | 来源 | 判定 | 登录方式 |
 |---|---|---|
-| 本机 | 回环地址（`127.0.0.1` / `localhost` / `::1`） | App 启动 proot + `opencode serve`，凭据自动注入 |
+| 本机 | 回环地址（`127.0.0.1` / `localhost` / `::1`） | App 启动 syscall-shim + `opencode serve`，凭据自动注入 |
 | 局域网 | 私网 IPv4、`*.local`、单标签主机名 | 地址 + 端口 + 密码；可扫码配对 |
 | 远程 | 其余公网域名 / IP | 配对链接 / 二维码，或地址 + 密码 |
 
@@ -36,7 +36,7 @@ Androc 的 `:ui` 直接内置在仓库 `ui/` 中，包含数据层、全部 Comp
 
 - 地址 `http://127.0.0.1:<port>`：oc/apk release `4096`、debug/beta `4098`。
 - 密码首次使用随机生成 32 字节（base64url），存本机偏好 `local_server_password`。
-- `LocalRuntimeLauncher` 启动 proot + `opencode serve`；健康检查 `/api/info` 通过后回调 URL + 密码；
+- `LocalRuntimeLauncher` 启动 syscall-shim + `opencode serve`；健康检查 `/api/info` 通过后回调 URL + 密码；
   本机与远程走同一套 HTTP + Basic auth。
 - 启动与恢复：上次是远程直接恢复该地址，不被宿主注入的本机 URL 覆盖；上次是本机用宿主注入 URL；
   没有记录显示登录页。

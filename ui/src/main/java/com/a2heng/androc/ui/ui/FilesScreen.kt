@@ -5,12 +5,15 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 
 import android.content.Context
 import android.content.Intent
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +24,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,6 +56,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.SwapVertical
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -141,6 +144,31 @@ private fun FsListPane(
     var folderName by remember { mutableStateOf("") }
     // (完整路径, 当前名称)
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val scope = rememberCoroutineScope()
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        val name = queryDisplayName(context, uri) ?: return@mapNotNull null
+                        val bytes = runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        }.getOrNull() ?: return@mapNotNull null
+                        name to bytes
+                    }
+                }
+                if (picked.isEmpty()) {
+                    Toast.makeText(context, "读取文件失败", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "正在上传 ${picked.size} 个文件…", Toast.LENGTH_SHORT).show()
+                    model.uploadFiles(picked) {
+                        Toast.makeText(context, "已上传 ${picked.size} 个文件", Toast.LENGTH_SHORT).show()
+                        model.loadDir(model.fsDir, force = true)
+                    }
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         val quickDirs = buildList {
@@ -219,49 +247,84 @@ private fun FsListPane(
                 )
             } else {
                 Row(
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Button(
-                        onClick = { up?.let { onOpenDir(it) } },
-                        modifier = Modifier.height(FilesButtonHeight),
+                    FilesToolButton(
+                        icon = MiuixIcons.Symbol.ChevronForward,
+                        description = "上一级",
+                        modifierExtra = Modifier.rotate(-90f),
                         enabled = up != null,
-                        colors = ButtonDefaults.buttonColors(),
+                    ) { up?.let { onOpenDir(it) } }
+                    FilesToolButton(
+                        icon = MiuixIcons.Symbol.AddFolder,
+                        description = "新建文件夹",
                     ) {
-                        Symbol(
-                            MiuixIcons.Symbol.ChevronForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp).rotate(-90f),
-                            tint = LocalContentColor.current,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("上一级", style = MiuixTheme.textStyles.button)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { model.updateFilesReverseOrder(!model.filesReverseOrder) },
-                        modifier = Modifier.height(FilesButtonHeight),
-                        colors = if (model.filesReverseOrder) ButtonDefaults.buttonColorsPrimary()
-                        else ButtonDefaults.buttonColors(),
-                    ) {
-                        Text("逆序", style = MiuixTheme.textStyles.button)
-                    }
-                }
-                Button(
-                    onClick = {
                         folderName = ""
                         creatingFolder = true
-                    },
-                    modifier = Modifier.height(FilesButtonHeight),
-                    colors = ButtonDefaults.buttonColors(),
-                ) {
-                    Symbol(
-                        MiuixIcons.Symbol.AddFolder,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = LocalContentColor.current,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("新建文件夹", style = MiuixTheme.textStyles.button)
+                    }
+                    FilesToolButton(
+                        icon = MiuixIcons.Symbol.SwapVertical,
+                        description = "逆序",
+                        active = model.filesReverseOrder,
+                    ) { model.updateFilesReverseOrder(!model.filesReverseOrder) }
+                    FilesToolButton(
+                        icon = MiuixIcons.Symbol.UploadCloud,
+                        description = "上传",
+                    ) { uploadLauncher.launch(arrayOf("*/*")) }
+                    Box {
+                        FilesToolButton(
+                            icon = MiuixIcons.Symbol.Download,
+                            description = "下载",
+                        ) { showDownloads = true }
+                        top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+                            show = showDownloads,
+                            alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
+                            onDismissRequest = { showDownloads = false },
+                            maxHeight = 320.dp,
+                        ) {
+                            top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                                Text(
+                                    "最近下载",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                                )
+                                val items = model.downloads
+                                if (items.isEmpty()) {
+                                    Text(
+                                        "还没有下载",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    )
+                                } else {
+                                    items.forEach { item ->
+                                        DownloadHistoryRow(
+                                            item = item,
+                                            onOpen = {
+                                                val file = File(item.localPath)
+                                                if (!file.isFile) {
+                                                    Toast.makeText(context, "文件已不存在", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    com.a2heng.androc.ui.PreviewActivity.startLocalFile(context, file.absolutePath)
+                                                }
+                                            },
+                                            onRetry = { model.retryDownload(item.id) },
+                                            onCancel = { model.cancelDownload(item.id) },
+                                            onRemove = { pendingDownloadRemove = item },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FilesToolButton(
+                        icon = MiuixIcons.Symbol.Refresh,
+                        description = "刷新",
+                    ) { model.loadDir(model.fsDir, force = true) }
                 }
             }
         }
@@ -281,66 +344,6 @@ private fun FsListPane(
             if (model.fsLoading) {
                 Spacer(Modifier.width(6.dp))
                 AppSpinner()
-            }
-            Spacer(Modifier.width(6.dp))
-            Box {
-                IconButton(
-                    onClick = { showDownloads = true },
-                    modifier = Modifier.size(36.dp),
-                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHigh,
-                    cornerRadius = 18.dp,
-                    minHeight = 36.dp,
-                    minWidth = 36.dp,
-                ) {
-                    Symbol(
-                        MiuixIcons.Symbol.Download,
-                        contentDescription = "最近下载",
-                        modifier = Modifier.size(18.dp),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
-                }
-                top.yukonga.miuix.kmp.overlay.OverlayListPopup(
-                    show = showDownloads,
-                    alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopEnd,
-                    onDismissRequest = { showDownloads = false },
-                    maxHeight = 320.dp,
-                ) {
-                    top.yukonga.miuix.kmp.basic.ListPopupColumn {
-                        Text(
-                            "最近下载",
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-                        )
-                        val items = model.downloads
-                        if (items.isEmpty()) {
-                            Text(
-                                "还没有下载",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            )
-                        } else {
-                            items.forEach { item ->
-                                DownloadHistoryRow(
-                                    item = item,
-                                    onOpen = {
-                                        val file = File(item.localPath)
-                                        if (!file.isFile) {
-                                            Toast.makeText(context, "文件已不存在", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            com.a2heng.androc.ui.PreviewActivity.startLocalFile(context, file.absolutePath)
-                                        }
-                                    },
-                                    onRetry = { model.retryDownload(item.id) },
-                                    onCancel = { model.cancelDownload(item.id) },
-                                    onRemove = { pendingDownloadRemove = item },
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -604,6 +607,51 @@ private fun pathLabel(base: String, dir: String): String {
     }
 }
 
+
+private fun queryDisplayName(context: Context, uri: android.net.Uri): String? {
+    var name: String? = null
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = c.getString(idx)
+            }
+        }
+    }
+    return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')
+}
+
+@Composable
+private fun FilesToolButton(
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
+    description: String,
+    modifierExtra: Modifier = Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
+        backgroundColor = if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+        else MiuixTheme.colorScheme.surfaceContainerHigh,
+        cornerRadius = 12.dp,
+        minHeight = 40.dp,
+        minWidth = 40.dp,
+    ) {
+        Symbol(
+            icon,
+            contentDescription = description,
+            modifier = Modifier.size(20.dp).then(modifierExtra),
+            tint = when {
+                !enabled -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+                active -> MiuixTheme.colorScheme.primary
+                else -> MiuixTheme.colorScheme.onSurface
+            },
+        )
+    }
+}
 
 private val FilesButtonHeight = 48.dp
 private val FilesButtonGap = 12.dp

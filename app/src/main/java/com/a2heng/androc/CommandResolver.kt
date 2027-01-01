@@ -44,7 +44,7 @@ object CommandResolver {
         #!/system/bin/sh
         # Generado por CommandResolver. Uso: oc-doctor
         echo "== oc-doctor =="
-        echo "engine=proot (musl rootfs)"
+        echo "engine=syscall-shim (musl rootfs)"
         echo "HOME=${'$'}HOME"
         echo "PWD=${'$'}PWD"
         echo "JAVA_HOME=${'$'}{JAVA_HOME:-<no definido>}"
@@ -75,13 +75,13 @@ object CommandResolver {
     /** oc-engine：没有引擎可切换。 */
     private fun engineScript(): String = """
         #!/system/bin/sh
-        # Generado por CommandResolver. Todo corre en proot + musl rootfs.
+        # Generado por CommandResolver. Todo corre en syscall-shim + musl rootfs.
         case "${'$'}{1:-status}" in
-          status|get|"") echo proot ;;
-          auto|proot) echo "engine=proot (fijo; musl rootfs)" ;;
+          status|get|"") echo syscall-shim ;;
+          auto|syscall-shim) echo "engine=syscall-shim (fijo; musl rootfs)" ;;
           help|-h|--help)
-            echo "oc-engine: Androc corre todo dentro de proot; no hay modos."
-            echo "  oc-engine status -> proot"
+            echo "oc-engine: Androc corre todo dentro de syscall-shim; no hay modos."
+            echo "  oc-engine status -> syscall-shim"
             echo "  oc-doctor       -> diagnostico del entorno" ;;
           *)
             echo "uso: oc-engine [status|help]" >&2

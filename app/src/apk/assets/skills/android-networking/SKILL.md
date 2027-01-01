@@ -1,6 +1,6 @@
 ---
 name: Android Networking
-description: 为 Android 应用添加 HTTP/API 调用：OkHttp/Retrofit/Ktor、协程、超时、重试、缓存与安全的错误处理。接入后端或下载数据时使用。
+description: Add HTTP/API calls to Android apps with OkHttp/Retrofit/Ktor, coroutines, timeouts, retries, caching, and error handling.
 ---
 
 # Android 网络

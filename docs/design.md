@@ -1,6 +1,6 @@
 # Androc 设计
 
-> 一句话：**一个 UI，一套 proot + Alpine musl 运行时，组件按固定组合内置于 APK flavor；每样东西只有一个权威路径，失败能自愈或续跑。**
+> 一句话：**一个 UI，一套 syscall-shim + Alpine musl 运行时，组件按固定组合内置于 APK flavor；每样东西只有一个权威路径，失败能自愈或续跑。**
 
 Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户和 agent 看到的只有
 “连接服务器、发消息、开终端、编译 Android 项目”。
@@ -9,8 +9,8 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
 
 | # | 不变量 | 机制 |
 |---|---|---|
-| 1 | **单一运行时** | 所有进程都在 `proot -r <rootfs>` 内：opencode server、agent shell、终端、Gradle。`nativeLibraryDir/libproot.so` + `libproot_loader.so` 是唯一入口；rootfs 是 Alpine musl。 |
-| 2 | **单一权威路径** | `$HOME` 只有一套（`files/home` 的 canonical path）；server cwd 是 `$HOME`，会话 cwd 是用户项目；`nativeLibraryDir` 每次启动从 `ApplicationInfo` 读取。proot 把 `$HOME`、`/dev`、`/proc`、`/sys`、`/system`、`hosts`、`resolv.conf` 绑进 rootfs，路径在内外一致。 |
+| 1 | **单一运行时** | 所有进程都由 `nativeLibraryDir/libsyscall_shim.so` 在 rootfs 内启动：opencode server、agent shell、终端、Gradle。seccomp-BPF + SIGSYS 只翻译路径相关 syscall，其余 syscall 原生直通；没有 ptrace/namespace/proot。rootfs 是 Alpine musl。 |
+| 2 | **单一权威路径** | `$HOME` 只有一套（`files/home` 的 canonical path）；server cwd 是 `$HOME`，会话 cwd 是用户项目；`nativeLibraryDir` 每次启动从 `ApplicationInfo` 读取。shim 绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、`/system`、`hosts`、`resolv.conf`，并按 DSH 风格绑定 `/data/data`、`/data/user`、`/data`、`/storage/emulated/0`、`/storage`、`/sdcard`（更具体优先、`/data` 最后），在 rootfs 里补挂载点目录，路径在内外一致。 |
 | 3 | **rootfs 单一优先级** | 由 `MuslRootfs.dir` 唯一实现：`packs/android/builtin/rootfs` → `packs/android/<ver>/rootfs` → `runtime/<ver>/rootfs` → `runtime-core/rootfs` → `packs/runtime-core/<ver>/rootfs`。 |
 | 4 | **组件内化到 flavor** | `ui` = UI；`oc` = UI + OC + Runtime；`apk` = UI + OC + Runtime + Android 工具链。内置资源随 APK 更新，不做独立组件市场/热更新。 |
 | 5 | **UI 单一来源** | `ui/` 是唯一 Compose 源码，不复制第二份；本机 server、shell、文件根由 `app/` 通过 `LocalRuntimeHost` / `LocalShellSpawner` 注入。 |
@@ -37,7 +37,8 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
              └──────┬───────────────┬───────┘
                     │               │
         ┌───────────▼──────┐  ┌─────▼─────────────┐
-        │ proot + rootfs   │  │ :contracts          │
+        │ syscall-shim +   │  │ :contracts          │
+        │ Alpine rootfs    │  │                     │
         │ opencode / shell │  │ RuntimeConnection 等 │
         └───────────┬──────┘  └───────────────────┘
                     │
@@ -55,8 +56,9 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
 | 路径 | 作用 |
 |---|---|
 | `app/.../MobileFrontendActivity.kt` | launcher：准备内置资源、注入本机 launcher/shell、挂载 `:ui` |
-| `app/.../LocalRuntime.kt` / `LocalServerService.kt` | proot 启动、bind、本机 server、终端、密码 |
-| `app/.../MuslRootfs.kt` | rootfs 选择与 proot 命令 |
+| `app/.../LocalRuntime.kt` / `LocalServerService.kt` | shim 启动、环境、本机 server、终端、密码 |
+| `app/.../SyscallShimRuntime.kt` | shim loader 的 bind 列表、挂载点 stub、argv 组装 |
+| `app/.../MuslRootfs.kt` | rootfs 选择 |
 | `app/.../RuntimeAssets.kt` / `AndroidAssets.kt` | 内置 runtime / Android pack / 工具层解压与 marker |
 | `app/.../AutomationServer.kt` / `DebugApi.kt` | 开发用回环调试接口（仅 debug/自动化） |
 | `ui/.../data/AppModel.kt` | 连接、会话、消息、模型、路径补全、缓存 |
@@ -74,8 +76,8 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
 2. **启动本机 server。** 用户在“本机”点“启动并登录”后：
    - `LocalServerService` 调 `RuntimeAssets.ensure()` / `AndroidAssets.ensure()`；
    - `LocalRuntime.start(port)` 用 `MuslRootfs.dir` 选 rootfs；
-   - `proot -r <rootfs>` 绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、`/dev`、`/proc`、
-     `/sys`、`/system`、`hosts`/`resolv.conf`，cwd 为 `$HOME`；
+   - `libsyscall_shim.so -m guest:host ... <rootfs> <interp>` 绑定 `$HOME`、`nativeLibraryDir → /opt/androc/lib`、
+     `/system`、`hosts`/`resolv.conf`，以及 `/data/data`、`/data/user`、`/data`、`/storage/emulated/0`、`/storage`、`/sdcard`，cwd 为 `$HOME`；
    - 执行 `opencode serve --hostname 127.0.0.1 --port <SERVER_PORT>`。
 3. **健康检查与登录。** 轮询 `/api/info`（Basic `opencode:<password>`）；通过后把
    `http://127.0.0.1:<port>` 和随机密码注入普通 `connect`，本机就是一套普通服务器。

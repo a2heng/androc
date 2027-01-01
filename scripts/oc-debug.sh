@@ -3,6 +3,11 @@
 #
 # 用法：
 #   scripts/oc-debug.sh [serial] state
+#   scripts/oc-debug.sh [serial] view
+#   scripts/oc-debug.sh [serial] screenshot [输出文件]
+#   scripts/oc-debug.sh [serial] sessions
+#   scripts/oc-debug.sh [serial] messages <session-id>
+#   scripts/oc-debug.sh [serial] conversations
 #   scripts/oc-debug.sh [serial] git <目录> <git 参数...>
 #   scripts/oc-debug.sh [serial] shell <命令...>
 #
@@ -35,11 +40,31 @@ case "$ACTION" in
     shift 2
     curl -s -G "$BASE/shell" --data-urlencode "cmd=$*"
     ;;
+  view)
+    curl -s "$BASE/view?pretty=1"
+    ;;
+  screenshot)
+    shift 2
+    OUT="${1:-$HOME/.cache/androc-shot.png}"
+    mkdir -p "$(dirname "$OUT")"
+    curl -s -o "$OUT" "$BASE/screenshot"
+    echo "$OUT"
+    ;;
+  sessions)
+    curl -s "$BASE/sessions"
+    ;;
+  messages)
+    shift 2
+    curl -s "$BASE/sessions/$1/messages"
+    ;;
+  conversations)
+    curl -s "$BASE/conversations"
+    ;;
   health)
     curl -s "$BASE/health"
     ;;
   *)
-    echo "usage: $0 [serial] <state|health|git <dir> <git args...>|shell <cmd...>>" >&2
+    echo "usage: $0 [serial] <state|health|view|screenshot [out]|sessions|messages <id>|conversations|git <dir> <git args...>|shell <cmd...>>" >&2
     exit 2
     ;;
 esac

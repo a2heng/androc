@@ -1,11 +1,11 @@
 ---
 name: OC Runtime
-description: OC 版内置的 Alpine musl 运行环境：工具清单、固定路径、编译与真机调试方法。适用于在 OC 版里跑命令、编译 C/C++/Node/Python 项目或排查“命令找不到”。
+description: OC runtime (syscall-shim + Alpine musl rootfs): tool inventory, paths, compilation, and device debugging.
 ---
 
 # OC Runtime
 
-OC 版把 Alpine 3.24（musl）+ proot 打进 APK，agent 的 shell 直接跑在里面。
+OC 版把 Alpine 3.24（musl）+ syscall-shim（`libsyscall_shim.so`，seccomp-BPF + SIGSYS）打进 APK，agent 的 shell 直接跑在 rootfs 里；没有 proot 回退。
 `$HOME` 是 App 私有目录（不是 `/sdcard`），重启/升级 App 不会丢。
 
 ## 固定路径
@@ -14,7 +14,7 @@ OC 版把 Alpine 3.24（musl）+ proot 打进 APK，agent 的 shell 直接跑在
 |---|---|
 | 统一环境 | `/opt/androc/env.sh`（`PATH`、`PAGER`、`umask`） |
 | 系统工具 | `/usr/bin`、`/usr/sbin`、`/bin`、`/sbin` |
-| runtime/proot 库 | `/opt/androc/lib` |
+| runtime/shim 库 | `/opt/androc/lib`（bind 到 `nativeLibraryDir`，含 `libsyscall_shim.so`/opencode/依赖库） |
 | 用户 home | `$HOME`（`/data/data/<包名>/files/home`） |
 | 临时目录 | `$TMPDIR`（缓存目录，可丢） |
 
@@ -32,6 +32,15 @@ OC 版把 Alpine 3.24（musl）+ proot 打进 APK，agent 的 shell 直接跑在
 - 搜索/处理：`rg`、`fd`、`jq`、`yq`、`fzf`、`bat`、`shellcheck`、`zip`、`rsync`
 - 编译：`gcc` / `g++` 15.2、`make`、`cmake` 4.2、`ninja`、`pkgconf`
 - 运维：`openssl`、`git-lfs`、`htop`、`tmux`、`lsof`
+
+实测（syscall-shim 调试环境，通过调试 API `/shell`）：
+- 可用：`python3`（含 ssl/sqlite3/pip/subprocess）、`node`（`node -e`/`npm -v` 正常）、`gcc`/`g++`/`make`/`cmake`/`ninja`、`git`（含 `git-lfs`）、`ssh`、`rg`、`fd`、`jq`、`yq`、`fzf`、`bat`、`shellcheck`、`zip`/`unzip`/`tar`/`xz`/`zstd`/`rsync`、`openssl`、`curl`/`wget`、`adb`、`aapt`/`aapt2`、`apksigner`/`zipalign`、`df`、`htop`、`tmux`、`lsof`、`file`、`less`、`top`（自定义）。
+- Java：`java`/`javac`/`jar` 必须带 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`/opt/androc/env.sh` 不导出它；调试 API `/shell` 会自动注入）。去掉后报 `Failed to mark memory page as executable`。
+- Gradle：`gradle -v` 带 `LD_PRELOAD` 可用；**实际构建/守护进程仍失败**（`A problem occurred starting process 'Gradle build daemon'` / `Could not start '.../java'`，fork/exec 限制）。不要反复换 JDK/重试；需要真机构建时先确认环境支持，否则只做 `javac`/`java` 级验证。
+- BusyBox applet：`tree`、`whois`、`traceroute` 可用基本调用，但不支持 `--version`，`tree` 不支持 `-L`/`-d` 等选项；用 `find`/`fd` 替代高级遍历。
+- 旧排查里的 `node/npm`、`git-lfs`、`ssh` 失败已随 syscall-shim 的 `readlinkat`/`getcwd` NUL 修复消失；`node/npm`、`git-lfs` 现可直接用。`/tmp/opencode` 下的临时 JS 引擎/Node21 绕过不属于仓库能力，不要依赖。
+
+常见缺失（不要假设可用）：独立 `bun`、`clang`、`vmstat`、`ss`、`strace`、`gdb`、`tcpdump`、`w`；需要时用替代工具（opencode 内置 bun；网络用 `netstat`/`ip`；调试用 logcat/错误输出）。`/tmp/opencode` 下的临时 JS 引擎/Node21 绕过不属于仓库能力，不要依赖。
 
 自检：
 
@@ -86,11 +95,13 @@ scripts/phone-lab.sh shell oc 'uname -a; echo $PATH'
 ```
 
 `phone-lab.sh` 会自动释放 42010、转发端口、等待 `/health`，并给命令加超时，
-避免 proot 管道把会话挂死。
+避免子进程管道把会话挂死。调试 API 只在 debug 构建的 debug source set 中编译；
+localRelease / 正式 release 没有 42010、42100 监听。
 
 ## 注意
 
 - **不要用 `apk add` 扩工具**：运行时没有联网仓库索引，扩展工具应打进 APK 的
   `runtime/oc-tools.tar.zst`（见 `scripts/build-oc-tools.sh`）。
-- `/sdcard` 不保证在容器内可见；项目放 `$HOME/workspace`，需要共享时用 App 的文件页。
+- `/sdcard` 在 shim 里按 `SyscallShimRuntime` 的绑定可见；项目放 `$HOME/workspace`，需要共享时用 App 的文件页。
+- 根路径按 DSH 风格绑定 `/data/data`、`/data/user`、`/data`、`/storage/emulated/0`、`/storage`、`/sdcard`；`$HOME` 同时保留 `/data/data` ↔ `/data/user/0` 别名。
 - 下载大文件用 `curl -L -C -`，不要假设有桌面浏览器。

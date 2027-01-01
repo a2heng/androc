@@ -190,7 +190,7 @@ def stage_sdk(rootfs, manifest):
     shutil.copytree(static_build, build_dst, dirs_exist_ok=True, symlinks=True)
     # lzhiyong's static aarch64 aapt2 is already 16 KB aligned and needs no
     # Android linker (unlike third_party/aapt2-aarch64-16kb, which needs
-    # /apex/com.android.runtime/bin/linker64 to be visible inside proot).
+    # /apex/com.android.runtime/bin/linker64 to be visible inside the shim sandbox).
     shutil.copy2(os.path.join(ROOT, "third_party", "android-build-tools", "core-lambda-stubs.jar"),
                  os.path.join(build_dst, "core-lambda-stubs.jar"))
     with open(os.path.join(build_dst, "source.properties"), "w", encoding="utf-8") as f:
@@ -222,7 +222,7 @@ def stage_sdk(rootfs, manifest):
     dexdump = os.path.join(build_dst, "dexdump")
     with open(dexdump, "w", encoding="utf-8") as f:
         f.write("""#!/bin/sh
-# Wrapper: lzhiyong static dexdump crashes on libartpalette dlopen stub in proot.
+# Wrapper: lzhiyong static dexdump crashes on libartpalette dlopen stub in the shim sandbox.
 # baksmali dump provides readable dex output.
 set -e
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

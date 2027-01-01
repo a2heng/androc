@@ -4,7 +4,7 @@ package com.a2heng.androc.contracts
  * The UI-facing surface of the on-device opencode kernel.
  *
  * The UI must never start a process, touch the Termux prefix or know about
- * proot. It starts the controller, observes the state and receives a
+ * sandbox/runtime. It starts the controller, observes the state and receives a
  * [RuntimeConnection]. Every product that embeds a kernel supplies one
  * implementation; the UI-only product supplies none.
  *

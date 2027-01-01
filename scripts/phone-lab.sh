@@ -4,13 +4,16 @@
 # 统一走 App 内的 DebugApi（127.0.0.1:42010，仅 debug 构建监听）：
 #   - 自动释放 42010 端口（其它 androc debug 包会抢同一个端口）
 #   - 自动 adb forward + 等待 /health
-#   - 执行命令时客户端和服务端都加超时，避免 proot 管道卡死
+#   - 执行命令时客户端和服务端都加超时，避免子进程管道卡死
 #   - inventory：一次性列出环境、PATH、工具链、缺失项
 #
 # 用法：
 #   scripts/phone-lab.sh doctor
 #   scripts/phone-lab.sh inventory [oc|apk|ui]
 #   scripts/phone-lab.sh shell <oc|apk|ui> '<命令>'
+#   scripts/phone-lab.sh view [oc|apk|ui]           # 当前界面 View 树
+#   scripts/phone-lab.sh shot [oc|apk|ui] [文件]     # 应用自身 View 的 PNG（非系统截屏）
+#   scripts/phone-lab.sh sessions [oc|apk|ui]
 #   scripts/phone-lab.sh logs [oc|apk|ui]
 #   scripts/phone-lab.sh push <oc|apk|ui> <本地文件> <home 下相对路径>
 #   scripts/phone-lab.sh pull <oc|apk|ui> <home 下相对路径> <本地文件>
@@ -49,8 +52,11 @@ pkg_for() {
 
 pick_serial() {
   [ -n "$SERIAL" ] && return 0
-  SERIAL="$(adb devices | awk 'NR>1 && $2=="device"{print $1; exit}')"
-  [ -n "$SERIAL" ] || die "没有在线设备；先 adb connect <ip:port> 或插 USB"
+  if [ -x "$ROOT/scripts/wifi-adb.sh" ]; then
+    SERIAL="$("$ROOT/scripts/wifi-adb.sh" --no-scan 2>/dev/null || true)"
+  fi
+  [ -n "$SERIAL" ] || SERIAL="$(adb devices | awk 'NR>1 && $2=="device"{print $1; exit}')"
+  [ -n "$SERIAL" ] || die "没有在线设备；运行 scripts/wifi-adb.sh 或插 USB"
 }
 
 forward_port() { adb_ forward "tcp:$PORT" "tcp:$PORT" >/dev/null; }
@@ -96,7 +102,7 @@ except Exception:
 run_shell() {
   local pkg="$1" cmd="$2" seconds="${3:-$TIMEOUT}"
   local wrapped
-  # 服务端再包一层 timeout：命令里的管道/后台进程不会把 proot 永久挂住。
+  # 服务端再包一层 timeout：命令里的管道/后台进程不会把子进程永久挂住。
   wrapped="timeout $seconds /bin/sh -c $(printf '%q' "$cmd")"
   curl -s --max-time $((seconds + 15)) -G "http://127.0.0.1:$PORT/shell" \
     --data-urlencode "cmd=$wrapped" \
@@ -241,6 +247,34 @@ cmd_tools() {
   run_shell "$pkg" "$TOOLS_SCRIPT" "${2:-300}"
 }
 
+cmd_view() {
+  pick_serial
+  local which="${1:-apk}" pkg
+  pkg="$(pkg_for "$which")"
+  ensure_ready "$pkg"
+  curl -s --max-time 10 "http://127.0.0.1:$PORT/view?pretty=1"
+  echo
+}
+
+cmd_shot() {
+  pick_serial
+  local which="${1:-apk}" pkg out="${2:-$HOME/.cache/androc-shot.png}"
+  pkg="$(pkg_for "$which")"
+  ensure_ready "$pkg"
+  mkdir -p "$(dirname "$out")"
+  curl -s --max-time 15 -o "$out" "http://127.0.0.1:$PORT/screenshot"
+  echo "$out ($(wc -c < "$out") bytes)"
+}
+
+cmd_sessions() {
+  pick_serial
+  local which="${1:-apk}" pkg
+  pkg="$(pkg_for "$which")"
+  ensure_ready "$pkg"
+  curl -s --max-time 30 "http://127.0.0.1:$PORT/sessions"
+  echo
+}
+
 cmd_logs() {
   pick_serial
   local which="${1:-oc}" pkg
@@ -292,12 +326,15 @@ main() {
       ensure_ready "$pkg"
       run_shell "$pkg" "$*"
       ;;
+    view) cmd_view "$@" ;;
+    shot|screenshot) cmd_shot "$@" ;;
+    sessions) cmd_sessions "$@" ;;
     logs) cmd_logs "$@" ;;
     tools) cmd_tools "$@" ;;
     push) cmd_push "$@" ;;
     pull) cmd_pull "$@" ;;
     install) cmd_install "$@" ;;
-    *) die "未知动作：$action（doctor / inventory / tools / shell / logs / push / pull / install）" ;;
+    *) die "未知动作：$action（doctor / inventory / tools / shell / view / shot / sessions / logs / push / pull / install）" ;;
   esac
 }
 

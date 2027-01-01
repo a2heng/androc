@@ -1,7 +1,7 @@
 package com.a2heng.androc.ui.data
 
 /**
- * 本机 Git：直接执行 proot rootfs 里的 `/usr/bin/git`。
+ * 本机 Git：直接执行 shim rootfs 里的 `/usr/bin/git`。
  *
  * 只有「连接的是本机服务」时才启用；远端仍然走 OpenCode 的 `/api/vcs`。
  * 这样本机 Git 不依赖服务端的 location/VCS 缓存，`git init`、单提交、
@@ -89,7 +89,7 @@ object LocalGit {
         fun part(index: Int): String =
             parts.getOrElse(index) { "" }.trim('\n')
 
-        // proot / shell 可能先在 stderr 打提示；取最后一行有效输出
+        // shim / shell 可能先在 stderr 打提示；取最后一行有效输出
         val inside = part(0).lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
         if (inside != "true") {
             lastOutput = diagnose(dir).take(1600)

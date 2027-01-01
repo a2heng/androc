@@ -1,6 +1,6 @@
 ---
 name: Android 16 KB
-description: 理解并修复 Android 16 KB 页大小的兼容性问题。当 APK 检查报告 4KB/UNALIGNED、添加原生 AAR（ONNX、OpenCV 等）、或需要判断 Gradle 开关/zipalign 是否足够时使用。
+description: Understand and fix Android 16 KB page-size compatibility: ELF alignment, native AARs, zipalign, and checks.
 ---
 
 # Android 16 KB 页大小
@@ -94,7 +94,7 @@ armeabi-v7a/x86: SKIP
 | 组件 | 状态 |
 |---|---|
 | opencode 2.3.2 musl | 16 KB |
-| musl loader, proot, libc++/libstdc++/libgcc, librg, libandroid-shmem | 16 KB |
+| musl loader, libsyscall_shim, libc++/libstdc++/libgcc, librg, libandroid-shmem | 16 KB |
 | JDK 21（Alpine musl，`libjvm.so`、`libjava.so`） | 4 KB |
 | `bash`/`git`/`node`/`python3`（Alpine musl） | 4 KB |
 | `aapt2`、`aidl`、`adb`（lzhiyong 静态 aarch64） | 4 KB |

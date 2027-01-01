@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -26,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +46,12 @@ import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -395,7 +405,8 @@ private fun CompactPartChip(
 }
 
 /**
- * 更小档的马赛克方块：MIUIX 圆角正方形，不显示文字，只留图标/图片和命中率色点。
+ * 更小档的马赛克方块：迷你卡片。
+ * 左上角图标、右上角命中率、中间内容预览文字/图片、右下角运行状态或命中率色点。
  * 点一下照常打开详情，长按照常分享。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -406,9 +417,11 @@ private fun MosaicPartChip(
     rate: Double? = null,
     highlight: Boolean = false,
     image: String? = null,
-    actionColor: Color? = null,
-    /** 马赛克块用奇偶错开明暗，做出连续砖块的光影层次。 */
-    shade: Int = 0,
+    /** 正在工作：显示中心旋转的柔光（只旋转，不闪烁、不忽明忽暗）。 */
+    working: Boolean = false,
+    preview: String = "",
+    statusLabel: String? = null,
+    statusColor: Color? = null,
     shareText: String? = null,
     shareName: String = "card",
     modifier: Modifier = Modifier,
@@ -430,14 +443,22 @@ private fun MosaicPartChip(
             shareText(context, shareText ?: shareName, shareName)
         }
     }
-    val odd = (shade and 1) == 0
+    // 缩略图正文只取前几行，控制排版开销；不是真正渲染整张卡片。
+    val thumb = remember(preview) {
+        preview.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(3)
+            .joinToString("\n")
+            .take(180)
+    }
     val base = MiuixTheme.colorScheme.secondaryContainer
-    // 无缝马赛克：不画分隔线/外框，靠明显左上高光、右下阴影和四条棱边做凹凸感
+    // 固定光影：不再按 hash/奇偶切换明暗，避免流式文本或重组时马赛克忽明忽暗。
     val sheen = androidx.compose.ui.graphics.Brush.linearGradient(
         listOf(
-            Color.White.copy(alpha = if (odd) 0.20f else 0.11f),
+            Color.White.copy(alpha = 0.16f),
             Color.White.copy(alpha = 0.02f),
-            Color.Black.copy(alpha = if (odd) 0.16f else 0.25f),
+            Color.Black.copy(alpha = 0.20f),
         ),
     )
     Box(
@@ -451,9 +472,8 @@ private fun MosaicPartChip(
                 val edge = 1.dp.toPx()
                 val w = size.width
                 val h = size.height
-                val hi = if (odd) 0.24f else 0.13f
-                val lo = if (odd) 0.18f else 0.27f
-                // 柔和凸起棱：上/左微亮边，下/右微暗边
+                val hi = 0.20f
+                val lo = 0.22f
                 drawRect(Color.White.copy(alpha = hi), Offset(0f, 0f), androidx.compose.ui.geometry.Size(w, edge))
                 drawRect(Color.White.copy(alpha = hi * 0.65f), Offset(0f, 0f), androidx.compose.ui.geometry.Size(edge, h))
                 drawRect(Color.Black.copy(alpha = lo), Offset(0f, h - edge), androidx.compose.ui.geometry.Size(w, edge))
@@ -468,39 +488,118 @@ private fun MosaicPartChip(
             )
             .combinedClickable(onClick = onClick, onLongClick = { doShare() }),
     ) {
-        val bitmap = imageBitmap
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = "图片",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(3.dp),
+        if (working) {
+            val transition = rememberInfiniteTransition(label = "mosaicWorkingGlow")
+            val angle by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(7200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "mosaicWorkingGlowAngle",
             )
-        } else {
             Box(
                 Modifier
-                    .align(Alignment.Center)
-                    .size(30.dp)
-                    .then(
-                        if (rateTint != null) Modifier.drawBehind {
-                            val r = 4.dp.toPx()
-                            drawCircle(rateTint, radius = r, center = Offset(size.width - r, size.height - r))
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+                    .fillMaxSize()
+                    .drawBehind {
+                        // 用超大矩形 + 旋转 sweepGradient 铺满整块马赛克，没有圆形边缘；
+                        // 光带更弱、更慢，只留下可辨认的旋转亮光。
+                        rotate(angle) {
+                            drawRect(
+                                brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                                    0f to Color.Transparent,
+                                    0.20f to accent.copy(alpha = 0.075f),
+                                    0.42f to Color.Transparent,
+                                    0.72f to accent.copy(alpha = 0.04f),
+                                    1f to Color.Transparent,
+                                    center = center,
+                                ),
+                                topLeft = Offset(-size.width, -size.height),
+                                size = androidx.compose.ui.geometry.Size(size.width * 3f, size.height * 3f),
+                            )
+                        }
+                    },
+            )
+        }
+        // 图标和右上角命中率独立悬浮，不再和图标挤在同一行，窄卡片也不会把百分比截断。
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 4.dp, top = 3.dp)
+                .size(16.dp),
+        ) {
+            Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+        }
+        if (rateTint != null && rate != null) {
+            Text(
+                rateLabel(rate),
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = rateTint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 4.dp, top = 3.dp)
+                    .wrapContentWidth(Alignment.End, unbounded = true),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = 5.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            // 给左上角图标/右上角百分比留出头部空间
+            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(1.dp))
+            val bitmap = imageBitmap
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "图片",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(1.dp),
+                )
+            } else if (thumb.isNotBlank()) {
+                Text(
+                    thumb,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = true,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
             }
         }
-        if (actionColor != null) {
-            Box(
-                Modifier
+        // 右下角只保留 shell 状态角标；命中率已经在右上角，不再画重复的圆点。
+        if (!statusLabel.isNullOrBlank()) {
+            val badgeColor = statusColor ?: accent
+            Surface(
+                color = badgeColor.copy(alpha = 0.20f),
+                contentColor = badgeColor,
+                shape = RoundedCornerShape(topStart = 7.dp, bottomEnd = 3.dp),
+                modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(8.dp)
-                    .background(actionColor, RoundedCornerShape(2.dp)),
-            )
+                    .padding(end = 2.dp, bottom = 2.dp),
+            ) {
+                Text(
+                    statusLabel,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }
@@ -681,7 +780,8 @@ internal fun ReasoningBlock(
             MiuixIcons.Symbol.MemoryFunction,
             MiuixTheme.colorScheme.onSurfaceVariantSummary,
             rate = rate,
-            shade = text.hashCode(),
+            working = live,
+            preview = text.trim(),
             shareText = cardShareText("思考", output = text),
             shareName = "reasoning",
         ) { onOpenReasoning(text) }
@@ -1057,11 +1157,36 @@ internal fun ToolBlock(
     val readBody = if (isReadTool) part.output.substringAfter('\n', part.output) else ""
 
     if (detail == "mini") {
-        val mosaicActionColor = when {
+        val miniHead = when {
+            isShellTool -> part.input.trim()
+            isEditTool || isReadTool || isWriteTool -> inputPath
+            else -> ""
+        }
+        val miniBody = when {
+            isShellTool -> shownOutput.ifBlank { part.output }
+            isEditTool -> cleanPatch.lineSequence()
+                .filter { it.startsWith("+") || it.startsWith("-") }
+                .joinToString("\n")
+            isWriteTool -> part.payload.trim()
+            isReadTool -> readBody.trim()
+            else -> part.output.trim()
+        }
+        val miniPreview = listOf(miniHead, miniBody)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        // Shell 右下角只保留三种状态：主题色=前台正在运行，黄色=后台运行，绿色=后台完成。
+        // 普通结束的 shell 卡片不再泛滥地加“运行完成/失败”角标。
+        val shellStatusLabel = when {
+            runningShell -> "正在运行"
+            backgroundShellID != null && backgroundDone -> "后台完成"
+            backgroundShellID != null -> "后台运行"
+            else -> null
+        }
+        val shellStatusColor = when {
             runningShell -> MiuixTheme.colorScheme.primary
-            backgroundShellID == null -> null
-            backgroundDone -> AndrocColor.StatusSuccess
-            else -> AndrocColor.StatusWarning
+            backgroundShellID != null && backgroundDone -> AndrocColor.StatusSuccess
+            backgroundShellID != null -> AndrocColor.StatusWarning
+            else -> null
         }
         MosaicPartChip(
             toolIcon(part.name),
@@ -1069,8 +1194,10 @@ internal fun ToolBlock(
             rate = rate,
             highlight = runningShell,
             image = part.images.firstOrNull(),
-            actionColor = mosaicActionColor,
-            shade = part.toolID.hashCode(),
+            working = part.status == "running" || backgroundRunning,
+            preview = miniPreview,
+            statusLabel = shellStatusLabel,
+            statusColor = shellStatusColor,
             shareText = cardShareText(
                 toolDisplayName(part.name),
                 part.status,

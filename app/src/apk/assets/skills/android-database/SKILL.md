@@ -1,6 +1,6 @@
 ---
 name: Android Database
-description: 在 Android 上用 Room、SQLite 或 DataStore 存储数据，涵盖 schema、迁移、线程与测试。应用需要持久化时使用。
+description: Persist Android data with Room, SQLite, or DataStore, including schemas, migrations, threading, and tests.
 ---
 
 # Android 数据库
@@ -56,6 +56,6 @@ adb shell run-as com.example.app ls databases
 adb shell run-as com.example.app sqlite3 databases/app.db '.tables'
 ```
 
-正常使用 adb 即可；`auto` 会把整条命令（含变量）送进 proot。
+正常使用 adb 即可；整个 shell 已在 syscall-shim 沙箱内，变量和复合命令直接执行。
 
 设备上可能没有 `sqlite3`；不要依赖它来支撑应用。

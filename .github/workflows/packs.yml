@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag（留空自动生成 toolpacks-<日期>-<run>）"
+        description: "Release tag（留空使用 toolpacks-$(cat toolpacks.version)）"
         required: false
         default: ""
       publish:
@@ -93,7 +93,7 @@ jobs:
           ( cd out && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt )
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then
-            TAG="toolpacks-$(date -u +%Y%m%d-%H%M)-${GITHUB_RUN_NUMBER}"
+            TAG="toolpacks-$(tr -d '[:space:]' < toolpacks.version)"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           ls -lh out
@@ -119,6 +119,8 @@ jobs:
           ls -lh app/src/apk/assets/android/sdk-meta.tar.zst
           echo "== opencode =="
           ls -lh app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so
+          echo "== checksums =="
+          cat out/SHA256SUMS.txt
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7

@@ -1,6 +1,6 @@
 ---
 name: Android Dependencies
-description: 管理本机构建的 Gradle/Maven 依赖，包括离线缓存行为、版本冲突、仓库与依赖分析。构建无法解析某个库时使用。
+description: Manage on-device Gradle/Maven dependencies: offline cache, version conflicts, repositories, and dependency analysis.
 ---
 
 # Android 依赖
@@ -24,7 +24,7 @@ dependencyResolutionManagement {
 所以默认配置下**首次构建就能离线**：
 
 ```sh
-OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
+OC_BUILD_ONLINE=0 bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug
 ```
 
 只有预置里没有的库/插件版本才需要联网一次，之后所有项目共享缓存。
@@ -34,8 +34,8 @@ OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh 
 改用 `android-lib-cache` 技能：
 
 ```sh
-bash ~/.config/opencode/skills/android-lib-cache/scripts/warm-gradle.sh . assembleDebug
-bash ~/.config/opencode/skills/android-lib-cache/scripts/export-gradle.sh
+bash ~/.config/opencode-android/skills/android-lib-cache/scripts/warm-gradle.sh . assembleDebug
+bash ~/.config/opencode-android/skills/android-lib-cache/scripts/export-gradle.sh
 ```
 
 多项目共用 `$HOME/.gradle`，不需要复制缓存。
@@ -43,14 +43,14 @@ bash ~/.config/opencode/skills/android-lib-cache/scripts/export-gradle.sh
 ## 诊断解析失败
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug \
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug \
   :app:dependencies --configuration debugRuntimeClasspath
 ```
 
 或者：
 
 ```sh
-# inside proot, with the same env as build.sh
+# inside the syscall-shim sandbox, with the same env as build.sh
 "$JAVA_HOME/bin/java" -classpath /opt/gradle/gradle-9.9.1/lib/gradle-gradle-cli-main-9.9.1.jar \
   org.gradle.launcher.GradleMain --offline :app:dependencyInsight \
   --dependency androidx.core --configuration debugRuntimeClasspath

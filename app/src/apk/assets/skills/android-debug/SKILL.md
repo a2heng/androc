@@ -1,14 +1,14 @@
 ---
 name: Android Debug
-description: 在这台手机上用 logcat、崩溃/ANR 分析、安装并启动，以及构建失败分诊来调试 Android 应用。适用于在设备上构建的应用崩溃、黑屏、ANR，或用户要求调试时。
+description: Debug Android apps on-device with logcat, crash/ANR analysis, install/launch, and build-failure triage.
 ---
 
 # Android Debug（设备上）
 
 一切都在手机上运行。adb 用包内的静态 aarch64 版本：`/opt/android-sdk/platform-tools/adb`。
 
-- 若 adb server 在启动 mDNS 时崩溃或无法启动，可用 `export ADB_MDNS=0` 规避。
-- 无线调试连接优先用设备的局域网 IP（`ifconfig` 查看），不要依赖 `127.0.0.1`：本机可能有其他服务/代理占用端口。
+- 若 adb server 在启动 mDNS 时崩溃/报 `fdsan`，固定 `export ADB_MDNS=0`。
+- 无线调试端口每次重开会变：运行 `scripts/wifi-adb.sh`（缓存→mDNS→端口扫描，自动输出 online serial），不要手猜端口；脚本需要仓库里的 `scripts/`。
 
 ## 适用场景
 
@@ -33,13 +33,13 @@ adb connect <device-ip>:<connect-port>
 adb devices
 ```
 
-变量和复合命令也可以；`auto` 会把整行发给 proot：
+变量和复合命令也可以；整个 shell 已经在 syscall-shim 沙箱里：
 
 ```sh
 ADB=/opt/android-sdk/platform-tools/adb; "$ADB" devices
 ```
 
-不需要任何 wrapper；整个 shell 已经在 proot 里。
+不需要任何 wrapper；整个 shell 已经在 syscall-shim 沙箱里。
 
 如果 `adb devices` 列出了设备，就继续。如果没有，请用户重做配对步骤；
 不要猜端口。配对后仍显示 `offline` 时，先 `adb disconnect` 清掉旧连接再重连。
@@ -73,7 +73,7 @@ bash <skill-dir>/scripts/crash.sh com.example.app
 运行构建脚本，看第一个错误，而不是最后一行：
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh <project> debug
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh <project> debug
 ```
 
 本环境里的常见原因：
@@ -108,11 +108,12 @@ bash ~/.config/opencode/skills/android-build/scripts/build.sh <project> debug
 
 ```sh
 scripts/phone-lab.sh doctor          # 设备、包、悬浮窗权限、42010
-scripts/phone-lab.sh inventory oc    # PATH/工具/缺失项
-scripts/phone-lab.sh shell oc '...'  # 在 proot 里执行
-scripts/phone-lab.sh logs oc
+scripts/phone-lab.sh inventory apk   # PATH/工具/缺失项
+scripts/phone-lab.sh view apk        # 当前界面 View 树（不用截图）
+scripts/phone-lab.sh shell apk '...' # 在 shim 沙箱里执行
+scripts/phone-lab.sh logs apk
 ```
 
-只有 debug 构建会监听 `127.0.0.1:42010`；release 必须没有监听。
+只有 debug 构建会监听 `127.0.0.1:42010`（源码在 debug source set）；localRelease 和正式 release 都没有监听。
 `phone-lab.sh` 会自动释放端口、adb forward、等待 `/health`，并给命令加超时，
-避免 proot 管道把调试会话挂死。
+避免子进程管道把调试会话挂死。不要用 adb 截屏看应用：用 `/view`、`/screenshot`、`/state`、`/sessions`。

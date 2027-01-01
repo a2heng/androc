@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets
 /**
  * Headless runtime plugin service.
  *
- * Current state: binding/metadata skeleton. The proot/opencode/Termux code
+ * Current state: binding/metadata skeleton. The syscall-shim/opencode/rootfs code
  * will move here from the old single-app module; until then start() reports
  * that the runtime is not migrated.
  */

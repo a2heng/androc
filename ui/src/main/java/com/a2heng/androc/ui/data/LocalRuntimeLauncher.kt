@@ -4,7 +4,7 @@ package com.a2heng.androc.ui.data
  * Host hook for the on-device OpenCode component (pack / runtime plugin).
  *
  * The UI only asks: is it installed, and can you start it for me? The host
- * owns proot, the server process and the password; it hands back the same
+ * owns syscall-shim, the server process and the password; it hands back the same
  * RuntimeConnection the remote path uses. UI-only builds leave this null;
  * oc/apk bundle the component.
  */

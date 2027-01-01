@@ -16,7 +16,7 @@ import com.a2heng.androc.ui.ui.AppRoot
 import com.a2heng.androc.ui.ui.OcTheme
 import java.lang.Process
 
-/** 宿主（Androc）提供的本机 shell 进程（Termux/proot 里的 bash）。 */
+/** 宿主（Androc）提供的本机 shell 进程（syscall-shim 沙箱里的 bash）。 */
 fun interface LocalShellSpawner {
     fun spawn(): Process?
 }

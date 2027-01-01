@@ -32,6 +32,7 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
+import com.a2heng.androc.ui.rememberAndrocUriHandler
 import com.a2heng.androc.ui.data.collapseFsPath
 import com.a2heng.androc.ui.data.isAbsolutePath
 import com.a2heng.androc.ui.data.joinPath
@@ -975,6 +977,19 @@ private fun MarkdownMediaLinkCard(
 
 @Composable
 fun MarkdownText(
+    text: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    onOpenPath: ((String) -> Unit)? = null,
+) {
+    // 防御性兜底：任何页面渲染 Markdown 时，URL 都走应用内置浏览器而不是外部 ACTION_VIEW。
+    CompositionLocalProvider(LocalUriHandler provides rememberAndrocUriHandler()) {
+        MarkdownTextContent(text, modifier, compact, onOpenPath)
+    }
+}
+
+@Composable
+private fun MarkdownTextContent(
     text: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,

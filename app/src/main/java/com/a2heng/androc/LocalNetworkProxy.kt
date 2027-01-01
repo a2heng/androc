@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 最小的 HTTP CONNECT 代理，只监听 loopback：让原生 runtime 的 musl 二进制
- * 通过 Android（netd）解析 DNS，而不是直接去读 /etc/resolv.conf（proot 外不存在）。
+ * 通过 Android（netd）解析 DNS，而不是直接去读 /etc/resolv.conf（沙箱外不存在）。
  *
  * 不解析 TLS：只开 TCP 隧道并转发字节。
  */

@@ -1,6 +1,6 @@
 ---
 name: Android UI
-description: 在手机上构建或改进 Android UI（Compose 或 XML/Views）、Material 3 主题、响应式布局、边缘到边缘、深色模式与无障碍。适用于界面、布局、主题和视觉打磨。
+description: Build or improve Android UI (Compose or XML/Views) with Material 3, responsive layout, edge-to-edge, dark mode, and accessibility.
 ---
 
 # Android UI

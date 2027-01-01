@@ -1073,7 +1073,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val t = StringBuilder()
             try {
-                t.append("0) runtime local (proot)...\n")
+                t.append("0) runtime local (syscall-shim)...\n")
                 LocalServerService.start(this)
                 t.append("Servicio lanzado; esperando el puerto ").append(PORT).append("...\n")
                 val open = waitForPort(20000)

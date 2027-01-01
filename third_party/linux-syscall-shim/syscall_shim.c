@@ -1902,7 +1902,7 @@ static __attribute__((noinline)) void child_run_raw(long argc_dummy) {
 // 16：固定 3 个别名（/eng /ws /dsh）+ 宿主根（/storage/emulated/0、
 // /data/user/0/<pkg>/files）+ 工作区与公共目录的软链解析副本，实测 8 已到顶。
 // 预编译产物里的这个值是编译期常量，改这里必须重编 libsyscall_shim.so。
-#define MAX_BIND 16
+#define MAX_BIND 32
 static int  g_bind_n;
 static int  g_bind_glen[MAX_BIND];
 static int  g_bind_hlen[MAX_BIND];
@@ -1990,12 +1990,13 @@ static int host_to_guest(char *buf, int rv) {
         char tmp[PATH_MAX];
         int o = 0;
         for (int i = 0; i < g_bind_glen[best] && o < PATH_MAX - 1; i++) tmp[o++] = g_bind_g[best][i];
-        const char *rest = buf + best_len;
-        if (*rest == 0) {
-            if (o == 0) { tmp[o++] = (char)47; }
-        } else {
-            while (*rest && o < PATH_MAX - 1) tmp[o++] = *rest++;
+        // 只消费 rv 范围内的字节：readlinkat 不写结尾 NUL，缓冲区 rv 之后可能是旧数据。
+        if (rv > best_len) {
+            const char *rest = buf + best_len;
+            const char *end = buf + rv;
+            while (rest < end && *rest && o < PATH_MAX - 1) tmp[o++] = *rest++;
         }
+        if (o == 0) tmp[o++] = (char)47;
         tmp[o] = 0;
         for (int i = 0; i <= o; i++) buf[i] = tmp[i];
         return o;
@@ -2007,12 +2008,13 @@ static int host_to_guest(char *buf, int rv) {
             if (buf[k] != g_rootfs_host[k]) { match = 0; break; }
         }
         // 前缀必须落在路径边界上（/x/alpine 不匹配 /x/alpine2）
-        if (match && buf[g_rootfs_host_len] != 0 && buf[g_rootfs_host_len] != (char)47) match = 0;
+        if (match && rv > g_rootfs_host_len && buf[g_rootfs_host_len] != (char)47) match = 0;
         if (match) {
+            int rem = rv - g_rootfs_host_len;
+            if (rem <= 0) { buf[0] = (char)47; buf[1] = 0; return 1; }
             const char *rest = buf + g_rootfs_host_len;
-            if (*rest == 0) { buf[0] = (char)47; buf[1] = 0; return 1; }
             int n2 = 0;
-            while (rest[n2] && n2 < PATH_MAX - 1) { buf[n2] = rest[n2]; n2++; }
+            while (n2 < rem && rest[n2] && n2 < PATH_MAX - 1) { buf[n2] = rest[n2]; n2++; }
             buf[n2] = 0;
             return n2;
         }
@@ -2052,7 +2054,7 @@ static void ldr_init_guest_cwd(void) {
     long n = raw6(SYS_getcwd, (long)cwd, PATH_MAX - 1, 0, 0, 0, 0);
     if (n > 0) {
         cwd[n] = 0;
-        int g = host_to_guest(cwd, (int)n);
+        int g = host_to_guest(cwd, (int)n - 1);
         if (g >= 0) {
             int i = 0;
             while (cwd[i] && i < PATH_MAX - 1) { g_guest_cwd[i] = cwd[i]; i++; }
@@ -3733,7 +3735,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             //   大小 0x100 = 32 个指针，gv2 紧随其后）。当时被下面 1992 行「重新赋值
             //   gv2[0..g_argv_count-1]」意外掩蔽，但那是越界写，不是安全。
             //   85757ba1 把典型 bind 数从 9 抬到 12，等于刚踩上线。
-            static char *na[48];
+            static char *na[2 + 2 * MAX_BIND + 8];   // 名字/魔数 + bind 槽位 + 3 组选项 + NULL
             static char *gv2[256];
             static char rfs[PATH_MAX], itp[PATH_MAX], gst[PATH_MAX];
             // ★bind 表也必须带过去，否则重执行后映射全丢（实测 /sdcard 变回 rootfs 内空目录）
@@ -3747,7 +3749,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             // 守卫与容量**同源**：每条 bind 要给 2 个槽位，之后固定再放 6 个参数与 1 个 NULL，
             // 故 k 最多到 40（旧守卫写成 k<28，第 14 条起的 bind 会被静默丢弃 ——
             // 容器里那个挂载点直接消失，症状比崩溃更难查）。
-            for (int bi = 0; bi < g_bind_n && k < 40; bi++) {
+            for (int bi = 0; bi < g_bind_n && k < 2 + 2 * MAX_BIND; bi++) {
                 int o = 0;
                 for (int j = 0; j < g_bind_glen[bi]; j++) bspec[bi][o++] = g_bind_g[bi][j];
                 bspec[bi][o++] = (char)58;
@@ -3764,12 +3766,12 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             for (int i = 0; i < g_argv_count && i < 250; i++) gv2[i] = g_argv_store[i];
             gv2[g_argv_count < 250 ? g_argv_count : 249] = 0;
             // 拼成完整 argv：loader 参数 + guest 参数
-            static char *fullargv[280];
+            static char *fullargv[512];
             int fa = 0;
             for (int i = 0; i < k; i++) fullargv[fa++] = na[i];
             // ★必须从 0 开始：guest 的 argv[0] 也要传下去，否则重执行后 argv[0] 错位，
             //   实测表现为 gcc 报 "no input files"（把 argv[1] 当成了程序名）。
-            for (int i = 0; i < g_argv_count && fa < 275; i++) fullargv[fa++] = gv2[i];
+            for (int i = 0; i < g_argv_count && fa < 510; i++) fullargv[fa++] = gv2[i];
             fullargv[fa] = 0;
 
             // 打开自身（O_PATH 足够，execveat + AT_EMPTY_PATH 接受）
@@ -4011,6 +4013,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             int n = 0;
             while (g_guest_path[n] && n < (int)a2 - 1) n++;
             for (int i = 0; i < n; i++) ((char *)a1)[i] = g_guest_path[i];
+            if (n < (int)a2) ((char *)a1)[n] = 0;
             r[0] = (unsigned long long)n;
             return;
         }
@@ -4018,8 +4021,12 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             long rvf = raw6(SYS_readlinkat, -100, (long)lp,
                             (long)a1, (long)a2, 0, 0);
             if (rvf > 0) {
+                if (rvf < (long)a2) ((char *)a1)[rvf] = 0;
                 int n2 = host_to_guest((char *)a1, (int)rvf);
-                if (n2 >= 0) rvf = n2;
+                if (n2 >= 0) {
+                    if (n2 < (long)a2) ((char *)a1)[n2] = 0;
+                    rvf = n2;
+                }
             }
             r[0] = (unsigned long long)rvf;
             return;
@@ -4336,76 +4343,19 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
         return;
     }
     case SYS_getcwd: {
-        // getcwd(buf, size)：内核返回的是宿主真实路径（/data/local/tmp/alpine_rw/tmp/cm），
-        // guest 必须看到 /tmp/cm。做法：先真实取回，再把 rootfs 前缀裁掉。
+        // getcwd(buf, size)：内核返回宿主路径（含结尾 NUL 的长度），
+        // 用 host_to_guest 统一反查 bind/rootfs，避免重复实现和越界拷贝。
         char *buf = (char *)r[0];
         long size = (long)a1;
         long rv = raw6(SYS_getcwd, (long)buf, size, 0, 0, 0, 0);
-        // ★bind 反向映射必须**先于** rootfs 前缀裁剪。
-        //
-        // 踩过的坑：只做了 rootfs 前缀裁剪，于是 cwd 在 bind 目录里时（比如
-        // 引擎的 workspaces，宿主 /storage/emulated/0/Documents/dsh data/workspaces）
-        // 前缀对不上，原样返回宿主路径 —— 终端提示符直接显示
-        //   localhost:/storage/emulated/0/Documents/dsh data/workspaces$
-        // 用户看不到 /ws，且任何用 getcwd 拼相对路径的程序都会拼错。
-        if (rv > 0 && g_bind_n > 0) {
-            for (int bi = 0; bi < g_bind_n; bi++) {
-                int hl = g_bind_hlen[bi];
-                if (hl <= 0 || buf[0] != g_bind_h[bi][0]) continue;
-                int match = 1;
-                for (int k = 0; k < hl; k++) {
-                    if (buf[k] != g_bind_h[bi][k]) { match = 0; break; }
-                }
-                // 前缀必须落在路径边界上：/ws 匹配 /ws 与 /ws/x，不匹配 /wsx
-                if (!match) continue;
-                if (buf[hl] != 0 && buf[hl] != (char)47) continue;
-                const char *rest = buf + hl;
-                const char *gl = g_bind_g[bi];
-                int n2 = 0;
-                while (gl[n2] && n2 < PATH_MAX - 1) { buf[n2] = gl[n2]; n2++; }
-                int k2 = 0;
-                while (rest[k2] && n2 < PATH_MAX - 1) buf[n2++] = rest[k2++];
-                buf[n2] = 0;
-                rv = n2 + 1;   // 内核约定：返回长度含结尾 NUL（见下方 rootfs 分支注释）
-                break;
-            }
-            // 已映射成功就不再走 rootfs 裁剪
-            if (buf[0] == (char)47 && g_bind_g[0][0] != 0) {
-                int already = 0;
-                for (int bi = 0; bi < g_bind_n; bi++) {
-                    int gl2 = g_bind_glen[bi];
-                    int same = 1;
-                    for (int k = 0; k < gl2; k++) {
-                        if (buf[k] != g_bind_g[bi][k]) { same = 0; break; }
-                    }
-                    if (same && (buf[gl2] == 0 || buf[gl2] == (char)47)) { already = 1; break; }
-                }
-                if (already) { r[0] = (unsigned long long)rv; return; }
-            }
-        }
         if (rv > 0) {
-            if (g_rootfs_host_len > 0 &&
-                buf[0] == g_rootfs_host[0]) {
-                int match = 1;
-                for (int k = 0; k < g_rootfs_host_len; k++) {
-                    if (buf[k] != g_rootfs_host[k]) { match = 0; break; }
-                }
-                // ★前缀必须落在路径边界上：rootfs=/x/alpine 不能把 /x/alpine2 裁成 "2"
-                if (match && buf[g_rootfs_host_len] != 0 && buf[g_rootfs_host_len] != (char)47) match = 0;
-                if (match) {
-                    // ★返回值是**含结尾 NUL 的长度**（内核 getcwd 约定，2026-12-16 补）。
-                    //   旧实现返回 strlen：musl 只判 >0 不受影响，但 glibc 的
-                    //   getcwd(NULL, 0) 会 realloc(path, 返回值) —— 少 1 字节就把 NUL
-                    //   截在分配区外，Ubuntu 容器里得到不带结尾的字符串（越界读）。
-                    char *rest = buf + g_rootfs_host_len;
-                    if (*rest == 0) { buf[0] = (char)47; buf[1] = 0; rv = 2; }
-                    else {
-                        int n2 = 0;
-                        while (rest[n2]) { buf[n2] = rest[n2]; n2++; }
-                        buf[n2] = 0;
-                        rv = n2 + 1;
-                    }
-                }
+            int plen = (int)rv - 1;   // 去掉结尾 NUL
+            if (plen < 0) plen = 0;
+            buf[plen] = 0;
+            int n2 = host_to_guest(buf, plen);
+            if (n2 >= 0) {
+                buf[n2] = 0;
+                rv = n2 + 1;          // 内核约定：返回长度含结尾 NUL
             }
         }
         r[0] = (unsigned long long)rv;
@@ -4932,8 +4882,12 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
         if (nr == SYS_readlinkat && a0 == -100 && is_proc_self_fd(path)) {
             long rvf = raw6(nr, -100, (long)path, (long)a2, (long)a3, 0, 0);
             if (rvf > 0) {
+                if (rvf < (long)a3) ((char *)a2)[rvf] = 0;
                 int n2 = host_to_guest((char *)a2, (int)rvf);
-                if (n2 >= 0) rvf = n2;
+                if (n2 >= 0) {
+                    if (n2 < (long)a3) ((char *)a2)[n2] = 0;
+                    rvf = n2;
+                }
             }
             r[0] = (unsigned long long)rvf;
             return;
@@ -4942,6 +4896,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             int n = 0;
             while (g_guest_path[n] && n < (int)a3 - 1) n++;
             for (int i = 0; i < n; i++) ((char *)a2)[i] = g_guest_path[i];
+            if (n < (int)a3) ((char *)a2)[n] = 0;
             r[0] = (unsigned long long)n;
             return;
         }
@@ -4959,6 +4914,12 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             if (bind_map(path, buf)) {
                 long rvb = raw6(nr, -100 /*AT_FDCWD*/, (long)buf,
                                 (long)a2, (long)a3, (long)a4, (long)a5);
+                if (rvb > 0 && nr == SYS_readlinkat) {
+                    char *lb = (char *)a2;
+                    if (rvb < (long)a3) lb[rvb] = 0;
+                    int n2 = host_to_guest(lb, (int)rvb);
+                    if (n2 >= 0) rvb = n2;
+                }
                 r[0] = (unsigned long long)rvb;
                 return;
             }
@@ -4996,7 +4957,10 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             case SYS_openat:     rv = raw6(SYS_openat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_newfstatat: rv = raw6(SYS_newfstatat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_faccessat:  rv = raw6(SYS_faccessat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
-            case SYS_readlinkat: rv = raw6(SYS_readlinkat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
+            case SYS_readlinkat:
+                rv = raw6(SYS_readlinkat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5);
+                if (rv > 0 && rv < (long)a3) ((char *)a2)[rv] = 0;
+                break;
             case SYS_statx:      rv = raw6(SYS_statx, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_unlinkat:   rv = raw6(SYS_unlinkat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_mkdirat:    rv = raw6(SYS_mkdirat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;

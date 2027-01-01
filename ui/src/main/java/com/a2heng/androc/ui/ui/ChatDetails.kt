@@ -195,7 +195,7 @@ private val LocalDetailFooter = compositionLocalOf<(@Composable () -> Unit)?> { 
  * 切换卡片时用 DeckBezier 曲线平滑滑动，点任意马赛克也能直接跳转。
  */
 @Composable
-private fun DetailMosaicStrip(
+internal fun DetailMosaicStrip(
     cards: List<DetailCardRef>,
     selectedIndex: Int,
     onSelect: (DetailCardRef) -> Unit,

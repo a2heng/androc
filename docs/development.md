@@ -26,10 +26,10 @@ Gradle 属性：
 
 | 命令 | 作用 | 产物 / 说明 |
 |---|---|---|
-| `python3 scripts/fetch-opencode.py` | 按 `opencode.version` 下载官方 linux-arm64-musl 二进制 | `app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so` |
-| `python3 scripts/fetch-opencode.py --latest` | 取上游最新稳定版并改写 `opencode.version` | 不建议本地为升级版本号而跑；只改版本文件即可 |
-| `python3 scripts/fetch-runtime.py` | 从 release 下载 oc 内置 musl rootfs（校验 `runtime-pack.sha256`） | `app/src/oc/assets/runtime/rootfs.tar.zst` |
-| `python3 scripts/fetch-android-pack.py` | 从 release 下载 apk 内置 Android 工具链包（校验 `android-pack.sha256`） | `app/src/apk/assets/android/pack.tar.zst` |
+| `python3 scripts/fetch-toolpacks.py` | 从固定 `toolpacks-<version>` release 下载并校验全部预构建资产（opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta）；`--only/--flavor/--verify-only` 可选 | `app/src/oc/...`、`app/src/apk/...` 对应位置 |
+| `python3 scripts/fetch-opencode.py` | 单独下载官方 opencode 二进制（`--latest` 更新 `opencode.version`；更新后需重建 toolpacks） | `app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so` |
+| `python3 scripts/fetch-runtime.py` | 兼容旧分开下载：从 `runtime-<ver>` release 下 rootfs（校验 `runtime-pack.sha256`） | `app/src/oc/assets/runtime/rootfs.tar.zst` |
+| `python3 scripts/fetch-android-pack.py` | 兼容旧分开下载：从 `android-<ver>` release 下 pack（校验 `android-pack.sha256`） | `app/src/apk/assets/android/pack.tar.zst` |
 | `sudo python3 scripts/build-runtime-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 runtime rootfs | 同上产物 + `runtime-pack.version/sha256` |
 | `sudo python3 scripts/build-android-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 Android 工具链包 | 同上产物 + `android-pack.version/sha256` |
 | `scripts/build-all-packs.sh` | 两个包一起构建 + 安装 + 验证 | 需要 root（chroot） |
@@ -38,9 +38,11 @@ Gradle 属性：
 | `python3 scripts/check-16kb.py <apk…>` / `scripts/check-elf-align.py` | 检查 64 位 ELF 16 KB 页对齐 | 退出码 1 表示不合格 |
 | `scripts/build-ui.sh` | 只构建 UI 本地调试发行包 `localRelease`（release 压缩 + debug 身份） | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
 | `scripts/deploy-debug.sh [serial] [--launch]` | 构建并安装 UI localRelease APK | 默认第一台在线 adb 设备 |
-| `scripts/phone-lab.sh doctor\|inventory\|shell\|logs\|push\|pull\|install` | 真机调试台，走 debug `127.0.0.1:42010`，自动 adb forward + 超时 | 开发排查 |
+| `scripts/phone-lab.sh doctor\|inventory\|shell\|view\|shot\|sessions\|logs\|push\|pull\|install` | 真机调试台，走 debug `127.0.0.1:42010`，自动 adb forward + 超时 | 开发排查 |
+| `scripts/wifi-adb.sh` | 自动发现无线 ADB（缓存/mDNS/端口扫描，固定 `ADB_MDNS=0`），输出在线 serial | 开发排查 |
 | `scripts/oc-debug.sh [serial] state\|git <dir> <args...>\|shell <cmd...>` | 本机调试 API 便捷脚本 | 需要 debug 构建 |
 | `scripts/gen-app-icons.py` | 从 `docs/icons/*.svg` 生成 PNG（需 `RESVG`） | 启动图标 |
+| `scripts/render-miuix-icons.py` | 解码 Miuix Symbol 矢量数据并生成内联 SVG 的 H5 图标页（默认 `~/.cache/miuix-icons.html`；`--icons`/`--filter`/`--list`） | Miuix 图标预览 |
 | `scripts/vm-test.sh` / `scripts/vm-ui-test.sh` | x86_64 模拟器测试（见 §6） | 默认 AVD `pv34` |
 
 `fetch` 脚本幂等，下载统一走 `scripts/fetch_common.py`：先写 `.part`，支持 HTTP Range 断点续传、自动重试（默认 30 次，`ANDROC_FETCH_RETRIES` 可调）、代理连续失败后尝试直连，并在校验 sha256/sha1 后才原子替换目标文件；`ANDROID_PACK_URL` / `RUNTIME_ROOTFS_URL` 可覆盖 release URL（镜像/调试）。
@@ -78,9 +80,7 @@ bash ~/.config/opencode-android/skills/android-build/scripts/build.sh "$PWD" loc
 需要运行时资产的 flavor / 正式发布包：
 
 ```sh
-python3 scripts/fetch-opencode.py
-python3 scripts/fetch-runtime.py
-python3 scripts/fetch-android-pack.py
+python3 scripts/fetch-toolpacks.py
 
 ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
 ```
@@ -106,13 +106,23 @@ adb devices -l
 ```
 
 如果连接 `127.0.0.1` 时遇到本机其他服务/代理占用端口，优先使用设备在局域网中的实际 IP。
-若 adb server 在部分设备上因 mDNS 初始化崩溃，可临时设置 `ADB_MDNS=0` 规避。
+若 adb server 在部分设备上因 mDNS 初始化崩溃（或报 `fdsan`），固定 `ADB_MDNS=0`。
+无线调试端口每次重开都会变，用固化脚本发现，不要手猜：
+
+```sh
+SERIAL=$(scripts/wifi-adb.sh)        # 缓存 → mDNS → 扫描 30000-65535，输出在线 serial
+SERIAL=$(scripts/wifi-adb.sh --no-scan)
+adb -s "$SERIAL" shell getprop ro.product.model
+```
+
+脚本自动清除代理变量、固定 `ADB_MDNS=0`，并把成功端口写入 `~/.cache/androc-wifi-adb`。
 部分厂商 ROM 会拦截 `adb install`，需要在开发者选项允许通过 USB 安装应用，或改用设备端安装器确认。
 
 ## 4. 全量端侧资产（arm64 手动 workflow）
 
-GitHub Actions → `Tool Packs (arm64, manual)` → Run workflow。留空 tag 生成
-`toolpacks-<日期>-<run>`；产物包含：
+GitHub Actions → `Tool Packs (arm64, manual)`（`ubuntu-24.04-arm` 原生 arm64 runner）→ Run workflow。
+留空 tag 使用 `toolpacks-$(cat toolpacks.version)`；一次全量构建实测约 8 分钟（runtime 约 1.5min、
+android pack 约 4min、oc-tools 约 15s、gradle seed 约 1.5min、opencode 拉取秒级）。产物包含：
 
 - `runtime-rootfs.tar.zst`（OC runtime base）
 - `android-pack.tar.zst`（APK 的 Android 工具链 base）
@@ -121,38 +131,55 @@ GitHub Actions → `Tool Packs (arm64, manual)` → Run workflow。留空 tag �
 - `sdk-meta.tar.zst`（platform package.xml 补丁）
 - `opencode-arm64-musl` + `opencode.version`
 
-验证直接看 workflow 的 `Log asset metadata`（包大小、条目数、工具清单），不要下载大包再验。
-命令行触发：`gh workflow run packs.yml -f tag= -f publish=true`。工具/环境变化用它重新出包，
-不因此重发两个 base pack。
+验证直接看 workflow 的 `Log asset metadata`（包大小、条目数、工具清单、SHA256SUMS），不要下载大包再验。
+命令行触发：`gh workflow run packs.yml -f tag= -f publish=true`。工具/环境变化用它重新出包并更新
+`toolpacks.version` / `toolpacks.sha256`；**release/CI 只执行 `scripts/fetch-toolpacks.py` 引用固定 release，
+不再在编译时构建 oc-tools / gradle-deps / sdk-meta**。
 
-## 5. 调试接口（仅开发）
+## 5. 调试接口（仅 debug 构建）
 
-### 5.1 本机调试 API `127.0.0.1:42010`（仅 debug）
+### 5.1 本机调试 API `127.0.0.1:42010`（仅 debug source set）
 
-仅 **debug 构建** 才有：App 进程内只监听 `127.0.0.1:42010`，不需要看截图；release 不启动，
-R8 会移除。不要用它替代真机行为验收；它只给 agent 查状态和跑命令。
+只存在于 **debug variant**：`app/src/debug/java/com/a2heng/androc/DebugApi.kt`、
+`app/src/debug/java/com/a2heng/androc/AutomationServer.kt` 和
+`ui/src/debug/java/com/a2heng/androc/ui/data/DebugState.kt` 只在 debug 构建编译；
+main 里通过 `if (BuildConfig.DEBUG)` 反射启动，**release/localRelease 连类都没有**，
+不存在 42010/42100 监听。localRelease 虽然带 debug 签名和 `.debug` 后缀，但它是 release
+变体（R8 压缩），没有调试接口；需要调试接口时构建 `assembleApkDebug` / `assembleOcDebug`。
+
+它让整个应用对调试 API 透明，不需要看手机屏幕（不要再用 adb 截屏）：
 
 ```sh
 adb forward tcp:42010 tcp:42010
 curl http://127.0.0.1:42010/health
-curl http://127.0.0.1:42010/state
-curl -G http://127.0.0.1:42010/git \
-  --data-urlencode dir=/data/data/com.a2heng.androc/files/home/workspace \
-  --data-urlencode 'args=log --oneline -5'
+curl http://127.0.0.1:42010/state                 # 完整当前状态/消息/parts/文件/Git（不截断、不含密码）
+curl http://127.0.0.1:42010/sessions              # 后端全量会话（含归档）
+curl http://127.0.0.1:42010/sessions/<id>/messages # 某个会话完整对话（全部分页、全部字段）
+curl http://127.0.0.1:42010/conversations         # 所有会话 + 完整消息
+curl http://127.0.0.1:42010/view                  # 当前 Activity 的 View 树 + 无障碍语义
+curl -o /tmp/androc.png http://127.0.0.1:42010/screenshot   # 应用自身 View 的 PNG（不抓系统屏幕）
+curl http://127.0.0.1:42010/api/config              # 任意后端接口原样转发（直接拼 /api/...）
+curl -G http://127.0.0.1:42010/git --data-urlencode dir=/path --data-urlencode 'args=log --oneline -5'
 curl -G http://127.0.0.1:42010/shell --data-urlencode 'cmd=git status --short'
 ```
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | GET | `/health` | 存活检查 |
-| GET | `/state` | 连接地址、当前会话、Git 页状态/诊断、后台 shell、最近 40 条消息和 parts（不含密码） |
-| GET | `/git?dir=&args=` | 在 proot 里执行 `git -c safe.directory='*' <args>`，返回 stdout+stderr 和 `__RC__` |
-| GET | `/shell?cmd=&timeout=` | 在 proot 里执行任意命令（超时 1s..15min，默认 30s） |
+| GET | `/state?pretty=0` | 完整 UI 状态：连接地址、当前会话、全部已加载会话、完整消息/parts（不截断）、Git、文件、下载、shell、目标（不含密码） |
+| GET | `/sessions` | 直接向后端拉全量会话（默认+归档，按 id 去重） |
+| GET | `/sessions/<id>/messages` | 直接向后端拉该会话全部消息分页（完整字段、按时间正序） |
+| GET | `/conversations` | 所有会话及其完整消息 |
+| GET | `/view` | 当前 Activity 的 Android View 树（文本、id、bounds、可见性）+ 无障碍根节点 |
+| GET | `/screenshot` | 绘制当前 Activity 的 decorView 返回 PNG（应用自身 View，不依赖用户屏幕状态） |
+| GET/POST/… | `/api/...` | 带当前连接凭据原样转发到 opencode 后端（任意接口） |
+| GET | `/git?dir=&args=` | 在 shim 沙箱里执行 `git -c safe.directory='*' <args>`，返回 stdout+stderr 和 `__RC__` |
+| GET | `/shell?cmd=&timeout=` | 在 shim 沙箱里执行任意命令（超时 1s..15min，默认 30s） |
 
-**release 必须没有它**：发版前确认 `app/build/outputs/mapping/ocRelease/usage.txt` 中
-`com.a2heng.androc.DebugApi` 在「removed」列表，且 `curl 127.0.0.1:42010/health` 连不上。
-开发结束后按 `AGENTS.md` 第 13 条删除 `DebugApi.kt`、`DebugState.kt`、`MobileFrontendActivity`
-的 `DebugApi.start`、`AppModel` 的 `DebugState.attach`、`scripts/oc-debug.sh` 以及本节。
+**release/localRelease 必须没有它**：发版前确认 `app/build/outputs/mapping/*Release*/usage.txt`
+没有 `com.a2heng.androc.DebugApi`/`DebugState`，release/localRelease APK 里搜不到
+`DebugApi`/`debug-api`/`42010`，且 `curl 127.0.0.1:42010/health` 连不上。调试源码保持在
+debug source set，不要移回 main；不要为了调试把用户内容接口带进 release。
 
 ### 5.2 自动化 API `127.0.0.1:42100`
 
@@ -177,7 +204,7 @@ curl -s -H "$H" "$B/local"
 | GET | `/local` | 已装版本、是否运行、URL（NativeRuntime） |
 | GET | `/logs` | `native-runtime.log` 尾部 |
 | GET/POST | `/proxy?path=/api/...` | 带认证转发到本机 opencode（默认 `/api/info`） |
-| GET | `/musl?cmd=` | 在 proot rootfs 里跑一次性命令，返回输出 |
+| GET | `/musl?cmd=` | 在 shim rootfs 里跑一次性命令，返回输出 |
 | GET | `/plugins` | 内置组件状态（`plugins` 为空，组件随 flavor 内置） |
 | POST | `/plugin/install\|uninstall?id=` | 兼容接口：返回“组件随 APK flavor 内置” |
 | GET | `/update/check` | 检查自更新，返回发行版与 APK URL |
@@ -217,7 +244,7 @@ scripts/vm-test.sh oc                 # 内置运行时在 x86_64 上跑不起�
 
 - 默认 AVD `pv34`（x86_64 / Android 14），可用 `AVD=` / `SERIAL=` 覆盖。
 - 构建自动带 `-PandrocAbis=arm64-v8a,x86_64`，否则 arm64-only 的 APK 装不进 x86_64 模拟器。
-- **限制**：`oc` 版内置运行时是 arm64 二进制（proot + opencode），x86_64 模拟器执行不了，
+- **限制**：`oc` 版内置运行时是 arm64 二进制（syscall-shim + opencode），x86_64 模拟器执行不了，
   点「启动并连接」只会提示 `Failed to connect to /127.0.0.1:4098`；arm64 AVD 也不能在 x86_64 宿主启动。
 - 查看完整界面请用 `ui` 版，在宿主机跑 `opencode serve --hostname 0.0.0.0 --port 4096`，
   App 填 `10.0.2.2:4096`（模拟器访问宿主机的固定地址）。
@@ -253,7 +280,7 @@ CI 上传的 debug artifacts 只保留 1 天并在新构建前清理旧 artifact
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `faltan binarios del runtime proot` | `nativeLibraryDir` 缺 proot/loader/musl 库 | 重装 APK；确认 ABI 是 `arm64-v8a` |
+| `faltan binarios del runtime syscall-shim` / `syscall shim no disponible` | `nativeLibraryDir` 缺 `libsyscall_shim.so` / opencode / musl 库 | 重装 APK；确认 ABI 是 `arm64-v8a`；运行 `scripts/build-syscall-shim.sh` 重新产物 |
 | `Android 插件（musl rootfs）未安装` | 没有可用 rootfs | oc/apk 确认内置 runtime 已解压；ui 无本机运行时 |
 | `OpenCode 组件未安装` | 当前是 ui | ui 只做远程客户端，本机能力用 oc/apk |
 | `java: cannot execute` / JVM 崩溃 | 没加载 fixexec shim | 先 `. /opt/androc/env.sh` |

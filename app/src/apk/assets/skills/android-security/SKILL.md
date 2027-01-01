@@ -1,6 +1,6 @@
 ---
 name: Android Security
-description: 应用 Android 安全基础：最小权限、导出组件、网络安全、keystore/密钥、WebView 和备份规则。发布前或审查涉及安全的代码时使用。
+description: Apply Android security fundamentals: least privilege, exported components, network security, keystores, WebView, and backups.
 ---
 
 # Android 安全

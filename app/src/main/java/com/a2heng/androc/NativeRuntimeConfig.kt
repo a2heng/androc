@@ -13,7 +13,7 @@ import java.util.regex.Pattern
 /**
  * 生成随 OPENCODE_CONFIG_DIR 加载的额外配置。
  *
- * 只固定 `shell`（前缀里的 bash，已经在 proot 内）并关闭 autoupdate。
+ * 只固定 `shell`（前缀里的 bash，已经在 shim 沙箱内）并关闭 autoupdate。
  * 不定义供应商和模型：官方 `opencode` 供应商自带免费模型并会轮换列表，用户自己在 UI 里选。
  *
  * 文件与 opencode.json/opencode.jsonc 分开存，避免覆盖用户其它配置。

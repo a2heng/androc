@@ -58,8 +58,8 @@ object Zh {
             "如果手机有 Root，agent 可以通过 su 执行命令（Magisk/KernelSU 会询问）。关闭后不会弹窗。没有弹窗时点“授权”。",
         )
         put(
-            "Native: the server runs without proot, faster. Commands that need pkg/apt run inside proot automatically. If native does not start, it falls back to proot.",
-            "原生：服务端不经过 proot，速度更快；需要 pkg/apt 的命令会自动进入 proot。原生启动失败会自动回退到 proot。",
+            "Native: the server runs through syscall-shim without proot, faster. Commands that need pkg/apt run inside the Alpine rootfs automatically. If native does not start, it falls back to the syscall-shim runtime.",
+            "原生：服务端通过 syscall-shim 运行，不经过 proot，速度更快；需要 pkg/apt 的命令会自动进入 Alpine rootfs。原生启动失败会自动回退到 syscall-shim 运行时。",
         )
         put(
             "Asks for the phone unlock (PIN, pattern, fingerprint) once when opening the chat. Off by default; if your phone has no lock, it sends you to create one.",

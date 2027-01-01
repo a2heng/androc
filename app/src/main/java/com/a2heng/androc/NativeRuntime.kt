@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets
 /**
  * 原生 runtime：用 musl loader 启动已安装的 OpenCode pack。
  *
- * 不走 proot、不用 Termux 前缀。loader 在 nativeLibraryDir（唯一可执行的位置），
+ * 不依赖 proot/Termux 前缀。loader 在 nativeLibraryDir（唯一可执行的位置），
  * 二进制在 files/runtime/<version>/opencode，UI 拿到的是和远程服务一样的 URL+密码。
  */
 object NativeRuntime {

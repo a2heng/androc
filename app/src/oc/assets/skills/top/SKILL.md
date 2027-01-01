@@ -1,6 +1,6 @@
 ---
 name: top
-description: 在 Android 本地运行时查看负载、内存和当前 uid 的进程；系统屏蔽 /proc/stat，别用 busybox top。
+description: Inspect load, memory, and current-uid processes on Android where /proc/stat is restricted.
 ---
 
 # top（Android 友好版）

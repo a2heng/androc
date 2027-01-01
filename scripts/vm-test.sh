@@ -9,7 +9,7 @@
 #
 # 说明：
 # - AVD 默认 pv34（x86_64 / Android 14），用 AVD=xxx 覆盖；SERIAL 默认 emulator-5554。
-# - `oc` 版的内置运行时（proot + opencode）是 arm64 二进制，x86_64 模拟器执行不了，
+# - `oc` 版的内置运行时（syscall-shim + opencode）是 arm64 二进制，x86_64 模拟器执行不了，
 #   点「启动并连接」只会显示 Failed to connect to /127.0.0.1:4098。
 #   要在虚拟机上查看完整的客户端界面，请用 `ui` 版并连接宿主机上的 opencode：
 #       opencode serve --hostname 0.0.0.0 --port 4096

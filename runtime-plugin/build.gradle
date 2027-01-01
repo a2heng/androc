@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// Headless runtime plugin: no Activity, no launcher. Owns proot/opencode/Termux
+// Headless runtime plugin: no Activity, no launcher. Owns syscall-shim/opencode/rootfs
 // once the migration is complete; today it is the binding skeleton.
 android {
     namespace 'com.a2heng.androc.runtime'

@@ -2,9 +2,9 @@
 # Capture logcat for a package after launching it.
 # Usage: logcat.sh <package> [seconds] [activity]
 set -eu
-# Everything runs inside proot; no wrapper/re-exec is needed.
+# Everything runs inside the syscall-shim sandbox; no wrapper/re-exec is needed.
 : "${HOME:?HOME is not set}"
-: "${OC_ENGINE:=proot}"
+: "${OC_ENGINE:=syscall-shim}"
 PKG="${1:?usage: logcat.sh <package> [seconds] [activity]}"
 SECS="${2:-12}"
 ACT="${3:-}"

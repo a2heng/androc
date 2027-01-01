@@ -1,6 +1,6 @@
 ---
 name: Android NDK
-description: 在 Android 项目中添加或调试原生 C/C++ 代码（CMake/NDK）、ABI 过滤与 16 KB 页对齐。仅在项目确实需要原生代码时使用。
+description: Add or debug native C/C++ code in Android projects (CMake/NDK), including ABI filters and 16 KB page alignment.
 ---
 
 # Android NDK

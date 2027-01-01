@@ -322,69 +322,13 @@ object LocalRuntime {
             workspaceDir(app)
             if (!runtimeAvailable(app)) throw IOException("faltan binarios del runtime syscall-shim")
             if (MuslRootfs.dir(app) == null) throw IOException("Android 插件（musl rootfs）未安装")
-            val ok = startSyscallShim(app, port) || startProotFallback(app, port)
+            val ok = startSyscallShim(app, port)
             if (ok) Log.i(TAG, "runtime iniciado en 127.0.0.1:$port")
             return ok
         }
     }
 
     private fun runtimeAvailable(ctx: Context): Boolean = SyscallShimRuntime.available(ctx)
-
-    // Temporary migration fallback: if syscall-shim cannot start under the app-domain
-    // seccomp policy, keep the old proot runtime until it is removed.
-    @Throws(IOException::class)
-    private fun startProotFallback(app: Context, port: Int): Boolean {
-        val nd = File(app.applicationInfo.nativeLibraryDir)
-        if (!File(nd, "libproot.so").isFile || !File(nd, "libproot_loader.so").isFile) return false
-        val rootfs = MuslRootfs.dir(app) ?: return false
-        val home = homeDir(app)
-        val tmp = File(app.cacheDir, "tmp")
-        val prootTmp = File(tmp, "proot")
-        val etc = File(home, ".oc-etc")
-        mkdirs(tmp); mkdirs(prootTmp); mkdirs(etc)
-        val env = buildEnv(app, home, nd)
-        env["TMPDIR"] = tmp.absolutePath
-        env["LD_LIBRARY_PATH"] = nd.absolutePath + ":/opt/androc/lib"
-        env["PROOT_LOADER"] = File(nd, "libproot_loader.so").absolutePath
-        env["PROOT_TMP_DIR"] = prootTmp.absolutePath
-        env["OC_ENGINE"] = "proot"
-        env["OPENCODE_RUNTIME"] = "proot"
-        val script = StringBuilder()
-        for ((k, v) in env) script.append("export ").append(k).append('=').append(shq(v)).append("; ")
-        script.append("exec \"\$@\"")
-        val cmd = ArrayList<String>()
-        cmd.add("/system/bin/sh")
-        cmd.add("-c")
-        cmd.add(script.toString())
-        cmd.add("opencode")
-        cmd.add(File(nd, "libproot.so").absolutePath)
-        cmd.add("--kill-on-exit")
-        cmd.add("-r")
-        cmd.add(rootfs.absolutePath)
-        fun bind(h: String, g: String) { cmd.add("-b"); cmd.add("$h:$g") }
-        File(rootfs.absolutePath + home.absolutePath).mkdirs()
-        File(rootfs.absolutePath + "/opt/androc/lib").mkdirs()
-        bind(home.absolutePath, home.absolutePath)
-        bind(nd.absolutePath, "/opt/androc/lib")
-        bind("/dev", "/dev"); bind("/proc", "/proc"); bind("/sys", "/sys"); bind("/system", "/system")
-        val hosts = File(etc, "hosts")
-        if (hosts.isFile) bind(hosts.absolutePath, "/etc/hosts")
-        val resolv = File(etc, "resolv.conf")
-        if (resolv.isFile) bind(resolv.absolutePath, "/etc/resolv.conf")
-        cmd.add("-w"); cmd.add(home.absolutePath)
-        cmd.add("/opt/androc/lib/libopencode2_bin.so")
-        cmd.add("serve"); cmd.add("--hostname"); cmd.add("127.0.0.1"); cmd.add("--port"); cmd.add(port.toString())
-        val pb = ProcessBuilder(cmd)
-        pb.directory(home)
-        pb.redirectErrorStream(true)
-        pb.environment().clear()
-        pb.environment().putAll(env)
-        spawn(pb, File(nd, "libopencode2_bin.so").absolutePath)
-        Log.w(TAG, "proot fallback started")
-        return true
-    }
-
-    private fun shq(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     @Throws(IOException::class)
     private fun startSyscallShim(app: Context, port: Int): Boolean {
@@ -784,7 +728,7 @@ object LocalRuntime {
     }
 
     /**
-     * proot 里没有 Android 的 uid 条目时，ssh / pip / getpwuid 会报
+     * 容器里没有 Android 的 uid 条目时，ssh / pip / getpwuid 会报
      * "No user exists for uid ..."。补一条与 App uid 对齐的 guest 用户。
      */
     private fun ensureGuestUser(rootfs: File, home: File) {
@@ -803,7 +747,7 @@ object LocalRuntime {
             } else {
                 ""
             }
-            val parts = line.split(":", limit = -1)
+            val parts = line.split(":")
             if (parts.size > 2 && existing.contains(parts[0] + ":x:" + parts[2] + ":")) return
             file.parentFile?.let { mkdirs(it) }
             FileWriter(file, true).use { w ->

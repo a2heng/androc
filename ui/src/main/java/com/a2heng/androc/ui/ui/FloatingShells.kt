@@ -229,6 +229,7 @@ fun FloatingGoal(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onCommand: (String) -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (!expanded || goal == null) return
     var confirmClear by remember { mutableStateOf(false) }
@@ -322,6 +323,10 @@ fun FloatingGoal(
                         ),
                     )
                 }
+                if (footer != null) {
+                    Spacer(Modifier.height(4.dp))
+                    footer()
+                }
             }
         }
     }
@@ -378,6 +383,7 @@ fun FloatingShells(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     // 只显示当前会话自己的后台 shell；别的会话在跑命令不在这里弹
     val shells = model.shells.filter { it.sessionID == sessionID }
@@ -525,6 +531,7 @@ fun FloatingShells(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     shells.forEach { shell ->
@@ -536,6 +543,10 @@ fun FloatingShells(
                             onStop = { confirmStopId = shell.id },
                         )
                     }
+                }
+                if (footer != null) {
+                    Spacer(Modifier.height(4.dp))
+                    footer()
                 }
             }
         }

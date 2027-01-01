@@ -1,6 +1,6 @@
 ---
 name: Android Build
-description: 在这台手机上用 Gradle、JDK 21 和端侧 Android SDK 本地构建、签名并定位 Android APK。适用于用户要求在设备上编译、重新构建、打包或安装 Android 项目时。
+description: Build, sign, and locate Android APKs on-device with Gradle, JDK 21, and the bundled Android SDK.
 ---
 
 # Android Build（设备上）
@@ -10,7 +10,7 @@ description: 在这台手机上用 Gradle、JDK 21 和端侧 Android SDK 本地�
 ## 一次构建
 
 ```sh
-bash ~/.config/opencode/skills/android-build/scripts/build.sh <项目目录> debug
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh <项目目录> debug
 ```
 
 脚本会设置 `JAVA_HOME`、`ANDROID_HOME`、`PATH`、`LD_PRELOAD`，强制
@@ -18,6 +18,7 @@ bash ~/.config/opencode/skills/android-build/scripts/build.sh <项目目录> deb
 GradleMain；项目不需要 `gradlew`。
 
 产物位置随 flavor/buildType 不同，例如 `app/build/outputs/apk/<flavor>/<buildType>/app-<flavor>-<buildType>.apk`，不要固定找 `app-debug.apk`。
+构建 Androc 自己默认用 `localRelease`（release 压缩 + debug 身份），需要调试 API 时才打 `debug`；JVM 必须带 `LD_PRELOAD=/usr/local/lib/fixexec.so`。
 
 ## 环境
 
@@ -26,7 +27,7 @@ GradleMain；项目不需要 `gradlew`。
 | JDK 21 | `/usr/lib/jvm/java-21-openjdk` |
 | SDK | `/opt/android-sdk`（platform 37、build-tools 36.0.0） |
 | Gradle 9.9.1 | `/opt/gradle/gradle-9.9.1` |
-| 环境脚本 | `/opt/androc/env.sh`（`PATH` 等；部分安装包里没有导出 `LD_PRELOAD`，`build.sh` 会自动补 `/usr/local/lib/fixexec.so`） |
+| 环境脚本 | `/opt/androc/env.sh`（`PATH` 等；**不导出 `LD_PRELOAD`**，`build.sh` 会自动补 `/usr/local/lib/fixexec.so`） |
 | Gradle 缓存 | `$HOME/.gradle`，所有项目共享 |
 
 AGP 9 从 Maven 取自己的 x86_64 aapt2；脚本已用
@@ -38,7 +39,7 @@ APK 版首次启动会把预置的 Gradle 依赖缓存解压到 `$HOME/.gradle/c
 （AGP 9.5.1 + 最小 Java 项目依赖）。如果项目需要更新版本的 AGP/Kotlin/Compose（如 Androc 需要 AGP 9.5.3、Kotlin 2.5.0），第一次构建仍需联网下载：
 
 ```sh
-OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug
+OC_BUILD_ONLINE=0 bash ~/.config/opencode-android/skills/android-build/scripts/build.sh . debug
 ```
 
 只有新增了预置缓存里没有的库、或换用其它 AGP 版本时，才需要联网跑一次，
@@ -64,7 +65,8 @@ bash <skill-dir>/scripts/clean-caches.sh --all      # 再清依赖缓存
 | `Failed to find target android-37.0` | 确认 `/opt/android-sdk/platforms/android-37.0` 下有 `android.jar`、`source.properties`、`build.prop`、`core-for-system-modules.jar` |
 | `Failed to find Build Tools revision 36.0.0` | 确认 build-tools 目录里有 `source.properties` |
 | `Installed Build Tools ... corrupted` | 确认 `core-lambda-stubs.jar` 存在 |
-| `Failed to mark memory page as executable` | 确认 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`env.sh` 已导出） |
+| `Failed to mark memory page as executable` | 确认 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`env.sh` 不导出它，用 build.sh 或手动 export） |
+| `Could not start .../java` / `A problem occurred starting process Gradle build daemon` | 当前 syscall-shim 调试运行时不能 fork/exec 子 Java 进程（环境层限制）；`javac`/`java` 单文件可带 `LD_PRELOAD` 运行，但不要换 JDK、改 `org.gradle.java.home` 或反复重试 Gradle 构建 |
 | `SDK location not found` | 脚本会写 `local.properties`；删掉项目里旧的 `sdk.dir` |
 | `AAPT2 Daemon startup failed` | 用脚本的 `-Pandroid.aapt2FromMavenOverride`，不要手拼 Gradle 命令 |
 | Gradle 被系统杀掉 | 降低 `-Xmx`、关掉其它重负载应用后重试 |

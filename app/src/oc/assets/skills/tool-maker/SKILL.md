@@ -1,6 +1,6 @@
 ---
 name: Tool Maker
-description: 当某个命令行工具缺失时，在 /opt/androc/bin 里创建 Python/shell 工具，并同步创建它的 Skill。适用于需要 top、jq 替代、自定义检查器等当前环境没有的命令。
+description: Create a missing CLI tool in /opt/androc/bin and its matching Skill.
 ---
 
 # Tool Maker
@@ -14,7 +14,7 @@ description: 当某个命令行工具缺失时，在 /opt/androc/bin 里创建 P
 |---|---|
 | 可执行工具 | `/opt/androc/bin/<name>`（PATH 第一位） |
 | 源码备份 | `$HOME/.config/opencode/tool-src/<name>` |
-| Skill | `$HOME/.config/opencode/skills/<name>/SKILL.md` |
+| Skill | `$HOME/.config/opencode/skills/<name>/SKILL.md`（同时同步到 `$HOME/.config/opencode-android/skills/`） |
 
 工具源码和 `/opt/androc/bin` 里的文件保持一致；runtime pack 升级后如果 `/opt/androc/bin`
 被重置，用备份恢复：
@@ -55,8 +55,8 @@ command -v <name>
 4. **同步创建 Skill**（必须做，否则下一个 agent 不知道它的存在）：
 
 ```sh
-mkdir -p "$HOME/.config/opencode/skills/<name>"
-cat > "$HOME/.config/opencode/skills/<name>/SKILL.md" <<'MD'
+mkdir -p "$HOME/.config/opencode/skills/<name>" "$HOME/.config/opencode-android/skills/<name>"
+cat > "$HOME/.config/opencode-android/skills/<name>/SKILL.md" <<'MD'
 ---
 name: <name>
 description: 一句话说明它做什么、什么时候用。

@@ -1,6 +1,6 @@
 ---
 name: Android Install
-description: 用内置 adb、PackageInstaller 或 Shizuku 在这台手机上安装、启动、卸载 Android 应用或授予权限。构建完成后，或用户要求运行 APK 时使用。
+description: Install, launch, or uninstall Android apps and grant permissions on-device using bundled adb, PackageInstaller, or Shizuku.
 ---
 
 # Android 安装
@@ -11,7 +11,7 @@ description: 用内置 adb、PackageInstaller 或 Shizuku 在这台手机上安�
 adb install -r -t /path/to/app-debug.apk
 ```
 
-adb 只有一份：`/opt/android-sdk/platform-tools/adb`，在 proot 内直接运行。
+adb 只有一份：`/opt/android-sdk/platform-tools/adb`，在 syscall-shim 沙箱内直接运行。
 
 `-r` 替换已安装的版本；`-t` 允许仅测试用的 APK。遇到签名不匹配时：先卸载，
 再安装：

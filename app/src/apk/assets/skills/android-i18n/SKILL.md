@@ -1,6 +1,6 @@
 ---
 name: Android i18n
-description: 本地化 Android 应用：字符串资源、中文/英文/西班牙文、复数、RTL 与语言区域测试。当用户要求中文界面或多语言时使用。
+description: Localize Android apps: string resources, plurals, RTL, locales, and Chinese/English/Spanish UI.
 ---
 
 # Android i18n
@@ -51,7 +51,7 @@ XML 中用 `@string/welcome`，代码中用 `getString(R.string.welcome)`。
 adb shell am start -a android.settings.LOCALE_SETTINGS
 ```
 
-`auto` 在 proot 内运行 adb；不需要额外包装。
+直接运行 adb；整个 shell 已在 syscall-shim 沙箱内，不需要额外包装。
 
 或者在 Android 13+ 上使用按应用设置的语言（设置 → 应用 → My App → 语言）。
 切换语言区域后，重新启动应用并截图。

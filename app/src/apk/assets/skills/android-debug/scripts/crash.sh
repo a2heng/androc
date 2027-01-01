@@ -2,9 +2,9 @@
 # Print crash / ANR entries for a package from the crash and main buffers.
 # Usage: crash.sh <package>
 set -eu
-# Everything runs inside proot; no wrapper/re-exec is needed.
+# Everything runs inside the syscall-shim sandbox; no wrapper/re-exec is needed.
 : "${HOME:?HOME is not set}"
-: "${OC_ENGINE:=proot}"
+: "${OC_ENGINE:=syscall-shim}"
 PKG="${1:?usage: crash.sh <package>}"
 ADB="${ADB:-/opt/android-sdk/platform-tools/adb}"
 [ -x "$ADB" ] || ADB="${PREFIX:-$HOME/../usr}/bin/adb"

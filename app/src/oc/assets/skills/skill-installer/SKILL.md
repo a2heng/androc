@@ -1,11 +1,11 @@
 ---
 name: Skill Installer
-description: 在这台手机上从 git 仓库、zip 文件或本地目录安装、列出或删除 opencode 技能。只在用户明确要求安装/列出/删除技能，或要把新能力做成可复用技能时使用；只是聊天、读代码、讨论方案时不要加载。
+description: Install, list, or remove opencode skills from git repos, zip files, or local directories.
 ---
 
 # 技能安装器
 
-> 手机环境：命令在 proot 内执行，用绝对路径；不要假设有桌面工具。
+> 手机环境：命令在 syscall-shim 的 Alpine musl 沙箱内执行，用绝对路径；不要假设有桌面工具。
 > 网络可能不稳定，失败先诊断再重试。
 
 OpenCode 会在 `~/.config/opencode/skills/<id>/SKILL.md` 中发现技能。

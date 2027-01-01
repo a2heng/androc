@@ -60,7 +60,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.app.Activity, Boolean>())
 
     init {
-        if (BuildConfig.DEBUG) DebugState.attach(this)
+        // DebugState 只编译进 debug variant；release/localRelease 连类都没有。
+        if (BuildConfig.DEBUG) {
+            runCatching {
+                val cls = Class.forName("com.a2heng.androc.ui.data.DebugState")
+                val instance = cls.getField("INSTANCE").get(null)
+                cls.getMethod("attach", AppModel::class.java).invoke(instance, this)
+            }
+        }
         // 页面切到独立 Activity（聊天/文件/缓存…）时，根 Activity 会 onStop，
         // 不能把整个 App 当成退到后台；所有 Activity 共用同一套 SSE、前台恢复和回前台同步逻辑。
         app.registerActivityLifecycleCallbacks(
@@ -1678,7 +1685,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             gitError = if (c == null) "尚未连接服务器，无法读取 Git" else "缺少 Git 目录"
             return
         }
-        // 本机直接用 proot 里的 git；远端/LAN 仍走 OpenCode 的 /api/vcs。
+        // 本机直接用 shim 沙箱里的 git；远端/LAN 仍走 OpenCode 的 /api/vcs。
         val localGit = LocalGit.available() &&
             (isLocalUrl(serverUrl) || isPhoneLocalDir(dir))
         val gen = ++gitLoadGen
@@ -3667,6 +3674,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
+    /** 从手机上传文件到当前应用目录（走服务端 fs.write，本地/远端通用）。 */
+    fun uploadFiles(files: List<Pair<String, ByteArray>>, onDone: () -> Unit) {
+        val c = client ?: return
+        val base = fsDir.trimEnd('/').ifBlank { "/" }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    for ((rawName, bytes) in files) {
+                        val safe = rawName.replace('/', '_').replace('\\', '_').trim().ifBlank { "upload.bin" }
+                        val target = if (base == "/") "/$safe" else "$base/$safe"
+                        c.writeFile(target, bytes, base)
+                    }
+                }
+                fsListCache.clear()
+                delay(300)
+                onDone()
+            } catch (e: Exception) {
+                lastError = friendlyError(e.message)
+            }
+        }
+    }
+
     /** 重命名文件或文件夹（和新建文件夹一样走服务端 shell）。 */
     fun renamePath(path: String, newName: String, onDone: () -> Unit) {
         val c = client ?: return
@@ -5373,7 +5402,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadDir(path: String?) {
+    fun loadDir(path: String?, force: Boolean = false) {
         fsStatJob?.cancel()
         // 虚拟「此电脑」：不请求服务端，直接把探测到的盘符当目录列表。
         if (path == DRIVES_PATH) {
@@ -5411,7 +5440,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         var target = requested ?: fsRootOverride?.let(::normPath)
         val cacheKey = target?.takeIf { it.isNotBlank() }?.let(::fsCacheKey)
-        val cached = cacheKey?.let { fsListCache[it] }
+        val cached = if (force) null else cacheKey?.let { fsListCache[it] }
             ?.takeIf { System.currentTimeMillis() - it.at in 0..30_000L }
         if (cached != null) {
             fsRoot = fsBase()

@@ -33,7 +33,7 @@ android {
         // Version del binario empaquetado en jniLibs. Fuente unica:
         // opencode.version (lo verifica scripts/check-opencode-latest.py).
         buildConfigField "String", "OPENCODE_VERSION", "\"${opencodeVersion}\""
-        // Un solo runtime: proot. No hay buildConfigField de modo.
+        // Un solo runtime: syscall-shim. No hay buildConfigField de modo.
         // UI por defecto: mobile = frontend Compose embebido (:ui);
         // web = WebView clasico (solo como respaldo).
         def androcUi = (findProperty("androcUi")

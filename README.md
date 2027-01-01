@@ -1,8 +1,8 @@
 # Androc
 
 Androc 是 Android 上的 OpenCode 客户端与本机运行时。它把
-[OpenCode](https://github.com/anomalyco/opencode) 跑在手机里的 proot + Alpine musl
-沙箱中，不依赖 Termux。
+[OpenCode](https://github.com/anomalyco/opencode) 跑在手机里的 syscall-shim + Alpine musl
+沙箱中，不依赖 Termux，也没有 proot 回退。
 
 ## 三个发行版
 
@@ -27,9 +27,7 @@ Androc 是 Android 上的 OpenCode 客户端与本机运行时。它把
 构建其它 flavor / 正式发布包时再拉取运行时资产：
 
 ```sh
-python3 scripts/fetch-opencode.py
-python3 scripts/fetch-runtime.py
-python3 scripts/fetch-android-pack.py
+python3 scripts/fetch-toolpacks.py
 ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
 ```
 

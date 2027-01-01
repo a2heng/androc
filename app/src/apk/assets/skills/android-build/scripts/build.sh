@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Build an Android project inside the musl/Alpine android pack.
 #
 # Usage: build.sh <project-dir> [debug|release] [gradle-task]
@@ -7,7 +7,7 @@
 # /usr/lib/jvm/java-21-openjdk。
 # The JVM needs the fixexec LD_PRELOAD shim; source env.sh but also inject it
 # explicitly because some installed packs don't export LD_PRELOAD there.
-set -eu
+set -euo pipefail
 
 PROJECT="${1:-$PWD}"
 VARIANT="${2:-debug}"
