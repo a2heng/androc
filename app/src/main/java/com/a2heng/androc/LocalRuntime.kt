@@ -596,6 +596,9 @@ object LocalRuntime {
         mkdirs(File(home, ".local/share"))
         mkdirs(File(home, ".cache"))
         mkdirs(File(home, ".local/state"))
+        // OpenCode 持久终端会把 service.json 写到 XDG_STATE_HOME/opencode/pty/<id>/；
+        // 父目录不存在时服务端直接 ENOENT 503，先在启动前铺好。
+        mkdirs(File(home, ".local/state/opencode/pty"))
         mkdirs(File(home, ".run"))
         return env
     }

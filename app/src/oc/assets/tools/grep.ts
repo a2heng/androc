@@ -1,4 +1,4 @@
-// OPENCODE_ANDROID_TOOL: grep (rootless ripgrep via linker64)
+// OPENCODE_ANDROID_TOOL: grep (prefer native musl rg; bionic fallback)
 import { tool } from "@opencode-ai/plugin"
 import { existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -8,27 +8,23 @@ function findRipgrep(): string[] {
   if (override && existsSync(override)) {
     return override.endsWith(".so") ? ["/system/bin/linker64", override] : [override]
   }
-  const nativeDir = process.env.OPENCODE_NATIVE_LIB_DIR
-  const dirs = [
-    ...(nativeDir ? [nativeDir] : []),
-    ...(process.env.PATH ?? "").split(path.delimiter).filter(Boolean),
-  ]
-  for (const dir of dirs) {
-    const file = path.join(dir, "librg.so")
-    if (existsSync(file)) return ["/system/bin/linker64", file]
-  }
+  // Prefer the native musl ripgrep installed by oc-tools (no linker64 needed).
+  const which = Bun.which("rg")
+  if (which) return [which]
+  if (existsSync("/usr/bin/rg")) return ["/usr/bin/rg"]
   const prefix = process.env.PREFIX
   if (prefix) {
     const file = path.join(prefix, "bin", "rg")
-    if (existsSync(file)) {
-      if (process.env.OPENCODE_RUNTIME === "native" && existsSync("/system/bin/linker64")) {
-        return ["/system/bin/linker64", file]
-      }
-      return [file]
+    if (existsSync(file)) return [file]
+  }
+  // Legacy fallback: bionic librg.so from nativeLibraryDir via linker64.
+  const nativeDir = process.env.OPENCODE_NATIVE_LIB_DIR
+  if (nativeDir) {
+    const file = path.join(nativeDir, "librg.so")
+    if (existsSync(file) && existsSync("/system/bin/linker64")) {
+      return ["/system/bin/linker64", file]
     }
   }
-  const which = Bun.which("rg")
-  if (which) return [which]
   throw new Error("ripgrep no esta disponible en este runtime")
 }
 

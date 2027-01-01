@@ -10,4 +10,5 @@
 - 界面修复：马赛克右下角只保留 shell 运行状态（主题色=正在运行、黄=后台运行、绿=后台完成）；修复右上角百分比被裁剪；工作态改为整卡慢速柔光无圆形边界；新建会话胶囊按本地 `workspace`/远端 `~`/当前任务去重；详情卡底部马赛克条补齐；Markdown 链接统一走内置浏览器；键盘弹出时弹窗按 IME 高度收缩保留底部按钮。
 - 文件页：工具栏改为单行 Miuix 图标（上一级、新建文件夹、逆序、上传、下载、刷新）；支持从手机选择文件上传到当前本地/远端目录，下载保留最近下载弹层。
 - 工具与文档：固化 Miuix SVG 图标预览脚本 `scripts/render-miuix-icons.py` 与无线 ADB 发现脚本 `scripts/wifi-adb.sh`；更新 docs/AGENTS/Skills 的 syscall-shim 路径、工具实测与精简英文描述；修复 `build.sh` 管道退出码。
+- 构建/工具链：CI 与 release 不再在编译时重建任何 pack，统一通过 `scripts/fetch-toolpacks.py` 按 `toolpacks.version` + `toolpacks.sha256` 拉取 `toolpacks-1-0` 预构建资产（opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta）；arm64 Action 全量构建实测 7m08s；修复 Gradle seed 脚本使用 pack 内 Gradle 9.9.1；grep/glob 工具优先使用原生 musl rg；启动时预建持久终端状态目录修复终端 503 ENOENT。
 - 发版前检查：版本号 0.9.6（versionCode 27），`opencode.version` 为 2.7.0。

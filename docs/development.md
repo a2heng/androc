@@ -121,8 +121,9 @@ adb -s "$SERIAL" shell getprop ro.product.model
 ## 4. 全量端侧资产（arm64 手动 workflow）
 
 GitHub Actions → `Tool Packs (arm64, manual)`（`ubuntu-24.04-arm` 原生 arm64 runner）→ Run workflow。
-留空 tag 使用 `toolpacks-$(cat toolpacks.version)`；一次全量构建实测约 8 分钟（runtime 约 1.5min、
-android pack 约 4min、oc-tools 约 15s、gradle seed 约 1.5min、opencode 拉取秒级）。产物包含：
+留空 tag 使用 `toolpacks-$(cat toolpacks.version)`；最近一次 arm64 全量实测 **7 分 08 秒**
+（runtime 1m08s、android pack 2m38s、oc-tools 10s、gradle seed 1m20s、opencode 3s、发布约 50s）。
+产物包含：
 
 - `runtime-rootfs.tar.zst`（OC runtime base）
 - `android-pack.tar.zst`（APK 的 Android 工具链 base）
