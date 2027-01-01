@@ -399,10 +399,6 @@ def stage_pack(rootfs, manifest, install=False):
         dst = os.path.join(ROOT, "app", "src", "apk", "assets", "android", "pack.tar.zst")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(out, dst)
-        with open(os.path.join(ROOT, "android-pack.version"), "w", encoding="utf-8") as f:
-            f.write(version + "\n")
-        with open(os.path.join(ROOT, "android-pack.sha256"), "w", encoding="utf-8") as f:
-            f.write(digest + "\n")
         log("installed", dst)
     return out
 

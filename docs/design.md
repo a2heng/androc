@@ -67,7 +67,7 @@ Androc 的复杂度集中在宿主：启动、挂载、解压、自愈。用户�
 | `contracts/` | 共享契约（`RuntimeConnection` / `RuntimeController` 等） |
 | `scripts/` | fetch / pack 构建 / 发版校验 / 真机调试脚本 |
 | `packs/` | runtime 与 Android pack 的 manifest/env 输入 |
-| `reference/opencode` | 只读上游参考（按需更新，不是版本升级必需） |
+| `reference/opencode`、`reference/miuix` | 只读上游参考（按需更新，不是版本升级必需） |
 
 ## 3. 启动链路与前后台
 

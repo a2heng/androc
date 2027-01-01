@@ -9,8 +9,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** 从 GitHub Releases 检查/下载更新（公开仓库，不需要 token）。 */
@@ -60,10 +62,13 @@ object UpdateClient {
             val suffix = "-${AppBuild.flavor}.apk"
             fun nameOf(o: JsonObject): String =
                 (o["name"] as? JsonPrimitive)?.content ?: ""
-            val apk = assets.mapNotNull { it as? JsonObject }
+            val asset = assets.mapNotNull { it as? JsonObject }
                 .firstOrNull { nameOf(it).endsWith(suffix) }
-                ?.let { (it["browser_download_url"] as? JsonPrimitive)?.content }
-            return UpdateInfo(tag, page, apk)
+            val apk = (asset?.get("browser_download_url") as? JsonPrimitive)?.content
+            val digest = (asset?.get("digest") as? JsonPrimitive)?.content
+                ?.removePrefix("sha256:")
+                ?.takeIf { it.length == 64 }
+            return UpdateInfo(tag, page, apk, digest)
         }
     }
 
@@ -71,13 +76,20 @@ object UpdateClient {
      * 下载 APK：先写 `*.part`，用 Range 续传，完整后原子改名。
      * 网络中断时保留已下载部分，最多重试 3 次，不再从 0 开始。
      */
-    fun download(url: String, dest: File, onProgress: (Int) -> Unit) {
+    fun download(url: String, dest: File, onProgress: (Int) -> Unit, sha256: String? = null) {
         dest.parentFile?.mkdirs()
         val part = File(dest.parentFile, dest.name + ".part")
         var last: Exception? = null
         for (attempt in 0 until 3) {
             try {
                 if (downloadOnce(url, part, onProgress)) {
+                    if (!sha256.isNullOrBlank()) {
+                        val got = sha256Of(part)
+                        if (!got.equals(sha256, ignoreCase = true)) {
+                            part.delete()
+                            throw IOException("APK 校验失败，请重新下载（sha256 $got）")
+                        }
+                    }
                     if (dest.exists()) dest.delete()
                     if (!part.renameTo(dest)) {
                         part.copyTo(dest, overwrite = true)
@@ -91,6 +103,19 @@ object UpdateClient {
             if (attempt < 2) Thread.sleep(1200L * (attempt + 1))
         }
         throw last ?: IOException("下载失败")
+    }
+
+    private fun sha256Of(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** @return true 表示已完整下载；false 表示本地残片不可用，已删除、可重来。 */

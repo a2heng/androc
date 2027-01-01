@@ -2683,7 +2683,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val dir = java.io.File(getApplication<Application>().cacheDir, "update").apply { mkdirs() }
                 val dest = java.io.File(dir, "androc-${info.tag.removePrefix("v")}.apk")
                 withContext(Dispatchers.IO) {
-                    UpdateClient.download(url, dest) { p -> updateProgress = p }
+                    UpdateClient.download(url, dest, { p -> updateProgress = p }, info.apkDigest)
                 }
                 installApk(dest)
                 updateMessage = "已下载，交给系统安装"

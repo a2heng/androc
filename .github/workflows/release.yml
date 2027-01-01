@@ -88,6 +88,13 @@ jobs:
       - name: Fetch pinned toolpacks (prebuilt on arm64)
         run: python3 scripts/fetch-toolpacks.py
 
+      - name: Generate launcher icons for version
+        env:
+          ICON_VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          python3 -m pip install --quiet fonttools
+          python3 scripts/gen-app-icons.py
+
       - name: Build signed release
         env:
           ANDROC_KEYSTORE: ${{ runner.temp }}/signing/release.jks
@@ -129,12 +136,14 @@ jobs:
             (cd out && sha256sum "$NAME" > "$NAME.sha256")
           done
 
-      - name: Upload artifact
+      - name: Upload workflow_dispatch artifact
+        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v7
         with:
           name: androc-${{ steps.version.outputs.name }}
           path: out/*
           if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
       - name: Publish GitHub Release
@@ -142,16 +151,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* \
-            --title "Androc $GITHUB_REF_NAME" \
-            --notes-file RELEASE_NOTES.md \
-            --verify-tag
-
-      - name: Delete redundant workflow artifact
-        if: github.ref_type == 'tag' && success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --paginate \
-            --jq '.artifacts[].id' |
-            xargs -r -I{} gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/{}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/* --clobber
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "Androc $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" out/* \
+              --title "Androc $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md \
+              --verify-tag
+          fi

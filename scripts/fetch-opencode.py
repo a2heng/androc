@@ -21,7 +21,8 @@ CACHE = os.path.join(ROOT, ".cache", "opencode")
 VERSION_FILE = os.path.join(ROOT, "opencode.version")
 DEST = os.path.join(ROOT, "app", "src", "oc", "jniLibs", "arm64-v8a",
                     "libopencode2_bin.so")
-LATEST_API = "https://api.github.com/repos/anomalyco/opencode/releases?per_page=100"
+LATEST_API = "https://api.github.com/repos/anomalyco/opencode/releases/latest"
+RELEASES_API = "https://api.github.com/repos/anomalyco/opencode/releases?per_page=30"
 
 
 def read_pinned():
@@ -48,7 +49,16 @@ def fetch_latest():
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(LATEST_API, headers=headers)
+    try:
+        req = urllib.request.Request(LATEST_API, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rel = json.load(resp)
+        tag = rel.get("tag_name", "")
+        if not rel.get("prerelease") and re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+            return tag.lstrip("v")
+    except Exception:
+        pass
+    req = urllib.request.Request(RELEASES_API, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as resp:
         releases = json.load(resp)
     versions = [

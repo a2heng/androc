@@ -27,21 +27,17 @@ Gradle 属性：
 | 命令 | 作用 | 产物 / 说明 |
 |---|---|---|
 | `python3 scripts/fetch-toolpacks.py` | 从固定 `toolpacks-<version>` release 下载并校验全部预构建资产（opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta）；`--only/--flavor/--verify-only` 可选 | `app/src/oc/...`、`app/src/apk/...` 对应位置 |
-| `python3 scripts/fetch-opencode.py` | 单独下载官方 opencode 二进制（`--latest` 更新 `opencode.version`；更新后需重建 toolpacks） | `app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so` |
-| `python3 scripts/fetch-runtime.py` | 兼容旧分开下载：从 `runtime-<ver>` release 下 rootfs（校验 `runtime-pack.sha256`） | `app/src/oc/assets/runtime/rootfs.tar.zst` |
-| `python3 scripts/fetch-android-pack.py` | 兼容旧分开下载：从 `android-<ver>` release 下 pack（校验 `android-pack.sha256`） | `app/src/apk/assets/android/pack.tar.zst` |
-| `sudo python3 scripts/build-runtime-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 runtime rootfs | 同上产物 + `runtime-pack.version/sha256` |
-| `sudo python3 scripts/build-android-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 Android 工具链包 | 同上产物 + `android-pack.version/sha256` |
-| `scripts/build-all-packs.sh` | 两个包一起构建 + 安装 + 验证 | 需要 root（chroot） |
-| `scripts/publish-packs.sh` | 把本地包发布到 androc release，供 CI 下载 | GitHub release assets |
-| `python3 scripts/check-opencode-latest.py --strict` | 检查 `opencode.version` 是否最新 | 退出码 1 表示落后 |
+| `python3 scripts/fetch-opencode.py` | 按 `opencode.version` 下载官方 opencode 二进制（由 arm64 packs workflow 调用） | `app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so` |
+| `sudo python3 scripts/build-runtime-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 runtime rootfs | `.cache/packs/runtime/<ver>/` + `rootfs.tar.zst` |
+| `sudo python3 scripts/build-android-pack.py --stage all --install --validate` | 本地 ARM64 chroot 构建 Android 工具链包 | `.cache/packs/android/<ver>/` + `pack.tar.zst` |
+| `python3 scripts/check-opencode-latest.py [--strict\|--update]` | 检查 opencode 是否最新（`--update` 写入 `opencode.version`） | 退出码 1 表示落后（packs workflow 自动更新） |
 | `python3 scripts/check-16kb.py <apk…>` / `scripts/check-elf-align.py` | 检查 64 位 ELF 16 KB 页对齐 | 退出码 1 表示不合格 |
 | `scripts/build-ui.sh` | 只构建 UI 本地调试发行包 `localRelease`（release 压缩 + debug 身份） | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
 | `scripts/deploy-debug.sh [serial] [--launch]` | 构建并安装 UI localRelease APK | 默认第一台在线 adb 设备 |
 | `scripts/phone-lab.sh doctor\|inventory\|shell\|view\|shot\|sessions\|logs\|push\|pull\|install` | 真机调试台，走 debug `127.0.0.1:42010`，自动 adb forward + 超时 | 开发排查 |
 | `scripts/wifi-adb.sh` | 自动发现并验证无线 ADB（loopback 优先、缓存/mDNS/端口扫描、清理脏 server），输出在线 serial | 开发排查 |
 | `scripts/oc-debug.sh [serial] state\|git <dir> <args...>\|shell <cmd...>` | 本机调试 API 便捷脚本 | 需要 debug 构建 |
-| `scripts/gen-app-icons.py` | 从 `docs/icons/*.svg` 生成 PNG（需 `RESVG`） | 启动图标 |
+| `scripts/gen-app-icons.py` | 按 `ICON_VERSION`/默认版本生成 Launcher SVG 与 Android vector（需 fonttools + Sarasa 字体；release 自动执行） | `docs/icons/*.svg`、`app/src/*/res/drawable/ic_launcher_*` |
 | `scripts/render-miuix-icons.py` | 解码 Miuix Symbol 矢量数据并生成内联 SVG 的 H5 图标页（默认 `~/.cache/miuix-icons.html`；`--icons`/`--filter`/`--list`） | Miuix 图标预览 |
 | `scripts/vm-test.sh` / `scripts/vm-ui-test.sh` | x86_64 模拟器测试（见 §6） | 默认 AVD `pv34` |
 
@@ -120,11 +116,15 @@ adb -s "$SERIAL" shell getprop ro.product.model
 `~/.cache/androc-wifi-adb`。
 部分厂商 ROM 会拦截 `adb install`，需要在开发者选项允许通过 USB 安装应用，或改用设备端安装器确认。
 
-## 4. 全量端侧资产（arm64 手动 workflow）
+## 4. 全量端侧资产（arm64 自动 workflow）
 
-GitHub Actions → `Tool Packs (arm64, manual)`（`ubuntu-24.04-arm` 原生 arm64 runner）→ Run workflow。
-留空 tag 使用 `toolpacks-$(cat toolpacks.version)`；最近一次 arm64 全量实测 **7 分 08 秒**
-（runtime 1m08s、android pack 2m38s、oc-tools 10s、gradle seed 1m20s、opencode 3s、发布约 50s）。
+`.github/workflows/packs.yml` 在原生 `ubuntu-24.04-arm` runner 上构建全部端侧资产：
+
+- 每天定时检查 opencode 最新稳定版；有更新时自动更新 `opencode.version` 并重建；
+- `opencode.version`、`packs/**`、构建脚本变化时自动重建；
+- 支持手动 `workflow_dispatch`（可指定 tag；`publish=false` 只构建不发布）。
+
+最近一次 arm64 全量实测 **7 分 08 秒**（runtime 1m08s、android pack 2m38s、oc-tools 10s、gradle seed 1m20s、opencode 3s、发布约 50s）。
 产物包含：
 
 - `runtime-rootfs.tar.zst`（OC runtime base）
@@ -134,10 +134,11 @@ GitHub Actions → `Tool Packs (arm64, manual)`（`ubuntu-24.04-arm` 原生 arm6
 - `sdk-meta.tar.zst`（platform package.xml 补丁）
 - `opencode-arm64-musl` + `opencode.version`
 
-验证直接看 workflow 的 `Log asset metadata`（包大小、条目数、工具清单、SHA256SUMS），不要下载大包再验。
-命令行触发：`gh workflow run packs.yml -f tag= -f publish=true`。工具/环境变化用它重新出包并更新
-`toolpacks.version` / `toolpacks.sha256`；**release/CI 只执行 `scripts/fetch-toolpacks.py` 引用固定 release，
-不再在编译时构建 oc-tools / gradle-deps / sdk-meta**。
+构建完成后自动发布 `toolpacks-<opencode.version>-<run>`（或手动 tag）Release，并把
+`toolpacks.version`、`toolpacks.sha256`（含 `opencode.version` 校验）自动提交回 `main`；
+验证看 workflow 的 `Log asset metadata`，不要下载大包再验。
+`fetch-toolpacks.py` 会校验 release 内 `opencode.version` 与仓库一致，防止只改版本没换产物。
+**release/CI 只执行 `scripts/fetch-toolpacks.py` 引用固定 release，不再在编译时构建 oc-tools / gradle-deps / sdk-meta。**
 
 ## 5. 调试接口（仅 debug 构建）
 
@@ -260,17 +261,14 @@ scripts/vm-test.sh oc                 # 内置运行时在 x86_64 上跑不起�
 2. 本地默认版本号步进 **0.0.1**：改 `app/build.gradle` 的默认 `androcVersionCode` +1、
    `androcVersionName` 更新小版本（当前 `1.0.0` / `10000`）。
 3. 用中文重写 `RELEASE_NOTES.md`（只保留当前版本，CI 把它当 Release 正文），并同步文档里的版本号。
-4. 分别构建并真机验证 `ui` / `oc` / `apk` release（`./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease`）。
-5. 打 tag 并推送：`git tag -a vX.Y.Z -m "Androc X.Y.Z"`（或轻量 tag）→ `git push origin vX.Y.Z`，
-   触发 `.github/workflows/release.yml` 构建签名 APK（版本号由 tag 推导，并跑 16 KB 静态检查与
-   apksigner 校验）并创建 GitHub Release。`workflow_dispatch` 只构建签名 APK，不创建 Release。
+4. 打 tag 并推送：`git tag -a vX.Y.Z -m "Androc X.Y.Z"` → `git push origin vX.Y.Z`，
+   触发 `.github/workflows/release.yml` 按 tag 生成图标版本、下载固定 toolpacks、构建签名 APK、
+   跑 16 KB/apksigner 校验并创建/更新 GitHub Release。`workflow_dispatch` 只构建签名 APK，不创建 Release。
+5. 同一个 tag 可重复发布：工作流会覆盖同名资产与 Release 正文。
 
-`opencode.version` 由 `.github/workflows/bump-opencode.yml` 每天检查上游稳定版，只改
-`opencode.version` 并通过 PR 提交；需要仓库开启 **Settings → Actions → General → Workflow
-permissions → Allow GitHub Actions to create and approve pull requests**。升级版本号只改该文件，
-不要本地下二进制或更新子模块，CI 构建/发版会按版本文件自动下载 arm64 运行时。
-
-CI 上传的 debug artifacts 只保留 1 天并在新构建前清理旧 artifact。
+`opencode.version` 由 `Tool Packs (arm64)` workflow 按计划检查上游并自动更新；
+工具链/包输入变化也会自动重建并回写 `toolpacks.version/sha256`，不需要手工复制校验和。
+CI 调试 APK 使用 artifact 覆盖模式只保留最新一份（1 天）。
 
 ### 已知缺口
 

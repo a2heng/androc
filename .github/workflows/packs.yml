@@ -1,19 +1,34 @@
-name: Tool Packs (arm64, manual)
+name: Tool Packs (arm64)
 
-# 手动触发：在 GitHub Actions 页面点 Run workflow。
-# 在原生 arm64 runner 上构建全部端侧资产，打成一个 Release：
-#   runtime rootfs / android pack / oc-tools / gradle-deps / sdk-meta / opencode
-# 不自动发 App；需要 App 版本时再走 Release workflow。
+# 自动维护端侧预构建资产：
+#   - 每天检查 opencode 最新稳定版，有更新时在 arm64 runner 上重建全部 packs；
+#   - packs 输入或 opencode.version 变化时自动重建；
+#   - 发布 toolpacks-<opencode.version>-<run> Release，并把 toolpacks.version/sha256 写回 main。
+# 也支持手动触发（可指定 tag；publish=false 只构建不发布）。
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "opencode.version"
+      - "packs/**"
+      - "scripts/build-runtime-pack.py"
+      - "scripts/build-android-pack.py"
+      - "scripts/build-oc-tools.sh"
+      - "scripts/build-sdk-meta.sh"
+      - "scripts/build-gradle-seed.sh"
+      - "scripts/fetch-opencode.py"
+      - "scripts/fetch_common.py"
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag（留空使用 toolpacks-$(cat toolpacks.version)）"
+        description: "Release tag（留空生成 toolpacks-<opencode.version>-<run>）"
         required: false
         default: ""
       publish:
-        description: "创建/更新 GitHub Release"
+        description: "发布 Release 并把 pins 写回 main"
         type: boolean
         default: true
 
@@ -22,16 +37,56 @@ permissions:
   actions: write
 
 concurrency:
-  group: toolpacks-manual
+  group: toolpacks
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Resolve opencode version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+      opencode_version: ${{ steps.decide.outputs.opencode_version }}
+      publish: ${{ steps.decide.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Decide whether to build
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_PUBLISH: ${{ github.event.inputs.publish }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "schedule" ]; then
+            before="$(git show HEAD:opencode.version | tr -d '[:space:]')"
+            python3 scripts/check-opencode-latest.py --update
+            after="$(tr -d '[:space:]' < opencode.version)"
+            if [ "$before" != "$after" ]; then should_build=true; else should_build=false; fi
+            publish=true
+          else
+            should_build=true
+            if [ "$EVENT" = "workflow_dispatch" ]; then publish="$INPUT_PUBLISH"; else publish=true; fi
+          fi
+          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
+          echo "opencode_version=$(tr -d '[:space:]' < opencode.version)" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "should_build=$should_build opencode=$(tr -d '[:space:]' < opencode.version) publish=$publish"
+
   build:
     name: Build all assets on arm64
+    needs: prepare
+    if: needs.prepare.outputs.should_build == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Apply synced opencode.version
+        run: printf '%s\n' "${{ needs.prepare.outputs.opencode_version }}" > opencode.version
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -59,27 +114,30 @@ jobs:
       - name: Build Android SDK metadata patch
         run: |
           set -euo pipefail
-          VER="$(cat android-pack.version)"
-          export SDK_PATH="$PWD/.cache/packs/android/$VER/rootfs/opt/android-sdk"
+          AVER="$(python3 -c 'import json; print(json.load(open("packs/android/manifest.json"))["version"])')"
+          export SDK_PATH="$PWD/.cache/packs/android/$AVER/rootfs/opt/android-sdk"
           bash scripts/build-sdk-meta.sh
 
       - name: Build Gradle offline seed
         run: |
           set -euo pipefail
-          VER="$(cat android-pack.version)"
-          export GRADLE_SEED_SDK="$PWD/.cache/packs/android/$VER/rootfs/opt/android-sdk"
+          AVER="$(python3 -c 'import json; print(json.load(open("packs/android/manifest.json"))["version"])')"
+          export GRADLE_SEED_SDK="$PWD/.cache/packs/android/$AVER/rootfs/opt/android-sdk"
           export AAPT2_OVERRIDE="$GRADLE_SEED_SDK/build-tools/36.0.0/aapt2"
           bash scripts/build-gradle-seed.sh
 
       - name: Fetch pinned opencode binary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/fetch-opencode.py
 
-      - name: Collect assets
+      - name: Collect assets and pins
         id: collect
         run: |
           set -euo pipefail
-          RVER="$(cat runtime-pack.version)"
-          AVER="$(cat android-pack.version)"
+          RVER="$(python3 -c 'import json; print(json.load(open("packs/runtime/manifest.json"))["version"])')"
+          AVER="$(python3 -c 'import json; print(json.load(open("packs/android/manifest.json"))["version"])')"
+          OCV="$(tr -d '[:space:]' < opencode.version)"
           mkdir -p out
           cp ".cache/packs/runtime/$RVER/rootfs.tar.zst" out/runtime-rootfs.tar.zst
           cp ".cache/packs/android/$AVER/pack.tar.zst" out/android-pack.tar.zst
@@ -90,19 +148,28 @@ jobs:
           cp app/src/apk/assets/android/sdk-meta.tar.zst out/sdk-meta.tar.zst
           cp app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so out/opencode-arm64-musl
           cp opencode.version out/opencode.version
-          ( cd out && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt )
-          TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            TAG="toolpacks-$(tr -d '[:space:]' < toolpacks.version)"
+          ( cd out && sha256sum $(ls | grep -v '^SHA256SUMS.txt$' | sort) > SHA256SUMS.txt )
+          RAW_TAG="${{ github.event.inputs.tag }}"
+          if [ -n "$RAW_TAG" ]; then
+            TAG="$RAW_TAG"
+            case "$TAG" in toolpacks-*) ;; *) TAG="toolpacks-$TAG" ;; esac
+            VER="${TAG#toolpacks-}"
+          else
+            VER="${OCV}-${GITHUB_RUN_NUMBER}"
+            TAG="toolpacks-${VER}"
           fi
+          printf '%s\n' "$VER" > toolpacks.version
+          cp out/SHA256SUMS.txt toolpacks.sha256
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
           ls -lh out
+          cat out/SHA256SUMS.txt
 
       - name: Log asset metadata (no download needed)
         run: |
           set -euo pipefail
-          RVER="$(cat runtime-pack.version)"
-          AVER="$(cat android-pack.version)"
+          RVER="$(python3 -c 'import json; print(json.load(open("packs/runtime/manifest.json"))["version"])')"
+          AVER="$(python3 -c 'import json; print(json.load(open("packs/android/manifest.json"))["version"])')"
           echo "== runtime rootfs =="
           ls -lh ".cache/packs/runtime/$RVER/rootfs.tar.zst"
           echo "entries: $(tar --zstd -tf ".cache/packs/runtime/$RVER/rootfs.tar.zst" | wc -l)"
@@ -119,39 +186,37 @@ jobs:
           ls -lh app/src/apk/assets/android/sdk-meta.tar.zst
           echo "== opencode =="
           ls -lh app/src/oc/jniLibs/arm64-v8a/libopencode2_bin.so
-          echo "== checksums =="
-          cat out/SHA256SUMS.txt
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: toolpacks-${{ steps.collect.outputs.tag }}
-          path: out/*
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Publish GitHub Release
-        if: ${{ inputs.publish }}
+        if: needs.prepare.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.collect.outputs.tag }}
         run: |
           set -euo pipefail
+          NOTES="arm64 自动构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。由 Tool Packs workflow 维护。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
-            gh release edit "$TAG" --prerelease
+            gh release edit "$TAG" --title "Tool packs $TAG" --notes "$NOTES" --prerelease
           else
             gh release create "$TAG" out/* \
               --title "Tool packs $TAG" \
-              --notes "手动触发的 arm64 全量资产构建：runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta、opencode。" \
+              --notes "$NOTES" \
               --prerelease
           fi
 
-      - name: Delete workflow artifact after publish
-        if: ${{ inputs.publish && success() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Commit toolpacks pins
+        if: needs.prepare.outputs.publish == 'true'
         run: |
-          gh api "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --paginate \
-            --jq '.artifacts[].id' |
-            xargs -r -I{} gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/{}"
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B main
+          git add opencode.version toolpacks.version toolpacks.sha256
+          if git diff --cached --quiet; then
+            echo "pins unchanged"
+          else
+            git commit -m "build(packs): 更新预构建 toolpacks 到 ${{ steps.collect.outputs.ver }} [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

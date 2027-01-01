@@ -123,11 +123,10 @@ debug 调试 API `127.0.0.1:42010`（均见 [`development.md`](development.md)�
 - **小文件直接 assets**：小型配置、文本、脚本、`*.so`（放 `jniLibs/`）不额外压缩。
 - **顶层结构固定**：runtime 顶层 `rootfs/...`；android 顶层 `skills/` + `rootfs/...`；解压必须做
   canonical path 检查，拒绝绝对路径/`..`/设备文件。
-- **版本固定**：`toolpacks.version` + `toolpacks.sha256`（CI/release 引用的统一预构建资产 release，含 opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta）、
-  `opencode.version`、`runtime-pack.version` + `.sha256`、`android-pack.version` + `.sha256`、
+- **版本固定**：`opencode.version`、`toolpacks.version` + `toolpacks.sha256`（CI/release 引用的统一预构建资产 release，含 opencode 本体、runtime rootfs、android pack、oc-tools、gradle-deps、sdk-meta，以及用于一致性校验的 `opencode.version` 资产）、
   `packs/android/manifest.json`、`packs/runtime/manifest.json`；仓库不提交大产物。
-- 本地构建用 `scripts/build-*-pack.py`（ARM64 Alpine chroot），CI/其他机器用 `fetch-*.py` 下载校验，
-  `scripts/publish-packs.sh` 发布到 release；命令见 [`development.md`](development.md)。
+- 本地构建用 `scripts/build-*-pack.py`（ARM64 Alpine chroot）；CI 用 `packs.yml` 自动构建、发布并回写
+  `toolpacks.version/sha256`，其他机器只执行 `fetch-toolpacks.py` 下载校验；命令见 [`development.md`](development.md)。
 
 新增内置包至少补齐：版本固定文件、`fetch-*.py`、assets 放置约定、`*Assets.kt` 的
 `ensure()/rootfs()/hasBundled()/marker/LOCK/安全解压`、`noCompress`、文档与 RELEASE_NOTES。

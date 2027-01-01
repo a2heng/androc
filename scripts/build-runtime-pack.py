@@ -69,10 +69,6 @@ def stage_pack(rootfs, manifest, install=False):
         dst = os.path.join(ROOT, "app", "src", "oc", "assets", "runtime", "rootfs.tar.zst")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         common.shutil.copy2(out, dst)
-        with open(os.path.join(ROOT, "runtime-pack.version"), "w", encoding="utf-8") as f:
-            f.write(version + "\n")
-        with open(os.path.join(ROOT, "runtime-pack.sha256"), "w", encoding="utf-8") as f:
-            f.write(digest + "\n")
         common.log("installed", dst)
     return out
 

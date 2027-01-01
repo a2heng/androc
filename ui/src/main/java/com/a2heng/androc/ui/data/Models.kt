@@ -1037,7 +1037,7 @@ data class Queued(val id: String, val text: String, val delivery: String = "queu
 
 data class CommandInfo(val name: String, val description: String)
 
-data class UpdateInfo(val tag: String, val pageUrl: String, val apkUrl: String?)
+data class UpdateInfo(val tag: String, val pageUrl: String, val apkUrl: String?, val apkDigest: String? = null)
 
 data class ShellInfo(
     val id: String,

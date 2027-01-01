@@ -73,6 +73,8 @@ def main():
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 when the pinned version is outdated")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--update", action="store_true",
+                    help="write the latest stable version into opencode.version")
     args = ap.parse_args()
 
     pinned = read_pinned()
@@ -83,6 +85,11 @@ def main():
         return 1 if args.strict else 0
 
     if parse(latest) > parse(pinned):
+        if args.update:
+            with open(VERSION_FILE, "w", encoding="utf-8") as f:
+                f.write(latest + "\n")
+            print(f"updated opencode.version: {pinned} -> {latest}")
+            return 0
         print(f"opencode is outdated: pinned {pinned}, latest {latest}")
         print("run: python3 scripts/fetch-opencode.py --latest")
         return 1 if args.strict else 0

@@ -41,7 +41,22 @@ hmtx = font['hmtx']
 upm = font['head'].unitsPerEm
 cap = font['OS/2'].sCapHeight if hasattr(font['OS/2'], 'sCapHeight') else int(upm * 0.72)
 
-VERSION = os.environ.get('ICON_VERSION', '0.9.6')
+def _default_version():
+    import re
+    env = os.environ.get('ICON_VERSION')
+    if env:
+        return env
+    try:
+        txt = open(os.path.join(ROOT, 'app', 'build.gradle'), encoding='utf-8').read()
+        m = re.search(r'androcVersionName.*?\?\s*:\s*"([^"]+)"', txt, re.S)
+        if m:
+            return m.group(1).split('-')[0]
+    except OSError:
+        pass
+    return '0.0.0'
+
+
+VERSION = _default_version()
 
 # The artwork is laid out in a 108-unit design space, then mapped into the
 # central 66x66 safe zone. The background stays full-bleed 108x108.

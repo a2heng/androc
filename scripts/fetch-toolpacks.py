@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VER_FILE = os.path.join(ROOT, "toolpacks.version")
 SHA_FILE = os.path.join(ROOT, "toolpacks.sha256")
 BASE_URL = "https://github.com/a2heng/androc/releases/download/toolpacks-{ver}/{name}"
+OPENCODE_VERSION_ASSET = "opencode.version"
 
 # asset name -> (destination relative to repo, group, validation probes)
 ASSETS = {
@@ -166,6 +167,23 @@ def select_assets(only, flavor):
     raise SystemExit(f"unknown flavor/group: {flavor}")
 
 
+def verify_opencode_version(tag_url_base, checksums):
+    repo_ver = open(os.path.join(ROOT, "opencode.version"), encoding="utf-8").read().strip()
+    want = checksums.get(OPENCODE_VERSION_ASSET)
+    if not want:
+        raise SystemExit(f"{OPENCODE_VERSION_ASSET} missing from toolpacks.sha256")
+    dest = os.path.join(ROOT, ".cache", "toolpacks", OPENCODE_VERSION_ASSET)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    url = tag_url_base + "/" + OPENCODE_VERSION_ASSET
+    download(url, dest, sha256=want, label=OPENCODE_VERSION_ASSET)
+    built_ver = open(dest, encoding="utf-8").read().strip()
+    if built_ver != repo_ver:
+        raise SystemExit(
+            f"toolpacks opencode.version is {built_ver!r} but repo opencode.version is {repo_ver!r}; "
+            "run the arm64 Tool Packs workflow to refresh toolpacks pins")
+    print(f"ok opencode.version={built_ver}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated asset names or groups (oc/runtime/android/octools/gradle-deps/sdk-meta/opencode/apk)")
@@ -180,10 +198,13 @@ def main():
     checksums = read_checksums()
     tag = os.environ.get("TOOLPACKS_TAG") or f"toolpacks-{ver}"
     base = os.environ.get("TOOLPACKS_URL", "").rstrip("/")
+    tag_url_base = (base if base else f"https://github.com/a2heng/androc/releases/download/toolpacks-{ver}")
     names = select_assets(args.only, args.flavor)
     if not names:
         print("no assets requested")
         return 0
+    if not args.verify_only:
+        verify_opencode_version(tag_url_base, checksums)
 
     for name in names:
         if name not in ASSETS:

@@ -56,23 +56,22 @@
    ./gradlew :app:assembleUiRelease :app:assembleOcRelease :app:assembleApkRelease
    ```
 
-   需要运行时资产时执行 `python3 scripts/fetch-toolpacks.py`（统一按 `toolpacks.version` + `toolpacks.sha256` 拉取预构建 opencode 本体与各 pack）；
-   工具/环境变化时先跑 arm64 `packs.yml` 重建并更新 `toolpacks.version/sha256`。
+   需要运行时资产时执行 `python3 scripts/fetch-toolpacks.py`（统一按 `toolpacks.version` + `toolpacks.sha256` 拉取预构建资产，并校验 `opencode.version` 与仓库一致）。
 
-6.1 **全量端侧资产走手动 arm64 workflow：** GitHub Actions 里的
-   `Tool Packs (arm64, manual)` 在原生 arm64 runner 上构建 runtime rootfs、
-   android pack、oc-tools、gradle-deps、sdk-meta 和 opencode，并发布到
-   `toolpacks-<toolpacks.version>` Release。工具/环境变化用它重新出包并更新
-   `toolpacks.version/sha256`；验证看 workflow 的构建日志（包大小、条目数、工具清单），
-   不要下载大包再验。CI/release 只 fetch 预构建结果，**禁止编译时重建这些 pack**。
+6.1 **全量端侧资产由 arm64 workflow 自动维护：** `.github/workflows/packs.yml` 在原生 arm64 runner 上构建 runtime rootfs、
+   android pack、oc-tools、gradle-deps、sdk-meta 和 opencode，发布 `toolpacks-<opencode.version>-<run>`（或手动 tag）
+   Release，并自动把 `toolpacks.version` / `toolpacks.sha256` 写回 `main`。触发条件：每日检查 opencode 更新、
+   `opencode.version`/`packs/**`/构建脚本变化，或手动 `workflow_dispatch`。验证看 workflow 的构建日志；不要下载大包再验。
+   CI/release 只 fetch 预构建结果，**禁止编译时重建这些 pack**。
 
-6.2 **升级 opencode 版本：** 先改 `opencode.version`，再跑 arm64 `packs.yml` 产出新的
-   toolpacks（含 opencode 本体），更新 `toolpacks.version/sha256`；平时构建/发版只按
-   `toolpacks.version` + `toolpacks.sha256` 拉取预构建资产，不要在本地下大二进制。
-   只有确实需要查阅上游协议/源码时才按需更新 `reference/opencode`。
+6.2 **升级 opencode 版本：** 平时无需手工操作；`packs.yml` 每天检测最新稳定版并自动更新
+   `opencode.version` + 重建 toolpacks + 回写 pins。只有需要立即升级时才手动触发 workflow 或改
+   `opencode.version` 后提交（push 会自动触发）。确实需要查阅上游源码时用 `reference/opencode`、
+   `reference/miuix` 两个只读参考子模块（按需浅克隆）。
 
 7. **发版前：** `check-opencode-latest.py --strict` 通过，`opencode.version` 是最新
-   上游版本，ui/oc/apk 三个 APK 都能装能启动。
+   上游版本且 toolpacks 已同步；release workflow 会按 tag 自动重生成 launcher 图标版本，
+   并校验 16 KB/签名后创建或覆盖同名 Release 资产。
 8. **改行为时同步文档和技能。** 文档给仓库评审；技能和
    `$HOME/.config/*/AGENTS.md` 才是代理启动时加载的内容。
 9. **`ui/` 是唯一的 UI 来源。** 不引入第二份 UI 拷贝；保持
