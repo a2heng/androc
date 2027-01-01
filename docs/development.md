@@ -43,7 +43,7 @@ Gradle 属性：
 | `scripts/gen-app-icons.py` | 从 `docs/icons/*.svg` 生成 PNG（需 `RESVG`） | 启动图标 |
 | `scripts/vm-test.sh` / `scripts/vm-ui-test.sh` | x86_64 模拟器测试（见 §6） | 默认 AVD `pv34` |
 
-`fetch` 脚本幂等；`ANDROID_PACK_URL` / `RUNTIME_ROOTFS_URL` 可覆盖 release URL（镜像/调试）。
+`fetch` 脚本幂等，下载统一走 `scripts/fetch_common.py`：先写 `.part`，支持 HTTP Range 断点续传、自动重试（默认 30 次，`ANDROC_FETCH_RETRIES` 可调）、代理连续失败后尝试直连，并在校验 sha256/sha1 后才原子替换目标文件；`ANDROID_PACK_URL` / `RUNTIME_ROOTFS_URL` 可覆盖 release URL（镜像/调试）。
 其他脚本：`make-webview-shims.js` / `test-webview-shims.js`（WebView 兼容垫片）、`scripts/fixtures/`（测试夹具）；
 包构建输入与版本钉在 `packs/android/manifest.json`、`packs/runtime/manifest.json`。
 

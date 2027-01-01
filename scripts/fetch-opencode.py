@@ -12,8 +12,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import time
 import urllib.request
+
+from fetch_common import DownloadError, download
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, ".cache", "opencode")
@@ -61,43 +62,15 @@ def fetch_latest():
     return max(versions, key=version_key)
 
 
-
-def download(url, dest, version):
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    if os.path.isfile(dest) and os.path.getsize(dest) > 0:
-        print("cached", dest)
-        return
-    print("GET", url)
-    part = dest + ".part"
-    last = None
-    for attempt in range(5):
-        try:
-            req = urllib.request.Request(
-                url, headers={"User-Agent": "androc"})
-            with urllib.request.urlopen(req, timeout=180) as src, open(part, "wb") as out:
-                shutil.copyfileobj(src, out, 1 << 20)
-            os.replace(part, dest)
-            return
-        except Exception as e:
-            last = e
-            print(f"attempt {attempt + 1} failed: {e}", file=sys.stderr)
-            time.sleep(min(2 ** attempt, 10))
-    # GitHub release assets occasionally return 504 from the CDN; curl retries
-    # the whole redirect chain more aggressively.
-    if shutil.which("curl"):
-        print("falling back to curl", file=sys.stderr)
-        if os.path.exists(part):
-            os.remove(part)
-        try:
-            subprocess.run(["curl", "-fL", "--retry", "10", "--retry-all-errors",
-                            "--retry-delay", "2", "-A", "androc",
-                            "-o", dest, url], check=True)
-            return
-        except subprocess.CalledProcessError:
-            pass
-    if download_with_gh(version, dest):
-        return
-    raise SystemExit(f"download failed: {last}")
+def check_archive(path):
+    try:
+        with tarfile.open(path, "r:gz") as tar:
+            for member in tar:
+                if member.name in ("opencode", "./opencode"):
+                    return
+    except (tarfile.TarError, OSError) as e:
+        raise DownloadError(f"invalid opencode archive: {e}") from e
+    raise DownloadError("opencode binary not found in archive")
 
 
 def download_with_gh(version, dest):
@@ -124,7 +97,6 @@ def download_with_gh(version, dest):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version",
@@ -140,11 +112,17 @@ def main():
     if not version:
         version = read_pinned()
 
-    name = f"opencode-linux-arm64-musl-{version}.tar.gz"
-    archive = os.path.join(CACHE, name)
+    archive = os.path.join(CACHE, f"opencode-linux-arm64-musl-{version}.tar.gz")
     url = ("https://github.com/anomalyco/opencode/releases/download/"
            f"v{version}/opencode-linux-arm64-musl.tar.gz")
-    download(url, archive, version)
+    try:
+        download(url, archive, timeout=180, label="opencode", check=check_archive)
+    except DownloadError as e:
+        if not download_with_gh(version, archive):
+            raise SystemExit(f"download failed: {e}")
+        part = archive + ".part"
+        if os.path.isfile(part):
+            os.remove(part)
 
     os.makedirs(os.path.dirname(DEST), exist_ok=True)
     with tarfile.open(archive, "r:gz") as tar:

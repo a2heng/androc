@@ -16,8 +16,9 @@ import os
 import shutil
 import subprocess
 import sys
-import urllib.request
 import zipfile
+
+from fetch_common import download
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, "packs", "android", "manifest.json")
@@ -41,25 +42,11 @@ def file_hash(path, algo="sha256"):
 
 
 def download_verified(url, dest, manifest):
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    if os.path.isfile(dest) and os.path.getsize(dest) > 0:
-        for algo in ("sha256", "sha1"):
-            want = manifest.get(algo)
-            if want and file_hash(dest, algo).lower() == want.lower():
-                log("cached", dest)
-                return
-    part = dest + ".part"
-    log("GET", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "androc-pack-builder"})
-    with urllib.request.urlopen(req, timeout=900) as src, open(part, "wb") as out:
-        shutil.copyfileobj(src, out, 1 << 20)
-    os.replace(part, dest)
-    for algo in ("sha256", "sha1"):
-        want = manifest.get(algo)
-        if want:
-            got = file_hash(dest, algo).lower()
-            if got != want.lower():
-                raise SystemExit(f"{algo} mismatch: {dest}: {got} != {want}")
+    download(url, dest,
+             sha256=manifest.get("sha256"),
+             sha1=manifest.get("sha1"),
+             timeout=900,
+             label=os.path.basename(dest))
 
 
 def extract_zip(path, dest):
