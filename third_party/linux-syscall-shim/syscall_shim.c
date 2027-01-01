@@ -3148,6 +3148,52 @@ static int ldr_dirfd_fast(long nr, long dfd, const char *rel,
     return 1;
 }
 
+
+// AF_UNIX 路径超过 sun_path 107 字节时，用 /proc/self/fd/<dirfd>/<basename> 解析，
+// 避免截断导致 bind 建出的 socket 与后续 chmod/stat 路径不一致（opencode-pty 503）。
+static int unix_sockaddr_build(const char *hostpath, struct ldr_sockaddr_un *sa,
+                               int *out_len, long *out_hold) {
+    *out_hold = -1;
+    int plen = ldr_strlen(hostpath);
+    const char *path = hostpath;
+    char shortp[128];
+    if (plen > 107) {
+        int slash = -1;
+        for (int i = plen - 1; i >= 0; i--) {
+            if (hostpath[i] == (char)47) { slash = i; break; }
+        }
+        if (slash <= 0 || slash >= PATH_MAX) return -ENOENT;
+        const char *base = hostpath + slash + 1;
+        int blen = ldr_strlen(base);
+        if (blen <= 0) return -ENOENT;
+        char dir[PATH_MAX];
+        for (int i = 0; i < slash; i++) dir[i] = hostpath[i];
+        dir[slash] = 0;
+        long dfd = raw6(SYS_openat, -100, (long)dir,
+                        0x200000 /*O_PATH*/ | 0x10000 /*O_DIRECTORY*/, 0, 0, 0);
+        if (dfd < 0) return (int)dfd;
+        int t = 0;
+        const char *pre = "/proc/self/fd/";
+        while (*pre) shortp[t++] = *pre++;
+        ldr_num_str(dfd, shortp, &t);
+        shortp[t++] = (char)47;
+        if (t + blen > 107) {
+            raw6(SYS_close, dfd, 0, 0, 0, 0, 0);
+            return -ENAMETOOLONG;
+        }
+        for (int i = 0; i < blen; i++) shortp[t++] = base[i];
+        shortp[t] = 0;
+        path = shortp;
+        plen = t;
+        *out_hold = dfd;
+    }
+    sa->sun_family = 1;
+    for (int i = 0; i < plen; i++) sa->sun_path[i] = path[i];
+    sa->sun_path[plen] = 0;
+    *out_len = plen;
+    return 0;
+}
+
 static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
     (void)info;
     ucontext_t *u = (ucontext_t *)uc;
@@ -4432,30 +4478,18 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
                     if (bg == 0) { int i = 0; while (gb[i] && i < (int)sizeof(pb) - 1) { pb[i] = gb[i]; i++; } pb[i] = 0; }
                 }
                 if (pb[0] == (char)47) {
-                    // ★必须自己拼完整的 sockaddr_un，不能只把「路径字符串」当
-                    //   sockaddr 传下去。
-                    //
-                    //   踩过的坑：直接把 hb（纯路径，没有 family 头）传给内核，
-                    //   内核把前两个字节当 sun_family 读，得到 't'|'m'<<8 这种
-                    //   垃圾值 → 三个路径全部 EINVAL（实测 Invalid argument）。
-                    //
-                    //   正确形状：sun_family(2 字节) 紧跟 sun_path，
-                    //   addrlen = 2 + strlen(path) + 1。
-                    struct sockaddr_un_s {
-                        unsigned short sun_family;
-                        char sun_path[108];
-                    } sa2;
                     char hb[PATH_MAX];
                     const char *use;
                     if (bind_map(pb, hb)) use = hb;
                     else { make_host(hb, pb); use = hb; }
-                    int plen = ldr_strlen(use);
-                    if (plen > 107) plen = 107;      // sun_path 上限 108（含结尾 0）
-                    sa2.sun_family = 1;              // AF_UNIX
-                    for (int i = 0; i < plen; i++) sa2.sun_path[i] = use[i];
-                    sa2.sun_path[plen] = 0;
-                    long alen = (long)(2 + plen + 1);
-                    r[0] = (unsigned long long)raw6(SYS_bind, a0, (long)&sa2, alen, 0, 0, 0);
+                    struct ldr_sockaddr_un sa2;
+                    int plen = 0;
+                    long hold = -1;
+                    int err = unix_sockaddr_build(use, &sa2, &plen, &hold);
+                    if (err < 0) { r[0] = (unsigned long long)(long)err; return; }
+                    long rv = raw6(SYS_bind, a0, (long)&sa2, (long)(2 + plen + 1), 0, 0, 0);
+                    if (hold >= 0) raw6(SYS_close, hold, 0, 0, 0, 0, 0);
+                    r[0] = (unsigned long long)rv;
                     return;
                 }
                 (void)bad;
@@ -4483,10 +4517,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             if (cq && clen >= 3) {
                 unsigned int cfam = (unsigned int)cq[0] | ((unsigned int)cq[1] << 8);
                 if (cfam == 1 /*AF_UNIX*/) {
-                    struct sockaddr_un_s {
-                        unsigned short sun_family;
-                        char sun_path[108];
-                    } sa2;
+                    struct ldr_sockaddr_un sa2;
                     char pb[PATH_MAX];
                     int i;
                     for (i = 0; i < (int)sizeof(pb) - 1; i++) {
@@ -4508,13 +4539,14 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
                         const char *use;
                         if (bind_map(pb, hb)) use = hb;
                         else { make_host(hb, pb); use = hb; }
-                        int plen = ldr_strlen(use);
-                        if (plen > 107) plen = 107;
-                        sa2.sun_family = 1;
-                        for (int k = 0; k < plen; k++) sa2.sun_path[k] = use[k];
-                        sa2.sun_path[plen] = 0;
-                        r[0] = (unsigned long long)raw6(SYS_connect, a0, (long)&sa2,
-                                                        (long)(2 + plen + 1), 0, 0, 0);
+                        int plen = 0;
+                        long hold = -1;
+                        int err = unix_sockaddr_build(use, &sa2, &plen, &hold);
+                        if (err < 0) { r[0] = (unsigned long long)(long)err; return; }
+                        long rv = raw6(SYS_connect, a0, (long)&sa2,
+                                       (long)(2 + plen + 1), 0, 0, 0);
+                        if (hold >= 0) raw6(SYS_close, hold, 0, 0, 0, 0, 0);
+                        r[0] = (unsigned long long)rv;
                         return;
                     }
                 }
