@@ -83,6 +83,20 @@ internal object SyscallShimRuntime {
         val resolv = File(etc, "resolv.conf")
         if (resolv.isFile) bind("/etc/resolv.conf", resolv.absolutePath)
 
+        // Bind mount points must exist inside the rootfs as directories:
+        // musl realpath() traverses parent components before resolving the
+        // final path, otherwise the server's Location check fails with
+        // DirectoryNotFoundError for the home directory.
+        for (spec in binds) {
+            val sep = spec.lastIndexOf(':')
+            if (sep <= 0) continue
+            val guest = spec.substring(0, sep)
+            val host = File(spec.substring(sep + 1))
+            val dir = if (host.isDirectory) File(guest) else File(guest).parentFile
+            val rel = dir?.path?.trimStart('/') ?: continue
+            if (rel.isNotEmpty()) File(rootfs, rel).mkdirs()
+        }
+
         val cmd = ArrayList<String>()
         cmd.add(loader.absolutePath)
         for (spec in binds) {

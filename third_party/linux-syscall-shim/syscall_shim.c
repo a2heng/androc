@@ -4794,8 +4794,27 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
     }
     case SYS_openat2: {
         const char *p2 = (const char *)a1;
+        char g_o2[PATH_MAX];
+        if (p2 && p2[0]) {
+            int g = guest_abs_path(a0, p2, g_o2);
+            if (g == 2) { r[0] = (unsigned long long)(long)-EACCES; return; }
+            if (g == 0) { p2 = g_o2; a0 = -100; }
+            else if (g < 0) { r[0] = (unsigned long long)(long)-EACCES; return; }
+        }
         if (a0 == -100 && p2 && p2[0] == '/') {
-            char b3[PATH_MAX]; make_rel(b3, p2);
+            if (dev_passthrough(p2)) {
+                r[0] = (unsigned long long)raw6(SYS_openat2, -100, (long)p2, (long)a2, (long)a3, (long)a4, (long)a5);
+                return;
+            }
+            char b3[PATH_MAX];
+            if (bind_map(p2, b3)) {
+                r[0] = (unsigned long long)raw6(SYS_openat2, -100, (long)b3, (long)a2, (long)a3, (long)a4, (long)a5);
+                return;
+            }
+            char rb[PATH_MAX];
+            int rr = guest_resolve_follow(p2, rb, 1);
+            if (rr == -2) { r[0] = (unsigned long long)(long)-ELOOP; return; }
+            if (rr == 0) make_rel(b3, rb); else make_rel(b3, p2);
             r[0] = (unsigned long long)raw6(SYS_openat2, g_rootfs_fd, (long)b3, (long)a2, (long)a3, (long)a4, (long)a5);
             return;
         }
