@@ -16,7 +16,7 @@ OC 版把 Alpine 3.24（musl）+ syscall-shim（`libsyscall_shim.so`，seccomp-B
 | 系统工具 | `/usr/bin`、`/usr/sbin`、`/bin`、`/sbin` |
 | runtime/shim 库 | `/opt/androc/lib`（bind 到 `nativeLibraryDir`，含 `libsyscall_shim.so`/opencode/依赖库） |
 | 用户 home | `$HOME`（`/data/data/<包名>/files/home`） |
-| 临时目录 | `$TMPDIR`（缓存目录，可丢） |
+| 临时目录 | `/tmp`（rootfs 内，可丢；`$TMPDIR=/tmp`） |
 
 内核是手机内核（aarch64），不要在容器里执行 x86_64 二进制。
 

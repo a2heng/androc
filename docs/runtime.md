@@ -76,7 +76,9 @@ Android 工具链在同一个 rootfs 内通过 `/opt/androc/env.sh` 使用。
 由系统提供或按需透传，shim 只翻译路径相关 syscall，其余 syscall 原生执行。
 
 `openat2`、`readlinkat` 等路径 syscall 也做 guest↔host 双向映射；在 rootfs 内无法解析的
-绝对路径可按 DSH 方式回落到宿主根路径。
+绝对路径可按 DSH 方式回落到宿主根路径。AF_UNIX 的 `sun_path` 上限 108 字节：翻译后的宿主路径
+过长时通过 `/proc/self/fd/<dirfd>/<basename>` 绑定/连接，避免截断导致 `opencode-pty` 建 socket
+后 `fchmodat` 报 ENOENT（终端 HTTP 503）。
 
 `PATH` 包含 `/opt/android-sdk/*`、`/opt/gradle/gradle-9.9.1/bin` 和常规系统路径；
 `JAVA_HOME=/usr/lib/jvm/java-21-openjdk`，`ANDROID_HOME=/opt/android-sdk`；

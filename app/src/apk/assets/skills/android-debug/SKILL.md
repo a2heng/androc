@@ -7,8 +7,8 @@ description: Debug Android apps on-device with logcat, crash/ANR analysis, insta
 
 一切都在手机上运行。adb 用包内的静态 aarch64 版本：`/opt/android-sdk/platform-tools/adb`。
 
-- 若 adb server 在启动 mDNS 时崩溃/报 `fdsan`，固定 `export ADB_MDNS=0`。
-- 无线调试端口每次重开会变：运行 `scripts/wifi-adb.sh`（缓存→mDNS→端口扫描，自动输出 online serial），不要手猜端口；脚本需要仓库里的 `scripts/`。
+- 固定 `export ADB_MDNS=0`；无线调试端口每次变更时用 `scripts/wifi-adb.sh` 自动发现并验证（优先 `127.0.0.1:<端口>`，不依赖 Wi-Fi 休眠）。
+- 脚本会重启脏 adb server、清掉失效连接，并校验 shell 可用；拿到 serial 后可 `export ANDROID_SERIAL="$SERIAL"` 给下面的脚本复用。
 
 ## 适用场景
 
@@ -22,27 +22,24 @@ description: Debug Android apps on-device with logcat, crash/ANR analysis, insta
 
 最干净的方式是 Android 的**无线调试**：
 
-1. 开发者选项 → 无线调试 → 打开。
-2. 点“使用配对码配对设备”。
-3. 在手机上（在一个 shell 里）：
+1. 开发者选项 → 无线调试 → 打开（只需配对一次；端口变化后不用重新配对）。
+2. 首次配对时点“使用配对码配对设备”，在手机上执行：
 
 ```sh
 adb pair <device-ip>:<pair-port> <6-digit-code>
-# 无线调试页面也会显示连接端口：
-adb connect <device-ip>:<connect-port>
-adb devices
 ```
 
-变量和复合命令也可以；整个 shell 已经在 syscall-shim 沙箱里：
+3. 日常直接运行仓库脚本（已自动处理端口、代理、mDNS 与 loopback）：
 
 ```sh
-ADB=/opt/android-sdk/platform-tools/adb; "$ADB" devices
+SERIAL=$(scripts/wifi-adb.sh)          # 需要快速重连可加 --no-scan
+export ANDROID_SERIAL="$SERIAL"
+adb -s "$SERIAL" shell echo ok
 ```
 
-不需要任何 wrapper；整个 shell 已经在 syscall-shim 沙箱里。
-
-如果 `adb devices` 列出了设备，就继续。如果没有，请用户重做配对步骤；
-不要猜端口。配对后仍显示 `offline` 时，先 `adb disconnect` 清掉旧连接再重连。
+整个 shell 已在 syscall-shim 沙箱里，不需要 wrapper。脚本优先连接
+`127.0.0.1:<port>`，避免 Wi-Fi 休眠导致 `device`/`offline` 假死；若连接
+中断，重新运行脚本即可自动清理并恢复，不要手猜端口。
 
 ## 2. 安装并启动
 

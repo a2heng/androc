@@ -1,6 +1,6 @@
 ---
 name: Android UI
-description: Build or improve Android UI (Compose or XML/Views) with Material 3, responsive layout, edge-to-edge, dark mode, and accessibility.
+description: Build Android UI (Compose or Views) with Material 3, responsive layout, edge-to-edge, dark mode, a11y.
 ---
 
 # Android UI

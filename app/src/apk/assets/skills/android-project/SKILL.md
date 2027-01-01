@@ -1,6 +1,6 @@
 ---
 name: Android Project
-description: Create or repair an Android Gradle project on-device: modules, AGP/Gradle versions, manifest, package name, and first build.
+description: Create or repair on-device Android Gradle projects: modules, AGP/Gradle, manifest, package, first build.
 ---
 
 # Android Project

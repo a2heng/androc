@@ -39,7 +39,7 @@ Gradle 属性：
 | `scripts/build-ui.sh` | 只构建 UI 本地调试发行包 `localRelease`（release 压缩 + debug 身份） | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
 | `scripts/deploy-debug.sh [serial] [--launch]` | 构建并安装 UI localRelease APK | 默认第一台在线 adb 设备 |
 | `scripts/phone-lab.sh doctor\|inventory\|shell\|view\|shot\|sessions\|logs\|push\|pull\|install` | 真机调试台，走 debug `127.0.0.1:42010`，自动 adb forward + 超时 | 开发排查 |
-| `scripts/wifi-adb.sh` | 自动发现无线 ADB（缓存/mDNS/端口扫描，固定 `ADB_MDNS=0`），输出在线 serial | 开发排查 |
+| `scripts/wifi-adb.sh` | 自动发现并验证无线 ADB（loopback 优先、缓存/mDNS/端口扫描、清理脏 server），输出在线 serial | 开发排查 |
 | `scripts/oc-debug.sh [serial] state\|git <dir> <args...>\|shell <cmd...>` | 本机调试 API 便捷脚本 | 需要 debug 构建 |
 | `scripts/gen-app-icons.py` | 从 `docs/icons/*.svg` 生成 PNG（需 `RESVG`） | 启动图标 |
 | `scripts/render-miuix-icons.py` | 解码 Miuix Symbol 矢量数据并生成内联 SVG 的 H5 图标页（默认 `~/.cache/miuix-icons.html`；`--icons`/`--filter`/`--list`） | Miuix 图标预览 |
@@ -105,17 +105,19 @@ adb connect <设备IP>:<连接端口>
 adb devices -l
 ```
 
-如果连接 `127.0.0.1` 时遇到本机其他服务/代理占用端口，优先使用设备在局域网中的实际 IP。
 若 adb server 在部分设备上因 mDNS 初始化崩溃（或报 `fdsan`），固定 `ADB_MDNS=0`。
 无线调试端口每次重开都会变，用固化脚本发现，不要手猜：
 
 ```sh
-SERIAL=$(scripts/wifi-adb.sh)        # 缓存 → mDNS → 扫描 30000-65535，输出在线 serial
+SERIAL=$(scripts/wifi-adb.sh)        # 已连接快路径 → 缓存/mDNS → 端口扫描
 SERIAL=$(scripts/wifi-adb.sh --no-scan)
 adb -s "$SERIAL" shell getprop ro.product.model
 ```
 
-脚本自动清除代理变量、固定 `ADB_MDNS=0`，并把成功端口写入 `~/.cache/androc-wifi-adb`。
+脚本清除代理、固定 `ADB_MDNS=0`，优先连接 `127.0.0.1:<port>`（回环不经过 Wi-Fi，
+避免休眠掉线），并对每个候选执行真实 `adb shell` 健康检查后才会缓存；没有可用设备时
+会重建 adb server，连上后自动延长息屏/常亮设置。成功 serial 写入
+`~/.cache/androc-wifi-adb`。
 部分厂商 ROM 会拦截 `adb install`，需要在开发者选项允许通过 USB 安装应用，或改用设备端安装器确认。
 
 ## 4. 全量端侧资产（arm64 手动 workflow）

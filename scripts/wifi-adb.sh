@@ -1,32 +1,21 @@
 #!/usr/bin/env bash
-# Discover and connect to the phone's wireless ADB endpoint, then print the serial.
-#
-# Why a script:
-#   - Android Wireless debugging picks a random port each time it is re-enabled.
-#   - On this device `ADB_MDNS=1` crashes the bundled adb server (fdsan); keep
-#     ADB_MDNS=0 and discover the port ourselves (cached / mDNS / TCP scan).
-#   - HTTP(S) proxy variables must not affect loopback / LAN ADB connections.
-#
-# Usage:
-#   scripts/wifi-adb.sh              # print an online serial (discover if needed)
-#   scripts/wifi-adb.sh --no-scan    # only cached/env endpoints + mDNS
-#   scripts/wifi-adb.sh 192.168.1.15:41234
-#
-# Optional env:
-#   ANDROC_ADB_SERIAL   preferred serial / ip:port
-#   ANDROC_ADB_HOST     LAN IP to scan (default: wlan0 inet addr or 192.168.1.15)
+# Discover, verify and connect to the phone's wireless ADB endpoint (prints serial).
+# Prefers 127.0.0.1:<port> so the connection does not depend on Wi-Fi power save.
+# Usage: scripts/wifi-adb.sh [--no-scan] [--no-keep-awake] [ip:port]
 set -euo pipefail
 
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy NO_PROXY no_proxy
 export ADB_MDNS=0
 CACHE="$HOME/.cache/androc-wifi-adb"
 SCAN=1
+KEEP_AWAKE="${ANDROC_ADB_KEEP_AWAKE:-1}"
 EXPLICIT=""
 for arg in "$@"; do
   case "$arg" in
     --no-scan) SCAN=0 ;;
     --scan) SCAN=1 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    --no-keep-awake) KEEP_AWAKE=0 ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
     -*) echo "unknown option: $arg" >&2; exit 2 ;;
     *) EXPLICIT="$arg" ;;
   esac
@@ -34,8 +23,13 @@ done
 
 command -v adb >/dev/null || { echo "adb not found" >&2; exit 1; }
 
-online_device() {
-  adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'
+adb_probe() {
+  local s="$1" state out
+  [ -n "$s" ] || return 1
+  state="$(timeout 2 adb devices 2>/dev/null | awk -v s="$s" 'NR>1 && $1==s {print $2; exit}' || true)"
+  [ "$state" = "device" ] || return 1
+  out="$(timeout 2 adb -s "$s" shell 'echo __ANDROC_ADB_OK__' 2>/dev/null | tr -d '\r' || true)"
+  [[ "$out" == *__ANDROC_ADB_OK__* ]]
 }
 
 port_open() {
@@ -46,77 +40,101 @@ host, _, port = s.rpartition(':')
 if not host or not port.isdigit():
     sys.exit(1)
 try:
-    c = socket.create_connection((host.strip('[]'), int(port)), timeout=0.6)
+    c = socket.create_connection((host.strip('[]'), int(port)), timeout=0.5)
     c.close()
 except Exception:
     sys.exit(1)
 PY
 }
 
+remember() {
+  mkdir -p "$(dirname "$CACHE")"
+  printf '%s\n' "$1" > "$CACHE"
+}
+
+keep_awake() {
+  [ "$KEEP_AWAKE" = "1" ] || return 0
+  timeout 3 adb -s "$1" shell 'settings put system screen_off_timeout 2147483647 >/dev/null 2>&1; svc power stayon true >/dev/null 2>&1; true' >/dev/null 2>&1 || true
+}
+
 try_serial() {
   local s="$1"
   [ -n "$s" ] || return 1
-  if adb devices 2>/dev/null | awk -v s="$s" 'NR>1 && $1==s && $2=="device"{found=1} END{exit !found}'; then
+  if adb_probe "$s"; then
+    keep_awake "$s"
     return 0
   fi
-  # 不先做 TCP 探测就直接 adb connect，被丢弃的端口会卡 4-5 秒。
   port_open "$s" || return 1
-  timeout 3 adb connect "$s" >/dev/null 2>&1 || true
-  sleep 0.3
-  adb devices 2>/dev/null | awk -v s="$s" 'NR>1 && $1==s && $2=="device"{found=1} END{exit !found}'
+  timeout 2 adb disconnect "$s" >/dev/null 2>&1 || true
+  for _ in 1 2; do
+    timeout 3 adb connect "$s" >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6; do
+      if adb_probe "$s"; then
+        keep_awake "$s"
+        return 0
+      fi
+      sleep 0.25
+    done
+  done
+  return 1
 }
-
-# Fast path: something is already online.
-existing="$(online_device || true)"
-if [ -n "$existing" ]; then
-  mkdir -p "$(dirname "$CACHE")"
-  printf '%s\n' "$existing" > "$CACHE"
-  echo "$existing"
-  exit 0
-fi
-
-adb start-server >/dev/null 2>&1 || true
-
-# Candidate order: explicit -> env -> cache -> common historical endpoints.
-candidates=()
-[ -n "$EXPLICIT" ] && candidates+=("$EXPLICIT")
-[ -n "${ANDROC_ADB_SERIAL:-}" ] && candidates+=("$ANDROC_ADB_SERIAL")
-if [ -f "$CACHE" ]; then
-  while IFS= read -r line; do [ -n "$line" ] && candidates+=("$line"); done < "$CACHE"
-fi
-candidates+=("127.0.0.1:34673" "192.168.1.15:34673")
 
 HOST="${ANDROC_ADB_HOST:-}"
 if [ -z "$HOST" ]; then
-  HOST="$(ifconfig wlan0 2>/dev/null | awk '/inet addr:/{sub(/^.*inet addr:/,""); sub(/ .*/,""); print; exit}')"
+  HOST="$(ifconfig wlan0 2>/dev/null | awk '/inet addr:/{sub(/^.*inet addr:/,""); sub(/ .*/,""); print; exit}' || true)"
 fi
 HOST="${HOST:-192.168.1.15}"
-candidates+=("$HOST:5555")
 
-# 去重，避免缓存 + 默认值重复探测。
-dedup=()
-for c in "${candidates[@]}"; do
-  [ -n "$c" ] || continue
-  seen=0
-  for d in "${dedup[@]}"; do [ "$d" = "$c" ] && seen=1 && break; done
-  [ "$seen" = "0" ] && dedup+=("$c")
-done
-candidates=("${dedup[@]}")
-
-for c in "${candidates[@]}"; do
-  if try_serial "$c"; then
-    mkdir -p "$(dirname "$CACHE")"
-    printf '%s\n' "$c" > "$CACHE"
-    echo "$c"
+# 1) Fast path: an existing serial that actually answers a shell ping.
+for s in $(timeout 2 adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' || true); do
+  if adb_probe "$s"; then
+    keep_awake "$s"
+    remember "$s"
+    echo "$s"
     exit 0
   fi
 done
 
-# mDNS discovery: ask _adb-tls-connect._tcp.local via multicast DNS (best effort).
+# 2) Clean server (drops stale/offline transports and bad ADB_MDNS env from earlier runs).
+if [ "${ANDROC_ADB_RESTART:-1}" = "1" ]; then
+  timeout 3 adb kill-server >/dev/null 2>&1 || true
+  sleep 0.3
+fi
+timeout 4 adb start-server >/dev/null 2>&1 || true
+
+raw_candidates=()
+[ -n "$EXPLICIT" ] && raw_candidates+=("$EXPLICIT")
+[ -n "${ANDROC_ADB_SERIAL:-}" ] && raw_candidates+=("$ANDROC_ADB_SERIAL")
+if [ -f "$CACHE" ]; then
+  while IFS= read -r line; do [ -n "$line" ] && raw_candidates+=("$line"); done < "$CACHE"
+fi
+raw_candidates+=("127.0.0.1:34673" "192.168.1.15:34673" "$HOST:5555")
+
+add_candidate() {
+  local c="$1" host port
+  [ -n "$c" ] || return 0
+  host="${c%:*}"; port="${c##*:}"
+  if [[ "$port" =~ ^[0-9]+$ ]] && [ "$host" != "127.0.0.1" ]; then
+    for d in "${dedup[@]:-}"; do [ "$d" = "127.0.0.1:$port" ] && return 0; done
+    dedup+=("127.0.0.1:$port")
+  fi
+  for d in "${dedup[@]:-}"; do [ "$d" = "$c" ] && return 0; done
+  dedup+=("$c")
+}
+dedup=()
+
+for c in "${raw_candidates[@]}"; do add_candidate "$c"; done
+
+# 3) Try cached/historical endpoints (loopback preferred).
+for c in "${dedup[@]}"; do
+  if try_serial "$c"; then remember "$c"; echo "$c"; exit 0; fi
+done
+
+# 4) mDNS discovery on the LAN interface.
 discover_mdns() {
   python3 - "$HOST" <<'PY' 2>/dev/null || true
 import socket, struct, random, time, select, sys
-host_fallback = sys.argv[1]
+host = sys.argv[1]
 
 def enc_name(name):
     out = b''
@@ -125,155 +143,122 @@ def enc_name(name):
     return out + b'\0'
 
 def read_name(data, off):
-    labels = []
-    jumped = False
-    end = off
-    pending = 0
+    labels, jumped, end, pending = [], False, off, 0
     while off < len(data):
         ln = data[off]
         if ln == 0:
-            off += 1
-            break
+            off += 1; break
         if ln & 0xC0 == 0xC0:
-            if off + 1 >= len(data):
-                break
+            if off + 1 >= len(data): break
             ptr = ((ln & 0x3F) << 8) | data[off + 1]
-            if not jumped:
-                end = off + 2
-                jumped = True
-            off = ptr
-            pending += 1
-            if pending > 20:
-                break
+            if not jumped: end = off + 2; jumped = True
+            off = ptr; pending += 1
+            if pending > 20: break
             continue
         off += 1
         labels.append(data[off:off + ln].decode('utf-8', 'replace'))
         off += ln
     return '.'.join(labels), (end if jumped else off)
 
-def parse_packet(data):
-    out = []
-    if len(data) < 12:
-        return out
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try: sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+except Exception: pass
+try: sock.bind(('', 5353))
+except Exception: sock.bind(('', 0))
+try: sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton('224.0.0.251') + socket.inet_aton(host))
+except Exception: pass
+try: sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(host))
+except Exception: pass
+try: sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+except Exception: pass
+
+q = struct.pack('>HHHHHH', random.randint(0, 65535), 0, 1, 0, 0, 0)
+q += enc_name('_adb-tls-connect._tcp.local') + struct.pack('>HH', 12, 1)
+try: sock.sendto(q, ('224.0.0.251', 5353))
+except Exception: sys.exit(0)
+
+ports = []
+seen = set()
+def parse(data):
+    if len(data) < 12: return
     tid, flags, qd, an, ns, ar = struct.unpack_from('>HHHHHH', data, 0)
     off = 12
     for _ in range(qd):
-        _, off = read_name(data, off)
-        off += 4
-    records = []
+        _, off = read_name(data, off); off += 4
+    srv = []
     for _ in range(an + ns + ar):
         name, off = read_name(data, off)
-        if off + 10 > len(data):
-            break
+        if off + 10 > len(data): break
         typ, cls, ttl, rdlen = struct.unpack_from('>HHIH', data, off)
         off += 10
-        rdata_off = off
-        rdata = data[off:off + rdlen]
+        if typ == 33 and rdlen >= 6:
+            port = struct.unpack_from('>H', data, off + 4)[0]
+            srv.append(port)
         off += rdlen
-        records.append((name, typ, rdata_off, rdata, data))
-    targets = {}
-    a_map = {}
-    srv = []
-    for name, typ, rdata_off, rdata, full in records:
-        if typ == 1 and len(rdata) == 4:
-            a_map[name.rstrip('.')] = '.'.join(str(b) for b in rdata)
-        elif typ == 33 and len(rdata) >= 6:
-            port = struct.unpack_from('>H', rdata, 4)[0]
-            target, _ = read_name(full, rdata_off + 6)
-            srv.append((target.rstrip('.'), port))
-    for target, port in srv:
-        ip = a_map.get(target, host_fallback)
-        out.append(f'{ip}:{port}')
-    return out
+    for port in srv:
+        if port not in seen:
+            seen.add(port); ports.append(port)
 
-sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-try:
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-except Exception:
-    pass
-try:
-    sock.bind(('', 5353))
-except Exception:
-    sock.bind(('', 0))
-try:
-    mreq = socket.inet_aton('224.0.0.251') + socket.inet_aton('0.0.0.0')
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-except Exception:
-    pass
-try:
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
-except Exception:
-    pass
-tid = random.randint(0, 65535)
-query = struct.pack('>HHHHHH', tid, 0, 1, 0, 0, 0)
-query += enc_name('_adb-tls-connect._tcp.local') + struct.pack('>HH', 12, 1)
-try:
-    sock.sendto(query, ('224.0.0.251', 5353))
-except Exception:
-    sys.exit(0)
-end = time.time() + 1.5
-seen = set()
+end = time.time() + 2.0
 while time.time() < end:
     r, _, _ = select.select([sock], [], [], 0.25)
-    if not r:
-        continue
-    try:
-        data, _ = sock.recvfrom(9000)
-    except Exception:
-        continue
-    for cand in parse_packet(data):
-        if cand not in seen:
-            seen.add(cand)
-            print(cand)
+    if not r: continue
+    try: data, _ = sock.recvfrom(9000)
+    except Exception: continue
+    parse(data)
+for port in ports:
+    print(f'127.0.0.1:{port}')
+    print(f'{host}:{port}')
 PY
 }
-
-mdns_ports="$(discover_mdns || true)"
+mdns_serials="$(discover_mdns || true)"
 while IFS= read -r cand; do
   [ -n "$cand" ] || continue
-  if try_serial "$cand"; then
-    mkdir -p "$(dirname "$CACHE")"
-    printf '%s\n' "$cand" > "$CACHE"
-    echo "$cand"
-    exit 0
-  fi
-done <<< "$mdns_ports"
+  if try_serial "$cand"; then remember "$cand"; echo "$cand"; exit 0; fi
+done <<< "$mdns_serials"
 
+# 5) TCP scan fallback: loopback first, then LAN address.
 if [ "$SCAN" = "1" ]; then
-  echo "searching for wireless ADB port on 127.0.0.1 and $HOST (30000-65535)..." >&2
-  scanned="$(python3 - "$HOST" <<'PY'
+  scan_host() {
+    echo "searching wireless ADB port on $1 (30000-65535)..." >&2
+    python3 - "$1" <<'PY'
 import asyncio, sys
-hosts = ['127.0.0.1', sys.argv[1]]
+host = sys.argv[1]
 found = []
 sem = asyncio.Semaphore(1500)
-async def check(host, port):
+async def check(p):
     async with sem:
         try:
-            r, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=0.12)
-            found.append(f'{host}:{port}')
+            r, w = await asyncio.wait_for(asyncio.open_connection(host, p), timeout=0.12)
+            found.append(p)
             w.close()
-            try:
-                await w.wait_closed()
-            except Exception:
-                pass
-        except Exception:
-            pass
+            try: await w.wait_closed()
+            except Exception: pass
+        except Exception: pass
 async def main():
-    await asyncio.gather(*(check(h, p) for h in hosts for p in range(30000, 65536)))
+    await asyncio.gather(*(check(p) for p in range(30000, 65536)))
 asyncio.run(main())
-print('\n'.join(found))
+for p in sorted(found):
+    print(f'{host}:{p}')
 PY
-)"
-  while IFS= read -r cand; do
-    [ -n "$cand" ] || continue
-    if try_serial "$cand"; then
-      mkdir -p "$(dirname "$CACHE")"
-      printf '%s\n' "$cand" > "$CACHE"
-      echo "$cand"
-      exit 0
-    fi
-  done <<< "$scanned"
+  }
+  for h in 127.0.0.1 "$HOST"; do
+    scanned="$(scan_host "$h" || true)"
+    while IFS= read -r cand; do
+      [ -n "$cand" ] || continue
+      add_candidate "$cand"
+      # For loopback scan result, try it directly; LAN result expands to loopback first.
+      if [ "${cand%%:*}" = "127.0.0.1" ]; then
+        list=("$cand")
+      else
+        list=("127.0.0.1:${cand##*:}" "$cand")
+      fi
+      for c in "${list[@]}"; do
+        if try_serial "$c"; then remember "$c"; echo "$c"; exit 0; fi
+      done
+    done <<< "$scanned"
+  done
 fi
 
 echo "no online wireless ADB device found (check Wireless debugging is enabled)" >&2

@@ -1,6 +1,6 @@
 ---
 name: Android Gradle
-description: Fix Android Gradle builds on-device: AGP/Gradle compatibility, SDK/build-tools, memory, daemon, offline mode, and errors.
+description: Fix on-device Android Gradle builds: AGP/Gradle, SDK, memory, daemon, offline mode.
 ---
 
 # Android Gradle

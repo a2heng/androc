@@ -1,6 +1,6 @@
 ---
 name: Android Security
-description: Apply Android security fundamentals: least privilege, exported components, network security, keystores, WebView, and backups.
+description: Apply Android security basics: least privilege, exported components, network, WebView, backups.
 ---
 
 # Android 安全

@@ -1,6 +1,6 @@
 ---
 name: Android Networking
-description: Add HTTP/API calls to Android apps with OkHttp/Retrofit/Ktor, coroutines, timeouts, retries, caching, and error handling.
+description: Add HTTP/API calls to Android apps with OkHttp/Retrofit/Ktor, coroutines, timeouts, and retries.
 ---
 
 # Android 网络

@@ -20,9 +20,25 @@ if [ -f /opt/androc/env.sh ]; then
   export ADB_MDNS="${ADB_MDNS:-0}"
 fi
 
-SERIAL="${1:-192.168.0.101:43203}"
-ACTION="${2:-state}"
 PORT=42010
+case "${1:-}" in
+  ""|state|health|view|screenshot|sessions|messages|conversations|git|shell)
+    SERIAL=""
+    ACTION="${1:-state}"
+    if [ $# -gt 0 ]; then shift; fi
+    ;;
+  *)
+    SERIAL="$1"
+    ACTION="${2:-state}"
+    if [ $# -gt 1 ]; then shift 2; else shift 1; fi
+    ;;
+esac
+if [ -z "$SERIAL" ]; then
+  if [ -x "$(dirname "$0")/wifi-adb.sh" ]; then
+    SERIAL="$("$(dirname "$0")/wifi-adb.sh" 2>/dev/null || true)"
+  fi
+fi
+[ -n "$SERIAL" ] || { echo "没有在线设备；运行 scripts/wifi-adb.sh" >&2; exit 1; }
 
 adb -s "$SERIAL" forward "tcp:$PORT" "tcp:$PORT" >/dev/null
 BASE="http://127.0.0.1:$PORT"
@@ -32,19 +48,16 @@ case "$ACTION" in
     curl -s "$BASE/state"
     ;;
   git)
-    shift 2
     DIR="$1"; shift
     curl -s -G "$BASE/git" --data-urlencode "dir=$DIR" --data-urlencode "args=$*"
     ;;
   shell)
-    shift 2
     curl -s -G "$BASE/shell" --data-urlencode "cmd=$*"
     ;;
   view)
     curl -s "$BASE/view?pretty=1"
     ;;
   screenshot)
-    shift 2
     OUT="${1:-$HOME/.cache/androc-shot.png}"
     mkdir -p "$(dirname "$OUT")"
     curl -s -o "$OUT" "$BASE/screenshot"
@@ -54,7 +67,6 @@ case "$ACTION" in
     curl -s "$BASE/sessions"
     ;;
   messages)
-    shift 2
     curl -s "$BASE/sessions/$1/messages"
     ;;
   conversations)

@@ -1,6 +1,6 @@
 ---
 name: Android Library Cache
-description: Resolve, download, and reuse Gradle/Maven dependencies when builds fail with "Could not resolve" or need offline libraries.
+description: Resolve, download, and cache Gradle/Maven deps for offline or "Could not resolve" builds.
 ---
 
 # Android 库缓存

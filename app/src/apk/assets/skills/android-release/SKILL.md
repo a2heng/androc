@@ -1,6 +1,6 @@
 ---
 name: Android Release
-description: Produce signed Android release APK/AAB artifacts: keystore, signing config, R8/minify, versioning, verification, and checksums.
+description: Build signed Android release APK/AAB: keystore, signing, R8/minify, versioning, verification.
 ---
 
 # Android 发布构建

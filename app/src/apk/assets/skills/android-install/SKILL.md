@@ -1,6 +1,6 @@
 ---
 name: Android Install
-description: Install, launch, or uninstall Android apps and grant permissions on-device using bundled adb, PackageInstaller, or Shizuku.
+description: Install, launch, uninstall apps and grant permissions on-device via adb, PackageInstaller, or Shizuku.
 ---
 
 # Android 安装

@@ -64,8 +64,7 @@ forward_port() { adb_ forward "tcp:$PORT" "tcp:$PORT" >/dev/null; }
 health() { curl -s --max-time 2 "http://127.0.0.1:$PORT/health" 2>/dev/null || true; }
 
 wait_health() {
-  local i
-  for i in $(seq 1 40); do
+  for _ in $(seq 1 40); do
     if health | grep -q '"ok":true'; then return 0; fi
     sleep 0.5
   done

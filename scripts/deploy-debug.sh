@@ -8,10 +8,7 @@
 #   scripts/deploy-debug.sh --no-build        # 只安装已有 APK
 #   scripts/deploy-debug.sh 192.168.0.101:36439 --launch
 #
-# 无线调试端口每次开关都会变：连不上时用
-#   nmap -Pn -p 30000-65000 --open -T4 192.168.0.101
-# 无线调试端口每次开关会变：用无线调试页显示的端口或扫描设备局域网 IP 的监听端口，
-# 再 `adb connect <设备IP>:<端口>`；部分环境可设置 ADB_MDNS=0 规避 mDNS 启动问题。
+# 无线调试用 scripts/wifi-adb.sh 自动发现/重连（loopback 优先，固定 ADB_MDNS=0）。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -38,14 +35,16 @@ export ANDROID_HOME
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 
 if [[ -z "$SERIAL" ]]; then
-  SERIAL="$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+  if [[ -x scripts/wifi-adb.sh ]]; then
+    SERIAL="$(scripts/wifi-adb.sh 2>/dev/null || true)"
+  fi
+  if [[ -z "$SERIAL" ]]; then
+    SERIAL="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')"
+  fi
 fi
 if [[ -z "$SERIAL" ]]; then
-  echo "没有在线的设备：先 adb connect <ip:port>（无线端口每次会变）" >&2
+  echo "没有在线的设备：运行 scripts/wifi-adb.sh 连接无线调试" >&2
   exit 1
-fi
-if [[ "$SERIAL" == *:* ]]; then
-  adb connect "$SERIAL" >/dev/null 2>&1 || true
 fi
 
 if (( BUILD )); then
