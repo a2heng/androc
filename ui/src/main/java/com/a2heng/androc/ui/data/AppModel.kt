@@ -2,6 +2,7 @@ package com.a2heng.androc.ui.data
 
 import android.app.Application
 import com.a2heng.androc.ui.BuildConfig
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -2172,6 +2173,57 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 connectionError = "本机 OpenCode 启动失败：$message"
             },
         )
+    }
+
+    /** 打开内置浏览器主页（搜索、书签、历史；OpenCode 为常驻书签）。 */
+    fun openBrowserHome(context: Context) {
+        val localUrl = serverUrl.takeIf { it.isNotBlank() && isLocalUrl(it) }.orEmpty()
+        com.a2heng.androc.ui.BrowserActivity.startHome(context, localUrl)
+    }
+
+    /** 用内置浏览器打开 OpenCode Web Console；本机模式自动走 pairing URL 登录。 */
+    fun openWebConsole(context: Context) {
+        val app = getApplication<Application>()
+        val local = LocalRuntimeHost.launcher
+        val current = serverUrl
+        if (current.isNotBlank() && !isLocalUrl(current)) {
+            com.a2heng.androc.ui.BrowserActivity.start(context, current)
+            return
+        }
+        if (local != null && local.installed) {
+            val ready = local.consoleUrl()
+            if (!ready.isNullOrBlank()) {
+                com.a2heng.androc.ui.BrowserActivity.start(context, ready)
+                return
+            }
+            local.start(
+                { _, _ ->
+                    val pair = local.consoleUrl()
+                    Handler(Looper.getMainLooper()).post {
+                        val target = pair ?: current
+                        if (target.isNotBlank()) {
+                            com.a2heng.androc.ui.BrowserActivity.start(app, target)
+                        } else {
+                            connectionError = "Web Console 地址不可用"
+                        }
+                    }
+                },
+                { message ->
+                    Handler(Looper.getMainLooper()).post {
+                        connectionError = "本机 OpenCode 启动失败：$message"
+                        if (current.isNotBlank()) {
+                            com.a2heng.androc.ui.BrowserActivity.start(context, current)
+                        }
+                    }
+                },
+            )
+            return
+        }
+        if (current.isNotBlank()) {
+            com.a2heng.androc.ui.BrowserActivity.start(context, current)
+        } else {
+            connectionError = "请先连接或启动本机 OpenCode"
+        }
     }
 
     fun connectSmart(url: String, pwd: String, remember: Boolean = true) {

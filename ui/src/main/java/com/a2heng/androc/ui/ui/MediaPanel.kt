@@ -51,10 +51,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Error
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Image
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.Symbol
@@ -213,7 +213,7 @@ private fun MediaListPage(model: AppModel, session: SessionInfo) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Symbol(
-                    MiuixIcons.Symbol.Error1,
+                    MiuixIcons.Symbol.Error,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.error,
                     modifier = Modifier.size(28.dp),
@@ -390,7 +390,7 @@ private fun MediaThumb(
                     asset.type.equals("video", ignoreCase = true) ||
                         asset.mime.startsWith("video/") -> MiuixIcons.Symbol.Video
                     asset.type.equals("audio", ignoreCase = true) ||
-                        asset.mime.startsWith("audio/") -> MiuixIcons.Symbol.Music1
+                        asset.mime.startsWith("audio/") -> MiuixIcons.Symbol.Music
                     isImage -> MiuixIcons.Symbol.Image
                     else -> MiuixIcons.Symbol.File
                 },

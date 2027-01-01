@@ -8,7 +8,7 @@
 | 项 | 要求 |
 |---|---|
 | JDK | 17+（Gradle 自身）；Android 工具链使用包内 JDK 21 |
-| Android SDK | 平台 34 / 36 / 37.0，build-tools 34.0.0 / 36.0.0（`ANDROID_HOME=~/Android/Sdk`） |
+| Android SDK | 电脑端默认 `~/Android/Sdk`；手机 apk 环境为 `/opt/android-sdk`（平台 37.0/37.1/37.2，build-tools 36.0.0） |
 | 设备 | arm64-v8a，Android 8.0+（minSdk 26）；测试机 OPPO PKB110，Android 17，4 KB 页 |
 | 网络 | 首次拉取 opencode / rootfs / Android 包需要访问 GitHub；国内镜像见根 `settings.gradle` 与全局配置 |
 
@@ -62,6 +62,13 @@ app id 为 `com.a2heng.androc.ui.debug`，与正式 release 共存：
 ./gradlew :app:assembleUiLocalRelease
 ```
 
+在手机内置 Android 工具链环境里，JVM 需要 fixexec 垫片（`LD_PRELOAD=/usr/local/lib/fixexec.so`）；
+`build-ui.sh` 在存在该环境时会自动设置并使用包内 Gradle。构建带 Android 环境的完整调试包：
+
+```sh
+bash ~/.config/opencode-android/skills/android-build/scripts/build.sh "$PWD" localRelease :app:assembleApkLocalRelease
+```
+
 | 任务 | APK |
 |---|---|
 | `assembleUiLocalRelease` | `app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk` |
@@ -90,8 +97,17 @@ adb shell am start -n com.a2heng.androc.ui.debug/com.a2heng.androc.MobileFronten
 adb logcat -s OpenCodeLocal OpenCodeMusl OpenCodeAndroidAssets OpenCodeRuntimeAssets ThinRuntime NativeRuntime
 ```
 
-无线 ADB 每次开关端口会变；仓库外全局有 `~/.config/opencode/scripts/wireless-adb.sh` 自动发现。
-连线/本机调试前先确认设备在线：`adb devices -l`。
+无线 ADB 每次开关端口会变，配对端口和连接端口不同。配对后用设备的局域网 IP 连接：
+
+```sh
+adb pair <设备IP>:<配对端口> <6位配对码>
+adb connect <设备IP>:<连接端口>
+adb devices -l
+```
+
+如果连接 `127.0.0.1` 时遇到本机其他服务/代理占用端口，优先使用设备在局域网中的实际 IP。
+若 adb server 在部分设备上因 mDNS 初始化崩溃，可临时设置 `ADB_MDNS=0` 规避。
+部分厂商 ROM 会拦截 `adb install`，需要在开发者选项允许通过 USB 安装应用，或改用设备端安装器确认。
 
 ## 4. 全量端侧资产（arm64 手动 workflow）
 
@@ -180,7 +196,7 @@ curl -s -H "$H" "$B/local"
 | 3 | 新建会话，发一句话 | 流式回复；选择模型遵循 [`client.md`](client.md) |
 | 4 | 打开终端 | `git --version`、`python3 --version`、`node --version` 均有输出 |
 | 5 | 打开文件/预览/音频 | 文件列表、图片/音频预览正常；音频/视频不自动播放；临时横屏按内容类别记忆 |
-| 6 | 终端构建 | 在 Android 项目里执行 skill 的构建脚本（或 `./gradlew assembleDebug`）输出 `BUILD SUCCESSFUL` |
+| 6 | 终端构建 | 在 Android 项目里执行 skill 的构建脚本输出 `BUILD SUCCESSFUL` |
 
 辅助检查：
 

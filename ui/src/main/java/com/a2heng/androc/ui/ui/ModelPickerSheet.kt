@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.ModelRef
 
@@ -93,7 +94,7 @@ fun ModelPickerSheet(
                         Modifier
                             .fillMaxWidth()
                             .clickable { expanded = if (expanded == group) -1 else group }
-                            .padding(horizontal = 2.dp, vertical = 8.dp),
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -120,7 +121,7 @@ fun ModelPickerSheet(
                             groupEntries.forEachIndexed { index, entry ->
                                 if (index > 0) {
                                     HorizontalDivider(
-                                        Modifier.padding(horizontal = 14.dp),
+                                        Modifier.padding(horizontal = 12.dp),
                                         color = MiuixTheme.colorScheme.dividerLine.copy(
                                             alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.35f else 0.6f,
                                         ),
@@ -139,25 +140,37 @@ fun ModelPickerSheet(
                                                     if (entry.variants.isEmpty()) onDismiss()
                                                 }
                                             }
-                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 entry.name,
+                                                style = MiuixTheme.textStyles.body1.copy(
+                                                    fontSize = 15.sp,
+                                                    lineHeight = 19.sp,
+                                                ),
                                                 color = if (isCurrent) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                                                maxLines = 1,
+                                                maxLines = 2,
+                                                softWrap = true,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 buildString {
                                                     append(entry.providerID).append(" · ").append(entry.ref.id)
                                                     if (isCurrent) append(" · ").append(variantLabel(selected?.variant))
                                                 },
-                                                style = MiuixTheme.textStyles.footnote1,
+                                                style = MiuixTheme.textStyles.footnote2.copy(
+                                                    fontSize = 12.sp,
+                                                    lineHeight = 16.sp,
+                                                ),
                                                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                                maxLines = 1,
+                                                maxLines = 2,
+                                                softWrap = true,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
+                                        if (isCurrent) Spacer(Modifier.width(6.dp))
                                         if (isCurrent) {
                                             top.yukonga.miuix.kmp.symbol.Symbol(
                                                 MiuixIcons.Symbol.Ok,
@@ -168,7 +181,7 @@ fun ModelPickerSheet(
                                         }
                                     }
                                     if (isCurrent && entry.variants.isNotEmpty()) {
-                                        Column(Modifier.padding(start = 2.dp, end = 2.dp, bottom = 10.dp)) {
+                                        Column(Modifier.padding(start = 2.dp, end = 2.dp, bottom = 8.dp)) {
                                             Text(
                                                 "思考强度 · ${variantLabel(selected?.variant)}",
                                                 style = MiuixTheme.textStyles.footnote2,
@@ -217,7 +230,9 @@ fun ModelPickerSheet(
                 )
             }
         },
-        contentHeight = 420.dp,
+        outerHorizontalPadding = 10.dp,
+        contentPadding = 12.dp,
+        contentHeight = 460.dp,
     )
 }
 

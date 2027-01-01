@@ -50,10 +50,14 @@ class MobileFrontendActivity : AppCompatActivity() {
     @Volatile
     private var preparingCancelled = false
     private var status: TextView? = null
+    private var cancelButton: Button? = null
+    private var retryAction: (() -> Unit)? = null
     private var notifPermLauncher: ActivityResultLauncher<String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 内置浏览器的 MCP 服务（仅 127.0.0.1 + 随机 token，产品功能）。
+        BrowserMcpServer.start(this)
         // 临时调试接口：只允许 debug 构建，release 绝不能有监听。
         if (BuildConfig.DEBUG) DebugApi.start(this)
         if (BuildConfig.DEBUG) AutomationServer.start(this)
@@ -163,9 +167,15 @@ class MobileFrontendActivity : AppCompatActivity() {
             if (dark) 0xFF2C2C31.toInt() else 0xFFEFEFF2.toInt(),
         )
         cancel.setOnClickListener {
-            preparingCancelled = true
-            finish()
+            val retry = retryAction
+            if (retry != null) {
+                retry.invoke()
+            } else {
+                preparingCancelled = true
+                finish()
+            }
         }
+        cancelButton = cancel
         val clp = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -206,8 +216,20 @@ class MobileFrontendActivity : AppCompatActivity() {
             return
         }
         preparingCancelled = false
+        retryAction = null
+        PrepareProgress.start("正在准备运行环境…")
         setContentView(buildLoading())
-        status?.text = "正在解压运行环境…"
+        status?.text = PrepareProgress.describe()
+        ui.post(object : Runnable {
+            override fun run() {
+                if (preparingCancelled || mounted) return
+                if (retryAction == null) {
+                    val desc = PrepareProgress.describe()
+                    if (desc.isNotBlank()) status?.text = desc
+                }
+                ui.postDelayed(this, 400)
+            }
+        })
         Thread({
             try {
                 RuntimeAssets.ensure(this)
@@ -216,7 +238,17 @@ class MobileFrontendActivity : AppCompatActivity() {
                 if ("apk" == BuildConfig.FLAVOR) GradleSeed.ensure(this)
                 if (!preparingCancelled) ui.post { showFrontend() }
             } catch (e: Exception) {
-                ui.post { status?.text = "准备失败：" + e.message }
+                val raw = e.message ?: e.javaClass.simpleName
+                val msg = if (raw.contains("ENOSPC", true) || raw.contains("No space", true) ||
+                    raw.contains("space left", true) || raw.contains("磁盘", true)) {
+                    "存储空间不足，请清理后重试（$raw）"
+                } else raw
+                ui.post {
+                    if (preparingCancelled) return@post
+                    retryAction = { showPreparation() }
+                    cancelButton?.text = "重试"
+                    status?.text = "准备失败：$msg"
+                }
             }
         }, "androc-prepare").start()
     }
@@ -291,6 +323,7 @@ class MobileFrontendActivity : AppCompatActivity() {
                         LocalServerService.start(this@MobileFrontendActivity)
                         val deadline = System.currentTimeMillis() + HEALTH_TIMEOUT_MS
                         while (System.currentTimeMillis() < deadline) {
+                            LocalServerService.resumePending(this@MobileFrontendActivity)
                             if (probe()) {
                                 onReady(URL, LocalRuntime.serverPassword(this@MobileFrontendActivity))
                                 return@Thread
@@ -306,6 +339,9 @@ class MobileFrontendActivity : AppCompatActivity() {
                         onReady(URL, LocalRuntime.serverPassword(this@MobileFrontendActivity))
                     }, "local-launcher").start()
                 }
+
+                override fun consoleUrl(): String? =
+                    LocalRuntime.pairingUrl(this@MobileFrontendActivity)
 
                 override fun stop() {
                     LocalServerService.stop(this@MobileFrontendActivity)
@@ -347,6 +383,8 @@ class MobileFrontendActivity : AppCompatActivity() {
         // 进程被重建或服务还没就绪时会自动重试。
         // ui 构建永远不启动本机 server。
         // 不在 onResume 自动拉起本机 server；由用户显式启动。
+        // 唯一例外：之前后台/锁屏被系统拒绝启动的请求，这里补上。
+        LocalServerService.resumePending(this)
     }
 
     companion object {

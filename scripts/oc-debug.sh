@@ -11,6 +11,10 @@
 #     /data/data/com.a2heng.androc/files/home/workspace log --oneline -5
 set -euo pipefail
 
+if [ -f /opt/androc/env.sh ]; then
+  export ADB_MDNS="${ADB_MDNS:-0}"
+fi
+
 SERIAL="${1:-192.168.0.101:43203}"
 ACTION="${2:-state}"
 PORT=42010

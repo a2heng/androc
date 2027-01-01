@@ -29,7 +29,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Bookmark
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.symbol.Symbol
@@ -272,7 +272,7 @@ fun FloatingGoal(
                     )
                     IconButton(onClick = close, modifier = Modifier.size(30.dp)) {
                         Symbol(
-                            MiuixIcons.Symbol.Close1,
+                            MiuixIcons.Symbol.Close,
                             contentDescription = "关闭（不会暂停目标）",
                             modifier = Modifier.size(18.dp),
                         )
@@ -514,7 +514,7 @@ fun FloatingShells(
                     )
                     IconButton(onClick = close, modifier = Modifier.size(30.dp)) {
                         Symbol(
-                            MiuixIcons.Symbol.Close1,
+                            MiuixIcons.Symbol.Close,
                             contentDescription = "关闭窗口（不会停止命令）",
                             modifier = Modifier.size(18.dp),
                         )

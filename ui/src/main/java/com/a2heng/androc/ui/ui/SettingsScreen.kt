@@ -74,6 +74,7 @@ fun SettingsScreen(model: AppModel) {
     var showSavedPermissions by remember { mutableStateOf(false) }
     var showJobs by remember { mutableStateOf(false) }
     var showAutomations by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
     // 强调色先选中草稿，在卡片里预览后再应用。
     var pendingTheme by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -100,6 +101,15 @@ fun SettingsScreen(model: AppModel) {
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 4.dp),
             )
+            // -------------------------------------------------- 置顶入口
+            SettingGroup {
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = "OpenCode Web Console",
+                    summary = "置顶：用内置浏览器打开 Web 版并自动登录",
+                    onClick = { model.openWebConsole(appContext) },
+                    endActions = { Chevron() },
+                )
+            }
             // -------------------------------------------------- 模型与 API
             SettingGroup {
                 top.yukonga.miuix.kmp.basic.BasicComponent(

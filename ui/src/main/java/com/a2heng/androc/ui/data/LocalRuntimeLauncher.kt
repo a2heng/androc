@@ -14,6 +14,9 @@ interface LocalRuntimeLauncher {
 
     fun start(onReady: (url: String, password: String) -> Unit, onError: (String) -> Unit)
 
+    /** 本机 Web Console 的自动登录 URL（pairing URL）；服务未启动或不可用时为 null。 */
+    fun consoleUrl(): String? = null
+
     fun stop() {}
 }
 

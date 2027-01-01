@@ -49,7 +49,7 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -774,7 +774,7 @@ private fun DownloadHistoryRow(
             Spacer(Modifier.width(6.dp))
             when (item.status) {
                 DownloadStatus.Downloading -> DownloadRowIcon(
-                    icon = MiuixIcons.Symbol.Close1,
+                    icon = MiuixIcons.Symbol.Close,
                     description = "取消下载",
                     onClick = onCancel,
                 )

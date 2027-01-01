@@ -52,11 +52,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Compress
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Error
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.SubagentActivity
 import com.a2heng.androc.ui.data.AppModel
@@ -851,8 +852,8 @@ private fun InnerTab(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 internal fun cardIcon(title: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when {
     title.startsWith("上下文压缩") -> MiuixIcons.Symbol.Compress
-    title == "错误" -> MiuixIcons.Symbol.Error1
-    title == "状态" -> MiuixIcons.Symbol.AccountsSync
+    title == "错误" -> MiuixIcons.Symbol.Error
+    title == "状态" -> MiuixIcons.Symbol.Refresh
     title == "思考" -> MiuixIcons.Symbol.Ai
     else -> MiuixIcons.Symbol.Info
 }
@@ -934,9 +935,11 @@ fun SubagentScreen(
     val openTool: (Part.Tool) -> Unit = { selectedDetail = DetailCardRef.Tool(it.toolID) }
     LaunchedEffect(sessionID) {
         while (true) {
-            messages = model.sessionMessages(sessionID)
-            loading = false
-            delay(2000)
+            if (model.inForeground) {
+                messages = model.sessionMessages(sessionID)
+                loading = false
+            }
+            delay(if (model.inForeground) 2000 else 8000)
         }
     }
     val info = model.sessionById(sessionID)

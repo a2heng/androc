@@ -1,18 +1,26 @@
 package com.a2heng.androc.ui.ui
 
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Scan
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import androidx.compose.runtime.Composable
@@ -25,9 +33,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.IntegrationInfo
 import com.a2heng.androc.ui.data.bool
@@ -153,11 +164,14 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                 )
             }
         },
-        contentHeight = 420.dp,
+        outerHorizontalPadding = 10.dp,
+        contentPadding = 12.dp,
+        contentHeight = 480.dp,
     )
 
     keyFor?.let { info ->
         var key by remember(info.id) { mutableStateOf("") }
+        var scanning by remember(info.id) { mutableStateOf(false) }
         AppDialog(
             onDismissRequest = { keyFor = null },
             title = { Text("${info.name} · API Key", style = MiuixTheme.textStyles.title3) },
@@ -193,6 +207,22 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                         outputTransformation = androidx.compose.foundation.text.input.OutputTransformation {
                             if (length > 0) replace(0, length, "•".repeat(length))
                         },
+                        trailingIcon = {
+                            top.yukonga.miuix.kmp.basic.IconButton(
+                                onClick = { scanning = true },
+                                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                cornerRadius = 10.dp,
+                                minHeight = 36.dp,
+                                minWidth = 36.dp,
+                            ) {
+                                top.yukonga.miuix.kmp.symbol.Symbol(
+                                    MiuixIcons.Symbol.Scan,
+                                    contentDescription = "扫描二维码录入 API Key",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                        },
                     )
                 }
             },
@@ -226,6 +256,19 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                 }
             },
         )
+        if (scanning) {
+            QrScanDialog(
+                onDismiss = { scanning = false },
+                onResult = { value ->
+                    scanning = false
+                    key = value.trim()
+                },
+                title = "扫描 API Key 二维码",
+                subtitle = "对准包含 API Key 的二维码",
+                footnote = "二维码只在设备上解析，识别后只填入输入框，不会自动提交。",
+                permissionError = "没有相机权限，可以改用手动输入 API Key",
+            )
+        }
     }
 
     oauth?.let { state ->
@@ -301,9 +344,7 @@ fun ProviderConnectDialog(model: AppModel, onDismiss: () -> Unit) {
                     top.yukonga.miuix.kmp.basic.Button(
                         onClick = {
                         if (url.isNotBlank()) {
-                        runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
+                        runCatching { com.a2heng.androc.ui.openUrl(context, url) }
                         }
                         },
                         modifier = Modifier,
@@ -349,14 +390,14 @@ private fun ProviderSection(title: String) {
         title,
         style = MiuixTheme.textStyles.footnote2,
         color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 2.dp),
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 2.dp),
     )
 }
 
 @Composable
 private fun ProviderDivider() {
     HorizontalDivider(
-        Modifier.padding(horizontal = 14.dp),
+        Modifier.padding(horizontal = 12.dp),
         color = MiuixTheme.colorScheme.dividerLine.copy(
             alpha = if (MiuixTheme.colorScheme.background.luminanceIsDark()) 0.35f else 0.6f,
         ),
@@ -371,43 +412,71 @@ private fun ProviderRow(
     onOAuth: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    top.yukonga.miuix.kmp.basic.BasicComponent(
-        title = providerLabel(info),
-        summary = methodSummary(info),
-        endActions = {
-            when {
-                busy -> AppSpinner()
-                info.connected -> top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "断开",
-                    onClick = onDisconnect,
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-                info.keyMethod != null -> top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "API Key",
-                    onClick = onKey,
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-                info.oauthMethod != null -> top.yukonga.miuix.kmp.basic.TextButton(
-                    text = "OAuth",
-                    onClick = onOAuth,
-                    modifier = Modifier,
-                    textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                )
-                info.envMethod != null -> Text(
-                    "环境变量",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                )
-                else -> Text(
-                    "服务器端",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                )
-            }
-        },
-    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                providerLabel(info),
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                methodSummary(info),
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 4,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        when {
+            busy -> AppSpinner()
+            info.connected -> ProviderAction("断开", primary = false, onClick = onDisconnect)
+            info.keyMethod != null -> ProviderAction("API Key", primary = true, onClick = onKey)
+            info.oauthMethod != null -> ProviderAction("OAuth", primary = true, onClick = onOAuth)
+            info.envMethod != null -> Text(
+                "环境变量",
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 1,
+            )
+            else -> Text(
+                "服务器端",
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp),
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProviderAction(label: String, primary: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (primary) MiuixTheme.colorScheme.secondaryContainer
+                else MiuixTheme.colorScheme.surfaceContainerHighest,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 13.sp),
+            color = if (primary) MiuixTheme.colorScheme.onSecondaryContainer
+            else MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
 }
 
 private fun startProviderOAuth(

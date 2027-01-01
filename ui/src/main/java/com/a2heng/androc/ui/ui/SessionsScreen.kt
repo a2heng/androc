@@ -73,15 +73,15 @@ import com.a2heng.androc.ui.data.formatTokens
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Clock
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Data
-import top.yukonga.miuix.kmp.icon.symbol.Waiting
+import top.yukonga.miuix.kmp.icon.symbol.Clock
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.AddWindow
 import top.yukonga.miuix.kmp.icon.symbol.Delete
@@ -89,7 +89,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.File
-import top.yukonga.miuix.kmp.icon.symbol.FrequentlyUsed
+import top.yukonga.miuix.kmp.icon.symbol.PinFill
 import top.yukonga.miuix.kmp.icon.symbol.Pin
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Share
@@ -258,7 +258,7 @@ fun SessionsScreen(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    TopBarCircle(MiuixIcons.Symbol.Close1, "关闭搜索") {
+                    TopBarCircle(MiuixIcons.Symbol.Close, "关闭搜索") {
                         searchOpen = false
                         query = ""
                     }
@@ -267,7 +267,7 @@ fun SessionsScreen(
                     Spacer(Modifier.weight(1f))
                     if (firstVisible <= 0) {
                         TopBarCircle(
-                            if (grouped) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Waiting,
+                            if (grouped) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.Clock,
                             if (grouped) "按文件夹排序" else "按时间排序",
                             onClick = { model.updateSessionsGroupByFolder(!grouped) },
                         )
@@ -315,7 +315,7 @@ fun SessionsScreen(
                             add("stats" to "会话统计")
                         }
                         val moreIcons = mapOf(
-                            "time" to MiuixIcons.Symbol.Waiting,
+                            "time" to MiuixIcons.Symbol.Clock,
                             "folder" to MiuixIcons.Symbol.Folder,
                             "search" to MiuixIcons.Symbol.Search,
                             "new" to MiuixIcons.Symbol.AddWindow,
@@ -794,7 +794,7 @@ private fun ServerRemarkEditorRow(
         )
         Spacer(Modifier.width(3.dp))
         ServerCircleAction(
-            icon = MiuixIcons.Symbol.Close1,
+            icon = MiuixIcons.Symbol.Close,
             description = "取消",
             accent = false,
             onClick = onCancel,
@@ -841,7 +841,7 @@ private fun ServerPinButton(pinned: Boolean, onToggle: () -> Unit) {
     ) {
         Symbol(
             // 空心 Pin = 未置顶；FrequentlyUsed（实心 Pin）= 已置顶
-            if (pinned) MiuixIcons.Symbol.FrequentlyUsed else MiuixIcons.Symbol.Pin,
+            if (pinned) MiuixIcons.Symbol.PinFill else MiuixIcons.Symbol.Pin,
             contentDescription = if (pinned) "取消置顶" else "置顶到底部",
             modifier = Modifier.size(16.dp),
             tint = if (pinned) MiuixTheme.colorScheme.primary
@@ -944,7 +944,7 @@ private fun RecentHeader() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol(
-            MiuixIcons.Symbol.WorldClock,
+            MiuixIcons.Symbol.Clock,
             contentDescription = null,
             modifier = Modifier.size(15.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,

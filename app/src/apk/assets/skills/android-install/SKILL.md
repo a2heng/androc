@@ -62,4 +62,6 @@ adb shell pidof com.example.app
 
 - APK 必须已签名（debug 签名即可）。
 - 不要覆盖安装签名不同的应用；先卸载。
+- 部分厂商 ROM 会拦截 `adb install`：需要在开发者选项里允许“USB 安装/通过 USB 安装应用”，
+  或改用设备端 PackageInstaller 确认。
 - 在同一台手机上，adb 需要无线调试配对；参见 `android-debug`。

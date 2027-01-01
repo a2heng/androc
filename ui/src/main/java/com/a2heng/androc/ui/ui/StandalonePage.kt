@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import com.a2heng.androc.ui.rememberAndrocUriHandler
 import androidx.compose.ui.Modifier
 import com.a2heng.androc.ui.data.AppModel
 
@@ -23,7 +26,9 @@ fun StandalonePage(model: AppModel, content: @Composable () -> Unit) {
             androidx.compose.foundation.layout.Box(
                 Modifier.fillMaxSize().statusBarsPadding(),
             ) {
-                content()
+                CompositionLocalProvider(LocalUriHandler provides rememberAndrocUriHandler()) {
+                    content()
+                }
             }
         }
     }

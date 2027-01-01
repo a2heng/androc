@@ -28,6 +28,7 @@ import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.LinkedHashMap
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 object LocalRuntime {
@@ -373,6 +374,7 @@ object LocalRuntime {
         installGlobalAgents(app, File(home, ".config/opencode"))
         val agentShell = "/bin/bash"
         NativeRuntimeConfig.write(nativeConfigDir, config, agentShell)
+        BrowserMcpServer.ensureOpenCodeConfig(nativeConfigDir, app)
         prepareNetworkOverrides(app, home, etc)
 
         var bin = runtimeBinary(app)
@@ -588,7 +590,7 @@ object LocalRuntime {
         val env = LinkedHashMap<String, String>()
         // proot 里的 musl DNS 不可靠：HTTP(S) 统一交给 LocalNetworkProxy，
         // 由 App 进程用 Android netd 解析域名。模型域名虽然被 hosts 钉死，
-        // 但 webfetch / curl / git 访问任意域名时没有这层就会解析失败。
+        // 但 fetch（原 webfetch）/ curl / git 访问任意域名时没有这层就会解析失败。
         val proxy = "http://127.0.0.1:" + LocalNetworkProxy.start()
         env["HTTP_PROXY"] = proxy
         env["HTTPS_PROXY"] = proxy
@@ -633,6 +635,8 @@ object LocalRuntime {
             env["ANDROID_SDK_ROOT"] = "/opt/android-sdk"
         }
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
+        // 旧内核（如 Kirin 960 / 4.9）上 fff 文件索引库初始化会死锁，导致本机 OpenCode 永远启动中。
+        env["OPENCODE_DISABLE_FFF"] = "1"
         env["OPENCODE_RUNTIME"] = "proot"
         env["OC_ENGINE"] = "proot"
         env["OPENCODE_NATIVE_LIB_DIR"] = "/opt/androc/lib"
@@ -945,16 +949,7 @@ object LocalRuntime {
         )
         val body = StringBuilder("127.0.0.1 localhost\n")
         for ((host, fallback) in hosts) {
-            var ip: String? = null
-            try {
-                for (address in InetAddress.getAllByName(host)) {
-                    if (address is Inet4Address) {
-                        ip = address.hostAddress
-                        break
-                    }
-                }
-            } catch (_: Exception) {
-            }
+            val ip = resolveHostIp(app, host)
             body.append(ip ?: fallback).append(' ').append(host).append('\n')
         }
         FileWriter(File(etc, "hosts"), false).use { w -> w.write(body.toString()) }
@@ -984,6 +979,35 @@ object LocalRuntime {
         // 本地 DNS 失败时 1 秒就切下一个，避免卡住
         resolv.append("options timeout:1 attempts:1\n")
         FileWriter(File(etc, "resolv.conf"), false).use { w -> w.write(resolv.toString()) }
+    }
+
+    /** hosts 固定项：缓存 24h，刷新最多等 800ms，弱网/离线不阻塞启动。 */
+    private fun resolveHostIp(app: Context, host: String): String? {
+        val sp = app.getSharedPreferences("androc_net_hosts", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val cached = sp.getString(host, null)
+        val at = sp.getLong("$host.at", 0L)
+        if (!cached.isNullOrEmpty() && now - at in 0..86_400_000L) return cached
+        val task = FutureTask<String?> {
+            try {
+                for (address in InetAddress.getAllByName(host)) {
+                    if (address is Inet4Address) return@FutureTask address.hostAddress
+                }
+            } catch (_: Exception) {
+            }
+            null
+        }
+        Thread(task, "dns-$host").apply { isDaemon = true }.start()
+        val resolved = try {
+            task.get(800, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            null
+        }
+        if (resolved != null) {
+            sp.edit().putString(host, resolved).putLong("$host.at", now).apply()
+            return resolved
+        }
+        return cached
     }
 
     /**

@@ -3,9 +3,11 @@ package com.a2heng.androc.ui
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import com.a2heng.androc.ui.data.AppModel
 import com.a2heng.androc.ui.data.AppModelStore
 import com.a2heng.androc.ui.data.AutomationBridge
@@ -76,16 +78,18 @@ fun OpenCodeMobileRoot(
     // 前后台生命周期由 AppModel 里的 ActivityLifecycleCallbacks 统一驱动：
     // 独立 Activity（聊天/文件/缓存…）切上来时，根页面 onStop 不会把整个 App 误判成后台。
     OcTheme(themeMode = model.themeMode, appearance = model.appearance, customColor = androidx.compose.ui.graphics.Color(model.themeCustomColor.toInt())) {
-        LaunchedEffect(shared) {
-            shared?.let {
-                model.applyShare(it.text, it.image)
-                onSharedConsumed()
+        CompositionLocalProvider(LocalUriHandler provides rememberAndrocUriHandler()) {
+            LaunchedEffect(shared) {
+                shared?.let {
+                    model.applyShare(it.text, it.image)
+                    onSharedConsumed()
+                }
             }
+            LaunchedEffect(serverUrl, password) {
+                model.resumeLastConnection(serverUrl, password)
+            }
+            AppRoot(model)
         }
-        LaunchedEffect(serverUrl, password) {
-            model.resumeLastConnection(serverUrl, password)
-        }
-        AppRoot(model)
     }
 }
 

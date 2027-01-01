@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Compress
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Error
 import top.yukonga.miuix.kmp.symbol.Symbol
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -506,7 +506,7 @@ internal fun MessageItem(
         ConversationCard(
             title = "错误",
             body = friendlyError(msg.error ?: msg.text.ifBlank { "请求失败" }),
-            icon = MiuixIcons.Symbol.Error1,
+            icon = MiuixIcons.Symbol.Error,
             isError = true,
             onOpen = { onOpenCard("错误", msg.error ?: msg.text, true) },
         )
@@ -593,7 +593,7 @@ internal fun MessageItem(
             ConversationCard(
                 title = "错误",
                 body = friendlyError(errText),
-                icon = MiuixIcons.Symbol.Error1,
+                icon = MiuixIcons.Symbol.Error,
                 isError = true,
                 onOpen = { onOpenCard("错误", errText, true) },
             )

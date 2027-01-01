@@ -162,16 +162,16 @@ UI 按 `methods[].type` 渲染：`key` 输入 API Key 提交；`oauth` 打开授
 - A 用 A 模型、B 用 B 模型各自保存；在 A 里选 A2 只改 A 和 `recent`；新建 C 取 `recent`。
 - 远程不可写时保留旧值并提示在服务器修改；本机才走文件兜底。
 
-## 6. OpenCode API 覆盖（当前对齐 v2.6.7）
+## 6. OpenCode API 覆盖（当前对齐 `opencode.version` 2.7.0）
 
-- `opencode.version` 固定 `2.6.7`（构建时由 `scripts/fetch-opencode.py` 按此下载官方 arm64 运行时）；
+- `opencode.version` 固定 `2.7.0`（构建时由 `scripts/fetch-opencode.py` 按此下载官方 arm64 运行时）；
   `reference/opencode` 只作上游协议/源码参考，不是版本升级的必需步骤。
-- v2.6.3 新增接口均已进 `OcClient`：`session.asset`、`location.scratch`、`automation.update`、
-  `generate.speech`、`generate.transcription`；2.6.4–2.6.7 保持接口兼容。
+- 官方工具名以当前版本为准：Code Mode 内置 `fetch`（旧名 `webfetch`，权限名仍为 `webfetch`）、
+  `websearch`、`browser` 命名空间等；旧会话的 `webfetch` 仍做兼容显示。
 - 已封装的移动端接口：会话分页/过滤、单条消息与活跃上下文、上下文 usage/raw 参数（`topItems`、
   `includeText`、`includePrompt=true`）、diff 回合范围、统计时间范围、消息 type 过滤、session inbox
   投递方式、permission saved/session 接口、表单 create/get/cancel、配置 shells/update/flags、
-  provider/agent 单个查询、skills、MCP、plugins、websearch、credentials、integrations
+  provider/agent 单个查询、skills、MCP（V2 `mcp.servers`）、plugins、websearch、Code Mode `fetch`（原 webfetch）、credentials、integrations
   external/command、VCS branches/diff context、PTY location 参数与 persistent PTY、Blob/Media、
   Job、Voice 等。
 - 已有移动端 UI 的能力：会话媒体/资产（`MediaPanel`）、无项目 scratch 会话（`NewSessionDialog`，

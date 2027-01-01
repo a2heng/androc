@@ -75,17 +75,18 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
 import top.yukonga.miuix.kmp.icon.symbol.Merge
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Pause
@@ -125,6 +126,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -249,7 +251,15 @@ fun ChatScreen(
     // Android 的 IME 高度由系统控制，只能 show()/hide()，不能逐像素跟手。
     // 输入法先于页面返回：键盘开着时返回只收键盘，不退出会话。
     val dismissImeNow by androidx.compose.runtime.rememberUpdatedState(dismissKeyboard)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var screenResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        screenResumed = true
+    }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+        screenResumed = false
         // 进别的 Activity / 回桌面时顺手清掉焦点，回来时键盘不会自己再弹出来。
         dismissImeNow()
     }
@@ -300,18 +310,21 @@ fun ChatScreen(
 
     LaunchedEffect(session.id) { model.loadMeta(session.directory) }
     // 回合进行中每 5 秒和服务端对账一次：SSE 漏掉「本轮结束」时自动收尾，不用退出会话再进
-    LaunchedEffect(session.id, model.sending) {
+    LaunchedEffect(session.id, model.sending, screenResumed) {
+        if (!screenResumed) return@LaunchedEffect
         while (model.sending) {
             kotlinx.coroutines.delay(5000)
-            if (model.sending && model.inForeground) model.reconcileActiveState()
+            if (model.sending) model.reconcileActiveState()
         }
     }
     LaunchedEffect(input, session.id) { model.saveDraft(session.id, input) }
 
-    LaunchedEffect(session.id) {
+    // 只在当前会话界面可见时轮询后台 shell；切到浏览器/其他 Activity 后停止定时请求，省电。
+    LaunchedEffect(session.id, screenResumed) {
+        if (!screenResumed) return@LaunchedEffect
         while (true) {
             model.refreshShells()
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(5000)
         }
     }
 
@@ -665,6 +678,7 @@ fun ChatScreen(
                         model.closeGit()
                         com.a2heng.androc.ui.TerminalActivity.start(context)
                     },
+                    onWeb = { model.openBrowserHome(context) },
                 )
             }
             }
@@ -835,7 +849,7 @@ fun ChatScreen(
                                     ConversationCard(
                                         title = if (notice.contains("重试")) "重试中" else "状态",
                                         body = notice,
-                                        icon = MiuixIcons.Symbol.AccountsSync,
+                                        icon = MiuixIcons.Symbol.Refresh,
                                         emphasis = true,
                                         onClose = { model.clearNotice() },
                                         onOpen = { openNote("状态", notice, false) },
@@ -1374,7 +1388,7 @@ private fun ChatComposer(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Symbol(
-                                    MiuixIcons.Symbol.Close1,
+                                    MiuixIcons.Symbol.Close,
                                     contentDescription = "移除",
                                     tint = Color.White,
                                     modifier = Modifier.size(12.dp),
@@ -1505,7 +1519,7 @@ private fun ChatComposer(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Symbol(
-                                    MiuixIcons.Symbol.Close1,
+                                    MiuixIcons.Symbol.Close,
                                     contentDescription = "清空输入",
                                     modifier = Modifier.size(14.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -1671,6 +1685,7 @@ private fun ChatStatusBar(
     onCache: () -> Unit,
     onFiles: () -> Unit = {},
     onTerminal: () -> Unit = {},
+    onWeb: () -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp),
@@ -1691,6 +1706,7 @@ private fun ChatStatusBar(
         StatusIcon(MiuixIcons.Symbol.Merge, "Git", onGit)
         StatusIcon(MiuixIcons.Symbol.Folder, "文件", onFiles)
         StatusIcon(MiuixIcons.Symbol.Install, "终端", onTerminal)
+        StatusGlobeButton(onWeb)
         // 花费和 Go 是同一个位置：有花费就显示花费，否则 Go 模型显示额度。
         // 宽度固定：位数变化不挤动整排；0 花费显示 $0，不显示横杠。
         val goModel = resolvedModel(model)?.providerID == "opencode-go"
@@ -1971,6 +1987,27 @@ private fun StatusIcon(
 }
 
 @Composable
+private fun StatusGlobeButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .squircleSurface(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                cornerRadius = 16.dp,
+            )
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Symbol(
+            MiuixIcons.Symbol.GlobalVpn,
+            contentDescription = "浏览器",
+            modifier = Modifier.size(18.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+        )
+    }
+}
+
+@Composable
 private fun StatusChip(
     label: String,
     value: String,
@@ -2216,7 +2253,7 @@ private fun PendingRows(model: AppModel, onWithdraw: (String) -> Unit) {
                         modifier = Modifier.size(24.dp),
                     ) {
                         Symbol(
-                            MiuixIcons.Symbol.Close1,
+                            MiuixIcons.Symbol.Close,
                             contentDescription = "移除",
                             tint = MiuixTheme.colorScheme.error,
                             modifier = Modifier.size(13.dp),
@@ -2700,12 +2737,7 @@ private fun FormDialog(
                             externalOpened[field.key] = true
                             if (field.externalUrl.isNotBlank()) {
                                 try {
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            Uri.parse(field.externalUrl),
-                                        ),
-                                    )
+                                    com.a2heng.androc.ui.openUrl(context, field.externalUrl)
                                 } catch (_: Exception) {
                                 }
                             }

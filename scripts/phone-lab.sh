@@ -21,6 +21,10 @@
 #   PHONE_LAB_TIMEOUT 单条命令超时秒数（默认 60）
 set -euo pipefail
 
+if [ -f /opt/androc/env.sh ]; then
+  export ADB_MDNS="${ADB_MDNS:-0}"
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT=42010
 PKG_UI=com.a2heng.androc.ui.debug

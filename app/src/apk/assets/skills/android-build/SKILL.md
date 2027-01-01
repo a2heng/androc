@@ -17,7 +17,7 @@ bash ~/.config/opencode/skills/android-build/scripts/build.sh <项目目录> deb
 `buildToolsVersion 36.0.0` 和包内 `aapt2`，然后用包内 Gradle 直接启动
 GradleMain；项目不需要 `gradlew`。
 
-产物：`<项目>/app/build/outputs/apk/debug/app-debug.apk`。
+产物位置随 flavor/buildType 不同，例如 `app/build/outputs/apk/<flavor>/<buildType>/app-<flavor>-<buildType>.apk`，不要固定找 `app-debug.apk`。
 
 ## 环境
 
@@ -26,7 +26,7 @@ GradleMain；项目不需要 `gradlew`。
 | JDK 21 | `/usr/lib/jvm/java-21-openjdk` |
 | SDK | `/opt/android-sdk`（platform 37、build-tools 36.0.0） |
 | Gradle 9.9.1 | `/opt/gradle/gradle-9.9.1` |
-| 环境脚本 | `/opt/androc/env.sh`（`PATH`、`JAVA_HOME`、`LD_PRELOAD=fixexec.so`） |
+| 环境脚本 | `/opt/androc/env.sh`（`PATH` 等；部分安装包里没有导出 `LD_PRELOAD`，`build.sh` 会自动补 `/usr/local/lib/fixexec.so`） |
 | Gradle 缓存 | `$HOME/.gradle`，所有项目共享 |
 
 AGP 9 从 Maven 取自己的 x86_64 aapt2；脚本已用
@@ -35,7 +35,7 @@ AGP 9 从 Maven 取自己的 x86_64 aapt2；脚本已用
 ## 依赖缓存
 
 APK 版首次启动会把预置的 Gradle 依赖缓存解压到 `$HOME/.gradle/caches/modules-2`
-（AGP 9.5.1 + 一个最小 Java 项目的完整依赖）。所以**第一次构建也可以离线**：
+（AGP 9.5.1 + 最小 Java 项目依赖）。如果项目需要更新版本的 AGP/Kotlin/Compose（如 Androc 需要 AGP 9.5.3、Kotlin 2.5.0），第一次构建仍需联网下载：
 
 ```sh
 OC_BUILD_ONLINE=0 bash ~/.config/opencode/skills/android-build/scripts/build.sh . debug

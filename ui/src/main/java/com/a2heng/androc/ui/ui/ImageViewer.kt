@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Forward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -206,7 +206,7 @@ fun ZoomableImageDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onClose) {
-                    Symbol(MiuixIcons.Symbol.Close1, contentDescription = "关闭", tint = Color.White)
+                    Symbol(MiuixIcons.Symbol.Close, contentDescription = "关闭", tint = Color.White)
                 }
                 if (!title.isNullOrBlank()) {
                     Text(
@@ -450,7 +450,7 @@ fun ZoomableImagePagerDialog(
             ) {
                 IconButton(onClick = onClose) {
                     Symbol(
-                        MiuixIcons.Symbol.Close1,
+                        MiuixIcons.Symbol.Close,
                         contentDescription = "关闭",
                         tint = Color.White,
                     )

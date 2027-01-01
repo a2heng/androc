@@ -24,6 +24,21 @@ import java.nio.file.StandardCopyOption
  *
  * oc/apk 自带这一份，装完就能起本机 OpenCode；ui 不带，只能连远程。
  */
+
+/** 启动解压进度（仅 UI 展示，不参与业务逻辑）。 */
+object PrepareProgress {
+    @Volatile var stage: String = ""
+    @Volatile var files: Long = 0
+    @Volatile var bytes: Long = 0
+
+    fun start(s: String) { stage = s; files = 0; bytes = 0 }
+    fun tick(f: Long, b: Long) { files = f; bytes = b }
+    fun describe(): String {
+        val mb = bytes / (1024 * 1024)
+        return if (files > 0) "$stage（$files 个文件 / ${mb}MB）" else stage
+    }
+}
+
 internal object RuntimeAssets {
     private const val TAG = "OpenCodeRuntimeAssets"
     private val ASSETS = arrayOf("runtime/rootfs.tar.zst", "runtime/rootfs.tar.xz")
@@ -91,11 +106,12 @@ internal object RuntimeAssets {
         synchronized(LOCK) {
             if (marker.isFile) return
             try {
-                BufferedInputStream(ctx.assets.open(TOOLS_ASSET), 1 shl 16).use { raw ->
+                PrepareProgress.start("正在解压终端工具层…")
+                BufferedInputStream(ctx.assets.open(TOOLS_ASSET), 1 shl 18).use { raw ->
                     ZstdCompressorInputStream(raw).use { dec ->
                         TarArchiveInputStream(dec).use { tar ->
                             Log.i(TAG, "extracting oc tools: $TOOLS_ASSET")
-                            extract(tar, fs)
+                            extract(tar, fs) { f, b -> PrepareProgress.tick(f, b) }
                         }
                     }
                 }
@@ -129,10 +145,11 @@ internal object RuntimeAssets {
             val asset = bundledAsset(ctx) ?: throw IOException("no runtime asset")
             Log.i(TAG, "extracting runtime: $asset")
             try {
-                BufferedInputStream(ctx.assets.open(asset), 1 shl 16).use { raw ->
+                PrepareProgress.start("正在解压 OpenCode 运行时…")
+                BufferedInputStream(ctx.assets.open(asset), 1 shl 18).use { raw ->
                     val dec: InputStream =
                         if (asset.endsWith(".zst")) ZstdCompressorInputStream(raw) else XZInputStream(raw)
-                    dec.use { TarArchiveInputStream(it).use { tar -> extract(tar, root) } }
+                    dec.use { TarArchiveInputStream(it).use { tar -> extract(tar, root) { f, b -> PrepareProgress.tick(f, b) } } }
                 }
             } catch (e: Exception) {
                 // 不留下半个 rootfs，下一次启动可以重新解压。
@@ -147,17 +164,14 @@ internal object RuntimeAssets {
 
     @JvmStatic
     @Throws(IOException::class)
-    fun extract(tar: TarArchiveInputStream, dest: File) {
-        val destCanonical = dest.canonicalPath
-        val root = destCanonical + File.separator
+    fun extract(tar: TarArchiveInputStream, dest: File, onProgress: ((Long, Long) -> Unit)? = null) {
+        val buf = ByteArray(1 shl 18)
         var entry: TarArchiveEntry? = tar.nextEntry
+        var fileCount = 0L
+        var byteCount = 0L
         while (entry != null) {
             val e = entry!!
-            val out = File(dest, e.name)
-            val canonical = out.canonicalPath
-            if (canonical != destCanonical && !canonical.startsWith(root)) {
-                throw IOException("unsafe tar entry ${e.name}")
-            }
+            val out = File(dest, safeEntryName(e.name))
             when {
                 e.isDirectory -> {
                     if (!out.isDirectory && !out.mkdirs() && !out.isDirectory) {
@@ -166,11 +180,7 @@ internal object RuntimeAssets {
                 }
                 e.isLink -> {
                     // 硬链接：解压时直接链到目标；目标不可用时退化为复制。
-                    val target = File(dest, e.linkName)
-                    val targetCanonical = target.canonicalPath
-                    if (!targetCanonical.startsWith(root) && targetCanonical != destCanonical) {
-                        throw IOException("unsafe hardlink ${e.linkName}")
-                    }
+                    val target = File(dest, safeEntryName(e.linkName))
                     out.parentFile?.mkdirs()
                     Files.deleteIfExists(out.toPath())
                     try {
@@ -188,14 +198,16 @@ internal object RuntimeAssets {
                 else -> {
                     out.parentFile?.mkdirs()
                     Files.deleteIfExists(out.toPath())
-                    BufferedOutputStream(FileOutputStream(out), 1 shl 16).use { os ->
-                        val buf = ByteArray(1 shl 16)
+                    BufferedOutputStream(FileOutputStream(out), 1 shl 18).use { os ->
                         var n = tar.read(buf)
                         while (n > 0) {
                             os.write(buf, 0, n)
+                            byteCount += n
                             n = tar.read(buf)
                         }
                     }
+                    fileCount++
+                    if (onProgress != null && (fileCount and 31L) == 0L) onProgress(fileCount, byteCount)
                     val mode = e.mode
                     if ((mode and 0x49) != 0) { // 0111: 可执行
                         out.setExecutable(true, false)
@@ -207,6 +219,17 @@ internal object RuntimeAssets {
             }
             entry = tar.nextEntry
         }
+        onProgress?.invoke(fileCount, byteCount)
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun safeEntryName(name: String): String {
+        val parts = name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.isEmpty() || parts.any { it == ".." } || name.startsWith("/")) {
+            throw IOException("unsafe tar entry $name")
+        }
+        return parts.joinToString("/")
     }
 
     @JvmStatic

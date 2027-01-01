@@ -10,7 +10,8 @@
 #
 # 无线调试端口每次开关都会变：连不上时用
 #   nmap -Pn -p 30000-65000 --open -T4 192.168.0.101
-# 找到开着的 adb 端口，再 `adb connect ip:port`。
+# 无线调试端口每次开关会变：用无线调试页显示的端口或扫描设备局域网 IP 的监听端口，
+# 再 `adb connect <设备IP>:<端口>`；部分环境可设置 ADB_MDNS=0 规避 mDNS 启动问题。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -27,7 +28,13 @@ for arg in "$@"; do
   esac
 done
 
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+if [[ -f /opt/androc/env.sh ]]; then
+  export ADB_MDNS="${ADB_MDNS:-0}"
+fi
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  if [[ -d /opt/android-sdk ]]; then ANDROID_HOME=/opt/android-sdk; else ANDROID_HOME="$HOME/Android/Sdk"; fi
+fi
+export ANDROID_HOME
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 
 if [[ -z "$SERIAL" ]]; then
@@ -42,7 +49,7 @@ if [[ "$SERIAL" == *:* ]]; then
 fi
 
 if (( BUILD )); then
-  ./gradlew :app:assembleUiLocalRelease --console=plain
+  ./scripts/build-ui.sh
 fi
 
 APK=app/build/outputs/apk/ui/localRelease/app-ui-localRelease.apk

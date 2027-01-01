@@ -21,7 +21,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GeneratePdf
 import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Install
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import top.yukonga.miuix.kmp.icon.symbol.Ppt
@@ -45,7 +45,7 @@ private data class FileVisual(
 // 固定彩色板（不随主题色变化）：浅色/深色各一套，全部为有明确色相的彩色，不含灰/近黑白。
 private val VisualFolder = FileVisual(MiuixIcons.Symbol.Folder, Color(0xFFD97706), Color(0xFFFBBF24))
 private val VisualImage = FileVisual(MiuixIcons.Symbol.Image, Color(0xFF16A34A), Color(0xFF4ADE80))
-private val VisualAudio = FileVisual(MiuixIcons.Symbol.Music1, Color(0xFFDB2777), Color(0xFFF472B6))
+private val VisualAudio = FileVisual(MiuixIcons.Symbol.Music, Color(0xFFDB2777), Color(0xFFF472B6))
 private val VisualVideo = FileVisual(MiuixIcons.Symbol.Video, Color(0xFF7C3AED), Color(0xFFA78BFA))
 private val VisualMarkdown = FileVisual(MiuixIcons.Symbol.Book, Color(0xFF4F46E5), Color(0xFF818CF8))
 private val VisualPdf = FileVisual(MiuixIcons.Symbol.GeneratePdf, Color(0xFFDC2626), Color(0xFFF87171))

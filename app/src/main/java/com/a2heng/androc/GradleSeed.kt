@@ -55,11 +55,12 @@ internal object GradleSeed {
             // 旧版误把归档解到 ~/.gradle 里面，先清掉嵌套目录。
             RuntimeAssets.deleteTree(File(gradleHome, ".gradle"))
             Log.i(TAG, "extracting $ASSET -> $userHome")
+            PrepareProgress.start("正在准备 Gradle 依赖缓存…")
             BufferedInputStream(ctx.assets.open(ASSET), 1 shl 16).use { raw ->
                 ZstdCompressorInputStream(raw).use { dec ->
                     TarArchiveInputStream(dec).use { tar ->
                         // 归档路径是 .gradle/...，所以要解到用户 home，而不是 ~/.gradle。
-                        RuntimeAssets.extract(tar, userHome)
+                        RuntimeAssets.extract(tar, userHome) { f, b -> PrepareProgress.tick(f, b) }
                     }
                 }
             }

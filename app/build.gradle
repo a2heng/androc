@@ -183,10 +183,8 @@ android {
 
 dependencies {
     implementation project(':ui')
-    // El tema del cliente usa Theme.SplashScreen; sus attrs deben entrar en el APK.
-    implementation 'androidx.core:core-splashscreen:1.2.0'
+    // ui 以 api 暴露 core-splashscreen，这里不再重复声明。
     implementation 'androidx.appcompat:appcompat:1.8.0'
-    implementation 'androidx.lifecycle:lifecycle-process:2.11.1'
     implementation 'com.google.android.material:material:1.14.0'
     // Descompresion xz en Java: Android no trae el binario xz y el tar de
     // Toybox lo necesita para los .deb de Termux.

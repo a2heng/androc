@@ -116,10 +116,11 @@ internal object AndroidAssets {
             val asset = bundledAsset(ctx) ?: return null
             Log.i(TAG, "extracting built-in android pack: $asset")
             try {
+                PrepareProgress.start("正在解压 Android 工具链…")
                 BufferedInputStream(ctx.assets.open(asset), 1 shl 16).use { raw ->
                     val dec: InputStream =
                         if (asset.endsWith(".zst")) ZstdCompressorInputStream(raw) else XZInputStream(raw)
-                    dec.use { TarArchiveInputStream(it).use { tar -> extract(tar, dir) } }
+                    dec.use { TarArchiveInputStream(it).use { tar -> extract(tar, dir) { f, b -> PrepareProgress.tick(f, b) } } }
                 }
             } catch (e: Exception) {
                 deleteTree(dir)
@@ -160,6 +161,8 @@ internal object AndroidAssets {
     @JvmStatic
     fun ensureSkillsInstalled(ctx: Context, dir: File?) {
         val home = LocalRuntime.homeDir(ctx)
+        val stamp = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val markerName = ".assets-skills-$stamp"
         val configDirs = arrayOf(
             File(home, ".config/opencode"),
             File(home, ".config/opencode-android"),
@@ -170,6 +173,7 @@ internal object AndroidAssets {
             if (names != null && names.isNotEmpty()) {
                 for (config in configDirs) {
                     val dest = File(config, "skills")
+                    if (stamp > 0L && File(config, markerName).isFile) continue
                     for (name in names) {
                         try {
                             copyAssetTree(ctx, "skills/$name", File(dest, name))
@@ -177,6 +181,7 @@ internal object AndroidAssets {
                             Log.w(TAG, "copy asset skill failed: $name", e)
                         }
                     }
+                    runCatching { if (config.mkdirs() || config.isDirectory) File(config, markerName).createNewFile() }
                 }
                 return
             }
@@ -225,16 +230,12 @@ internal object AndroidAssets {
     }
 
     @Throws(IOException::class)
-    private fun extract(tar: TarArchiveInputStream, dest: File) {
-        val destCanonical = dest.canonicalPath
-        val root = destCanonical + File.separator
+    private fun extract(tar: TarArchiveInputStream, dest: File, onProgress: ((Long, Long) -> Unit)? = null) {
+        var fileCount = 0L
+        var byteCount = 0L
         while (true) {
             val e: TarArchiveEntry = tar.nextEntry ?: break
-            val out = File(dest, e.name)
-            val canonical = out.canonicalPath
-            if (canonical != destCanonical && !canonical.startsWith(root)) {
-                throw IOException("unsafe tar entry ${e.name}")
-            }
+            val out = File(dest, RuntimeAssets.safeEntryName(e.name))
             when {
                 e.isDirectory -> {
                     if (!out.isDirectory && !out.mkdirs() && !out.isDirectory) {
@@ -254,9 +255,12 @@ internal object AndroidAssets {
                         var n = tar.read(buf)
                         while (n > 0) {
                             os.write(buf, 0, n)
+                            byteCount += n
                             n = tar.read(buf)
                         }
                     }
+                    fileCount++
+                    if (onProgress != null && (fileCount and 31L) == 0L) onProgress(fileCount, byteCount)
                     val mode = e.mode
                     if ((mode and 0x49) != 0) { // 0111
                         out.setExecutable(true, false)
@@ -267,6 +271,7 @@ internal object AndroidAssets {
                 }
             }
         }
+        onProgress?.invoke(fileCount, byteCount)
     }
     @Throws(IOException::class)
     private fun copyTree(src: File, dest: File) {

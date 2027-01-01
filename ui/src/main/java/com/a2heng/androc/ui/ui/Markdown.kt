@@ -84,7 +84,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.Symbol
 
@@ -290,7 +290,12 @@ private fun splitBlocks(source: String): List<Block> {
 }
 
 private val inlinePattern = Regex(
-    "(`[^`\\n]+`)|(\\*\\*[^*\\n]+\\*\\*)|(~~[^~\\n]+~~)|(\\*[^*\\n]+\\*)|(!?\\[[^\\]\\n]*\\]\\([^)\\n]+\\))",
+    "(`[^`\\n]+`)|(\\*\\*[^*\\n]+\\*\\*)|(~~[^~\\n]+~~)|(\\*[^*\\n]+\\*)|(!?\\[[^\\]\\n]*\\]\\([^)\\n]+\\))|(https?://[^\\s<>()\\[\\]\\u3000-\\u303F\\uFF00-\\uFFEF]+)",
+)
+
+/** 裸 URL 末尾常跟 ASCII 标点；从链接中剥掉，剩下的仍按普通文本追加。 */
+private fun trimUrlTail(s: String): String = s.trimEnd(
+    '.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"',
 )
 
 private val HTTP_LINK_RE = Regex("""^https?://""", RegexOption.IGNORE_CASE)
@@ -377,6 +382,13 @@ private fun inline(
                 val label = token.substringAfter('[').substringBefore(']')
                 val href = token.substringAfter("](").substringBeforeLast(")")
                 appendLinked(label, href, linkStyle, onOpenPath)
+            }
+            token.startsWith("http://", ignoreCase = true) ||
+                token.startsWith("https://", ignoreCase = true) -> {
+                val trimmed = trimUrlTail(token)
+                val tail = token.substring(trimmed.length)
+                if (trimmed.isNotEmpty()) appendLinked(trimmed, trimmed, linkStyle, onOpenPath)
+                if (tail.isNotEmpty()) append(tail)
             }
             else -> append(token)
         }
@@ -901,7 +913,7 @@ private fun MarkdownMediaLinkCard(
     val name = path.substringAfterLast('/').substringAfterLast('\\').ifBlank { path }
     val ext = name.substringAfterLast('.', "").lowercase()
     val icon = when {
-        ext in OFFICIAL_AUDIO_EXTS -> MiuixIcons.Symbol.Music1
+        ext in OFFICIAL_AUDIO_EXTS -> MiuixIcons.Symbol.Music
         ext in OFFICIAL_VIDEO_EXTS -> MiuixIcons.Symbol.Video
         else -> MiuixIcons.Symbol.MiuixImageIcon
     }

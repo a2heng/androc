@@ -69,7 +69,7 @@ App 的 uid 会在启动时写入 `/etc/passwd` / `/etc/group`（用户名 `andr
 ## 网络
 
 - HTTP(S) 统一走 App 的 `LocalNetworkProxy`（`HTTP(S)_PROXY`），域名由 Android netd 解析；
-  `curl` / `git` / `pip` / `npm` / `webfetch` 访问任意域名可用。
+  `curl` / `git` / `pip` / `npm` 以及 OpenCode 的 `fetch`（旧名 `webfetch`，权限名仍为 `webfetch`）访问任意域名可用。
 - `/etc/hosts` 只固定 `opencode.ai` / `models.opencode.ai`，不影响其它域名。
 - 不要直接改 `/etc/resolv.conf`；它由 App 每次启动重写。
 

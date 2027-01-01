@@ -5,7 +5,8 @@
 #
 # 工具都在包里：/opt/android-sdk、/opt/gradle/gradle-9.9.1、
 # /usr/lib/jvm/java-21-openjdk。
-# The JVM needs the fixexec LD_PRELOAD shim; /opt/androc/env.sh exports it.
+# The JVM needs the fixexec LD_PRELOAD shim; source env.sh but also inject it
+# explicitly because some installed packs don't export LD_PRELOAD there.
 set -eu
 
 PROJECT="${1:-$PWD}"
@@ -16,6 +17,9 @@ TASK="${3:-}"
 
 if [ -f /opt/androc/env.sh ]; then
   . /opt/androc/env.sh
+fi
+if [ -z "${LD_PRELOAD:-}" ] && [ -f /usr/local/lib/fixexec.so ]; then
+  export LD_PRELOAD=/usr/local/lib/fixexec.so
 fi
 
 SDK="${ANDROID_HOME:-/opt/android-sdk}"

@@ -19,6 +19,7 @@ No GPL source code from `reference/` is copied into `app/` or `scripts/`.
 | Component | License | Notes |
 |---|---|---|
 | core-js 3.51.0 segment (`app/src/main/assets/oc-corejs.js`, generated) | MIT | https://github.com/zloirock/core-js — only the modules listed in `scripts/make-webview-shims.js`; regenerated with that script, header kept in the file |
+| `@w3c/webmcp-polyfill` 0.2.2 (`ui/src/main/assets/webmcp-polyfill.js`) | Apache-2.0 | https://github.com/w3c-oss/webmcp-polyfill / W3C WebMCP polyfill; license in `ui/src/main/assets/webmcp-polyfill.LICENSE` |
 
 ## Prebuilt binaries shipped in the APK
 

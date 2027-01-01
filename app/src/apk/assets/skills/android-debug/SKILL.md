@@ -5,11 +5,10 @@ description: 在这台手机上用 logcat、崩溃/ANR 分析、安装并启动�
 
 # Android Debug（设备上）
 
-一切都在手机上运行。直接正常跑 `adb` 即可：`auto` 会把整条命令
-放进 proot 执行，adb 二进制和它依赖的库在那里都可用。
-不需要额外包一层，也不需要给命令分类。
+一切都在手机上运行。adb 用包内的静态 aarch64 版本：`/opt/android-sdk/platform-tools/adb`。
 
-adb 用包内的静态 aarch64 版本：`/opt/android-sdk/platform-tools/adb`。
+- 若 adb server 在启动 mDNS 时崩溃或无法启动，可用 `export ADB_MDNS=0` 规避。
+- 无线调试连接优先用设备的局域网 IP（`ifconfig` 查看），不要依赖 `127.0.0.1`：本机可能有其他服务/代理占用端口。
 
 ## 适用场景
 
@@ -28,8 +27,9 @@ adb 用包内的静态 aarch64 版本：`/opt/android-sdk/platform-tools/adb`。
 3. 在手机上（在一个 shell 里）：
 
 ```sh
-adb pair 127.0.0.1:<pair-port> <6-digit-code>
-adb connect 127.0.0.1:<connect-port>
+adb pair <device-ip>:<pair-port> <6-digit-code>
+# 无线调试页面也会显示连接端口：
+adb connect <device-ip>:<connect-port>
 adb devices
 ```
 
@@ -42,7 +42,7 @@ ADB=/opt/android-sdk/platform-tools/adb; "$ADB" devices
 不需要任何 wrapper；整个 shell 已经在 proot 里。
 
 如果 `adb devices` 列出了设备，就继续。如果没有，请用户重做配对步骤；
-不要猜端口。
+不要猜端口。配对后仍显示 `offline` 时，先 `adb disconnect` 清掉旧连接再重连。
 
 ## 2. 安装并启动
 

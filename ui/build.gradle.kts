@@ -53,16 +53,17 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
+    implementation("androidx.webkit:webkit:1.18.0")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     // Miuix：整套 UI 组件库（Android 产物）。
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc08")
 
-    implementation("org.connectbot:termlib:0.4.0")
+    implementation("org.connectbot:termlib:0.6.0")
 
     // 图片缩放手势（双指缩放 / 双击 / 边界回弹）直接用 Telephoto，
     // 比自己写 TransformableState 手感好得多，图片和文件预览共用。

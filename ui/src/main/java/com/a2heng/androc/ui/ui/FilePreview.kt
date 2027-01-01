@@ -78,7 +78,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Error
 import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.symbol.Symbol
@@ -611,7 +611,7 @@ private fun PreviewErrorView(error: String, onRetry: () -> Unit, modifier: Modif
         verticalArrangement = Arrangement.Center,
     ) {
         Symbol(
-            MiuixIcons.Symbol.Error1,
+            MiuixIcons.Symbol.Error,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.error,
             modifier = Modifier.size(30.dp),

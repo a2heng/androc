@@ -26,7 +26,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.icon.symbol.Repair1
+import top.yukonga.miuix.kmp.icon.symbol.Repair
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +61,7 @@ fun toolIcon(name: String): top.yukonga.miuix.kmp.symbol.VariableSymbol = when (
     "task", "agent", "subagent" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Ai
     "question", "ask" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Info
     "todowrite", "todo", "todos" -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Ok
-    else -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Repair1
+    else -> top.yukonga.miuix.kmp.icon.MiuixIcons.Symbol.Repair
 }
 
 /** 把 data:image/...;base64,... 解码成 Bitmap，限制最大边避免 OOM。 */

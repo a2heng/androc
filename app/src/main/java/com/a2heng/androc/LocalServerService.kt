@@ -103,10 +103,28 @@ class LocalServerService : Service() {
         private const val CHANNEL = "local_runtime"
         private const val NID = 2201
 
+        @Volatile
+        private var pendingStart = false
+
+        /** @return true 表示系统已接受启动请求；后台被拒时记下，回前台再补。 */
         @JvmStatic
-        fun start(ctx: Context) {
+        fun start(ctx: Context): Boolean {
             val i = Intent(ctx, LocalServerService::class.java).setAction(ACTION_START)
-            ContextCompat.startForegroundService(ctx, i)
+            return try {
+                ContextCompat.startForegroundService(ctx, i)
+                pendingStart = false
+                true
+            } catch (t: Throwable) {
+                pendingStart = true
+                Log.w("OpenCodeLocal", "no se pudo iniciar el servicio en segundo plano: $t")
+                false
+            }
+        }
+
+        @JvmStatic
+        fun resumePending(ctx: Context) {
+            if (!pendingStart) return
+            if (!LocalRuntime.running()) start(ctx) else pendingStart = false
         }
 
         @JvmStatic
