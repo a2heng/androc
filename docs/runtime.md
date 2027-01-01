@@ -148,7 +148,7 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 已知限制：
 
 - 4 KB 页设备已验证；16 KB 页设备需要重新确认内置 ELF 对齐（CI 保留 `check-16kb.py` 静检）。
-- 当前 syscall-shim 沙箱实测（调试 API `/shell`）：Python/C/C++/CMake/Ninja/Make/Git/ssh/Node/npm/git-lfs/rg/fd/jq/yq/zip/tar/xz/zstd/rsync/openssl/curl/wget/adb/aapt2/apksigner 正常；`java`/`javac`/`jar`/`gradle -v` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`；Gradle 实际构建无法启动子 Java 守护进程（`Could not start .../java`），属于当前运行时环境限制。`/etc/passwd` 的 guest uid 条目由 `ensureGuestUser` 维护（已修复 Kotlin `split` 限制 bug 与 shim `readlinkat`/`getcwd` NUL 问题）。
+- 当前 syscall-shim 沙箱实测（调试 API `/shell`）：Python/C/C++/CMake/Ninja/Make/Git/ssh/Node/npm/git-lfs/rg/fd/jq/yq/zip/tar/xz/zstd/rsync/openssl/curl/wget/adb/aapt2/apksigner 正常；`java`/`javac`/`jar`/`gradle` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`，Android 构建使用 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 避开 seccomp 下 JDK spawn helper 崩溃（`android-build/scripts/build.sh` 自动设置），Gradle 构建可用；shim 在 aarch64 上也把 `accept(202)` 转成 `accept4(242)`，避免 musl accept/accept4(flags=0) 在 App seccomp 下返回 EPERM。`/etc/passwd` 的 guest uid 条目由 `ensureGuestUser` 维护。
 - Node/JS 脚本不要作为工具链必需依赖（改用 Python）；遇到上述已知限制不要反复重试或改系统文件。
 - Android 包首次安装耗时取决于网络与存储写入速度。
 - `/etc/resolv.conf` 优先当前网络 DNS，再追加 `223.5.5.5` / `119.29.29.29` 兜底

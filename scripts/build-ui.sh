@@ -16,6 +16,11 @@ export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 if [[ -f /usr/local/lib/fixexec.so && -z "${LD_PRELOAD:-}" ]]; then
   export LD_PRELOAD=/usr/local/lib/fixexec.so
 fi
+# Android seccomp 下 JDK posix_spawn helper 会崩；FORK 让 Gradle/Java 子进程稳定启动。
+case " ${JAVA_TOOL_OPTIONS:-} " in
+  *-Djdk.lang.Process.launchMechanism=*) ;;
+  *) export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djdk.lang.Process.launchMechanism=FORK" ;;
+esac
 
 GRADLE_MAIN=/opt/gradle/gradle-9.9.1/lib/gradle-gradle-cli-main-9.9.1.jar
 JAVA=/usr/lib/jvm/java-21-openjdk/bin/java
@@ -41,12 +46,13 @@ allprojects { p ->
 }
 EOF
   "$JAVA" \
+    -Djdk.lang.Process.launchMechanism=FORK \
     -Djava.io.tmpdir="$TMPDIR_BUILD" \
     -classpath "$GRADLE_MAIN" \
     org.gradle.launcher.GradleMain \
     --no-daemon --console=plain \
     -I "$INIT" \
-    -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$TMPDIR_BUILD" \
+    -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$TMPDIR_BUILD -Djdk.lang.Process.launchMechanism=FORK" \
     -Pandroid.suppressUnsupportedCompileSdk=37 \
     -Pandroid.aapt2FromMavenOverride="$AAPT2" \
     :app:assembleUiLocalRelease "$@"

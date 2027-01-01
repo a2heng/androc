@@ -53,7 +53,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Compress
 import top.yukonga.miuix.kmp.icon.symbol.Error
@@ -566,7 +566,7 @@ internal fun ReasoningDetailCard(
     live: Boolean,
     onClose: () -> Unit,
     title: String = "思考",
-    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol = MiuixIcons.Symbol.Ai,
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol = MiuixIcons.Symbol.MemoryFunction,
     detail: String = "expanded",
     rate: Double? = null,
     /** 正文可能是 Markdown（上下文压缩摘要等）：无论当前显示档位都按 Markdown 渲染。 */
@@ -854,7 +854,7 @@ internal fun cardIcon(title: String): top.yukonga.miuix.kmp.symbol.VariableSymbo
     title.startsWith("上下文压缩") -> MiuixIcons.Symbol.Compress
     title == "错误" -> MiuixIcons.Symbol.Error
     title == "状态" -> MiuixIcons.Symbol.Refresh
-    title == "思考" -> MiuixIcons.Symbol.Ai
+    title == "思考" -> MiuixIcons.Symbol.MemoryFunction
     else -> MiuixIcons.Symbol.Info
 }
 

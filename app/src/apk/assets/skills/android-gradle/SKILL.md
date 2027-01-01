@@ -9,18 +9,18 @@ description: Fix on-device Android Gradle builds: AGP/Gradle, SDK, memory, daemo
 
 | 组件 | 版本 |
 |---|---|
-| Gradle | 9.9.0 |
+| Gradle | 9.9.1 |
 | AGP | 9.5.1（本应用）；项目可用 8.13 或 9.x |
 | compileSdk | 36 |
 | build-tools | 36.0.0（静态 aarch64 二进制） |
 | JDK | 21（Alpine musl） |
 | Java 源码/目标版本 | 17 |
 
-构建技能直接启动包内 `GradleMain`，不依赖项目的 `gradlew`。
+构建技能直接启动包内 `GradleMain`，不依赖项目的 `gradlew`。脚本会注入 `LD_PRELOAD=/usr/local/lib/fixexec.so` 和 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK`（Android seccomp 下 JDK spawn helper 会崩；aarch64 旧 `accept(202)` 也由当前 shim 转 `accept4(242)`）。不要绕过 `build.sh` 手拼 JVM 参数。
 
 ## 兼容性
 
-- AGP 9.5.x 需要 Gradle 9.x 和 JDK 17+；本内置包使用 Gradle 9.9.0 可正常构建。
+- AGP 9.5.x 需要 Gradle 9.x 和 JDK 17+；本内置包使用 Gradle 9.9.1 可正常构建。
 - AGP 9.x 可能需要 Gradle 9.x 和更新的 build-tools；不要假定它一定可用。
 - 如果项目通过 wrapper 固定了较旧的 Gradle，设置
   `OC_USE_WRAPPER=1` 并确保对应发行版可用，或把项目升级到 AGP 9.5.1。
@@ -49,6 +49,8 @@ org.gradle.offline=true
 | duplicate `kotlin-stdlib` classes | 强制统一 stdlib 版本（1.8+ 已合并 jdk7/jdk8） |
 | `Unsupported class file major version` | JDK 与 AGP/Kotlin 版本不匹配（太新或太旧） |
 | `SDK location not found` | 缺 `local.properties` 或 `ANDROID_HOME` |
+| `Failed to exec spawn helper` / `Could not start .../java` | 缺少 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 或 `LD_PRELOAD=/usr/local/lib/fixexec.so`；用 `build.sh` |
+| `Could not accept remote connection: Operation not permitted` | 旧版 shim 未把 aarch64 `accept(202)` 转 `accept4(242)`；升级运行时或 build 时临时用 raw-syscall 包装 |
 
 ## 调试构建
 

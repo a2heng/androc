@@ -44,9 +44,8 @@ androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
 ## 不写测试也能做的 UI 检查
 
 - 启动：`adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1`
-- 截图：`adb exec-out screencap -p > /tmp/screen.png`
-- 崩溃/ANR：`android-debug/scripts/crash.sh <pkg>`
-- UI 层级：`adb shell uiautomator dump /sdcard/window.xml`，然后把它拉出来
+- 崩溃/ANR：`bash <skill-dir>/crash.sh <pkg>`（见 `android-debug`）
+- 界面检查：不要用 `adb screencap`（会截到用户正在操作的内容）；debug 构建用本机调试 API `/view`、`/state`、`/sessions`（见 `phone-lab.sh`）
 
 ## 规则
 

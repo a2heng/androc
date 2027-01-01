@@ -589,7 +589,7 @@ private fun GitDiffPopup(
             .fillMaxWidth()
             .widthIn(max = 720.dp),
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.padding(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
                     Symbol(
@@ -739,21 +739,21 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+            .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
             .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
     ) {
         if (diff.more) {
             Text(
                 "内容较多，已截断部分显示",
                 style = MiuixTheme.textStyles.footnote2,
                 color = metaFg,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
         // 概览：几个修改块、加减多少行
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -775,13 +775,13 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.hunk.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                     DiffKind.Collapsed -> Text(
                         "⋯ 省略 ${line.collapsed} 行未修改",
                         style = MiuixTheme.textStyles.footnote2,
                         color = metaFg.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                     else -> {
                         val (fg, bg) = when (line.kind) {
@@ -794,9 +794,8 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                             Modifier.fillMaxWidth().background(bg),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            // 旧/新行号：固定列宽，数字右对齐
-                            DiffNo(line.oldNo, fg)
-                            DiffNo(line.newNo, fg)
+                            // 只保留一列行号：新增/上下文用新行号，删除用旧行号。
+                            DiffNo(line.newNo ?: line.oldNo, fg)
                             Text(
                                 when (line.kind) {
                                     DiffKind.Add -> "+"
@@ -807,7 +806,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                                 fontSize = AndrocTextSize.Detail,
                                 lineHeight = AndrocTextSize.DetailLineHeight,
                                 color = fg,
-                                modifier = Modifier.width(12.dp),
+                                modifier = Modifier.width(10.dp),
                             )
                             Text(
                                 line.text.ifEmpty { " " },
@@ -818,7 +817,7 @@ private fun GitDiffPanel(diff: VcsDiffFile) {
                                 softWrap = true,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(end = 8.dp, top = 0.5.dp, bottom = 0.5.dp),
+                                    .padding(end = 2.dp, top = 0.5.dp, bottom = 0.5.dp),
                             )
                         }
                     }
@@ -838,7 +837,7 @@ private fun DiffNo(no: Int?, tint: Color) {
         color = tint.copy(alpha = 0.6f),
         textAlign = TextAlign.End,
         maxLines = 1,
-        modifier = Modifier.width(34.dp).padding(end = 4.dp),
+        modifier = Modifier.width(28.dp).padding(end = 3.dp),
     )
 }
 

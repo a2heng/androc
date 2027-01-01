@@ -3521,12 +3521,14 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
     //   ★只在 x86_64 编译：aarch64 的通用 ABI 没有 epoll_create/eventfd/
     //   inotify_init/signalfd 这些老号（只有 *1/*2 版本），写进去连宏都没有、
     //   直接编译失败。真机 arm64 因此一直是好的。
-#if defined(ANDROC_SHIM_ARCH_X86_64)
+    // aarch64 也要做：musl 的 accept() 仍会发老号 SYS_accept(202)，
+    // 而 Android App 的 seccomp 只放行 accept4(242)，老号直接 EPERM。
     if (nr == SYS_accept) {
         r[0] = (unsigned long long)raw6(SYS_accept4, (long)r[0], (long)r[1],
                                         (long)r[2], 0, 0, 0);
         return;
     }
+#if defined(ANDROC_SHIM_ARCH_X86_64)
     if (nr == SYS_epoll_create) {
         long ep_size = (long)(int)r[0];
         if (ep_size <= 0) { r[0] = (unsigned long long)(long)-EINVAL; return; }
@@ -5382,6 +5384,11 @@ static void install_filter(void) {
         //      inotify_init(253)→inotify_init1(294)、signalfd(282)→signalfd4(289)。
         //  这些号的「等价翻译」逐条写在 handler 里，每条都附实测证据。
 #if defined(ANDROC_SHIM_ARCH_AARCH64)
+        // musl 的 accept()/accept4(flags=0) 会在 aarch64 发老号 accept(202)；
+        // Android App seccomp 只放行 accept4(242)。这里先单独 TRAP 202 交给 handler 改写。
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, (unsigned)offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_accept, 0, 1),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_TRAP),
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, (unsigned)offsetof(struct seccomp_data, arch)),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, AUDIT_ARCH_AARCH64, 1, 0),
         BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_KILL_PROCESS),

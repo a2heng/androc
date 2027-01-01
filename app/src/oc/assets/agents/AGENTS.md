@@ -13,7 +13,7 @@
 - 网络：移动数据/Wi-Fi，`curl`/`git`/`npm` 可用；没有桌面浏览器。
 - apk 版额外有：JDK 21、Android SDK 36、Gradle 9.9、adb、aapt2、android-* skills、离线 Maven 缓存；用 `command -v java/adb/gradle` 确认。
 - MCP：只有用户配置了 server 才有；不要假设存在。
-- 工具实测（syscall-shim）：`python3`、`node`/`npm`、`git`/`git-lfs`、`ssh`、`gcc`/`g++`/`cmake`/`ninja`/`make`、`rg`/`fd`/`jq`/`yq`、`zip`/`tar`/`xz`/`zstd`、`adb`/`aapt2`、`df` 可用；`java`/`javac`/`jar`/`gradle -v` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`。Gradle 实际构建/守护进程在本机 syscall-shim 环境仍会失败（无法启动子 java），遇到时不要反复换 JDK 或重试，先报告环境限制。
+- 工具实测（syscall-shim）：`python3`、`node`/`npm`、`git`/`git-lfs`、`ssh`、`gcc`/`g++`/`cmake`/`ninja`/`make`、`rg`/`fd`/`jq`/`yq`、`zip`/`tar`/`xz`/`zstd`、`adb`/`aapt2`、`df` 可用；`java`/`javac`/`jar`/`gradle` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`，Android 构建还通过 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 避开 seccomp 下 JDK spawn helper 崩溃；`android-build/scripts/build.sh` 已自动设置，实际 Gradle 构建可用。
 - 查看界面：不要用 adb 截屏（会截到用户正在操作的内容）。debug 构建可用本机调试 API /view、/screenshot、/state、/sessions、/shell；localRelease/正式版没有调试接口。
 - 图标：可用 `scripts/render-miuix-icons.py` 生成 H5/SVG 预览，不要凭名字猜 Miuix 图标。
 

@@ -35,8 +35,8 @@ OC 版把 Alpine 3.24（musl）+ syscall-shim（`libsyscall_shim.so`，seccomp-B
 
 实测（syscall-shim 调试环境，通过调试 API `/shell`）：
 - 可用：`python3`（含 ssl/sqlite3/pip/subprocess）、`node`（`node -e`/`npm -v` 正常）、`gcc`/`g++`/`make`/`cmake`/`ninja`、`git`（含 `git-lfs`）、`ssh`、`rg`、`fd`、`jq`、`yq`、`fzf`、`bat`、`shellcheck`、`zip`/`unzip`/`tar`/`xz`/`zstd`/`rsync`、`openssl`、`curl`/`wget`、`adb`、`aapt`/`aapt2`、`apksigner`/`zipalign`、`df`、`htop`、`tmux`、`lsof`、`file`、`less`、`top`（自定义）。
-- Java：`java`/`javac`/`jar` 必须带 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`/opt/androc/env.sh` 不导出它；调试 API `/shell` 会自动注入）。去掉后报 `Failed to mark memory page as executable`。
-- Gradle：`gradle -v` 带 `LD_PRELOAD` 可用；**实际构建/守护进程仍失败**（`A problem occurred starting process 'Gradle build daemon'` / `Could not start '.../java'`，fork/exec 限制）。不要反复换 JDK/重试；需要真机构建时先确认环境支持，否则只做 `javac`/`java` 级验证。
+- Java：`java`/`javac`/`jar` 必须带 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`/opt/androc/env.sh` 不导出它；`android-build` 的 `build.sh` 会自动注入）。去掉后报 `Failed to mark memory page as executable`。
+- Gradle：带 `LD_PRELOAD` + `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 可用（`build.sh` 已内置）；`--no-daemon` 仍会 fork 一个单次 Gradle/Kotlin 子 JVM，FORK 机制避免 Android seccomp 下 `jspawnhelper` 崩溃。Gradle 构建本身可用，不要再按旧文档直接判定环境不支持。
 - BusyBox applet：`tree`、`whois`、`traceroute` 可用基本调用，但不支持 `--version`，`tree` 不支持 `-L`/`-d` 等选项；用 `find`/`fd` 替代高级遍历。
 - 旧排查里的 `node/npm`、`git-lfs`、`ssh` 失败已随 syscall-shim 的 `readlinkat`/`getcwd` NUL 修复消失；`node/npm`、`git-lfs` 现可直接用。`/tmp/opencode` 下的临时 JS 引擎/Node21 绕过不属于仓库能力，不要依赖。
 

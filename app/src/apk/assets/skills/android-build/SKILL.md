@@ -13,9 +13,10 @@ description: Build, sign, and locate Android APKs on-device with Gradle, JDK 21,
 bash ~/.config/opencode-android/skills/android-build/scripts/build.sh <项目目录> debug
 ```
 
-脚本会设置 `JAVA_HOME`、`ANDROID_HOME`、`PATH`、`LD_PRELOAD`，强制
-`buildToolsVersion 36.0.0` 和包内 `aapt2`，然后用包内 Gradle 直接启动
-GradleMain；项目不需要 `gradlew`。
+脚本会设置 `JAVA_HOME`、`ANDROID_HOME`、`PATH`、`LD_PRELOAD` 与
+`JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK`（避免 Android seccomp 下
+JDK spawn helper 崩溃），强制 `buildToolsVersion 36.0.0` 和包内 `aapt2`，然后用包内
+Gradle 直接启动 GradleMain；项目不需要 `gradlew`。
 
 产物位置随 flavor/buildType 不同，例如 `app/build/outputs/apk/<flavor>/<buildType>/app-<flavor>-<buildType>.apk`，不要固定找 `app-debug.apk`。
 构建 Androc 自己默认用 `localRelease`（release 压缩 + debug 身份），需要调试 API 时才打 `debug`；JVM 必须带 `LD_PRELOAD=/usr/local/lib/fixexec.so`。
@@ -66,7 +67,8 @@ bash <skill-dir>/scripts/clean-caches.sh --all      # 再清依赖缓存
 | `Failed to find Build Tools revision 36.0.0` | 确认 build-tools 目录里有 `source.properties` |
 | `Installed Build Tools ... corrupted` | 确认 `core-lambda-stubs.jar` 存在 |
 | `Failed to mark memory page as executable` | 确认 `LD_PRELOAD=/usr/local/lib/fixexec.so`（`env.sh` 不导出它，用 build.sh 或手动 export） |
-| `Could not start .../java` / `A problem occurred starting process Gradle build daemon` | 当前 syscall-shim 调试运行时不能 fork/exec 子 Java 进程（环境层限制）；`javac`/`java` 单文件可带 `LD_PRELOAD` 运行，但不要换 JDK、改 `org.gradle.java.home` 或反复重试 Gradle 构建 |
+| `Failed to exec spawn helper` / `Could not start .../java` | 缺少 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 或 `LD_PRELOAD=/usr/local/lib/fixexec.so`；用 `build.sh` 会自动设置，不要手拼 Gradle 命令 |
+| `Could not accept remote connection: Operation not permitted` | 旧版 shim 未把 aarch64 `accept(202)` 转成 `accept4(242)`；升级到包含该修复的运行时 |
 | `SDK location not found` | 脚本会写 `local.properties`；删掉项目里旧的 `sdk.dir` |
 | `AAPT2 Daemon startup failed` | 用脚本的 `-Pandroid.aapt2FromMavenOverride`，不要手拼 Gradle 命令 |
 | Gradle 被系统杀掉 | 降低 `-Xmx`、关掉其它重负载应用后重试 |

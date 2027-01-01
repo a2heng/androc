@@ -21,6 +21,11 @@ fi
 if [ -z "${LD_PRELOAD:-}" ] && [ -f /usr/local/lib/fixexec.so ]; then
   export LD_PRELOAD=/usr/local/lib/fixexec.so
 fi
+# Android app seccomp 下 JDK 的 posix_spawn helper 会崩；FORK 让 Gradle/Kotlin/Java 子进程稳定启动。
+case " ${JAVA_TOOL_OPTIONS:-} " in
+  *-Djdk.lang.Process.launchMechanism=*) ;;
+  *) export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djdk.lang.Process.launchMechanism=FORK" ;;
+esac
 
 SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BT_VERSION="36.0.0"
@@ -97,12 +102,13 @@ BUILD_LOG="$HOME/.cache/androc-build.log"
 mkdir -p "$HOME/.cache" 2>/dev/null || true
 set +e
 "$JAVA_HOME/bin/java" \
+  -Djdk.lang.Process.launchMechanism=FORK \
   -Djava.io.tmpdir="$GRADLE_TMP" \
   -classpath "$GRADLE_MAIN" \
   org.gradle.launcher.GradleMain \
   --no-daemon --console=plain $OFFLINE \
   -I "$INIT" \
-  -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$GRADLE_TMP" \
+  -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$GRADLE_TMP -Djdk.lang.Process.launchMechanism=FORK" \
   -Pandroid.suppressUnsupportedCompileSdk=37 \
   -Pandroid.aapt2FromMavenOverride="$AAPT2" \
   "$TASK" 2>&1 | tee "$BUILD_LOG"

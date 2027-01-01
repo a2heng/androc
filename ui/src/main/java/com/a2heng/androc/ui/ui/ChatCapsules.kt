@@ -522,30 +522,32 @@ private fun MosaicPartChip(
                     },
             )
         }
-        // 图标和右上角命中率独立悬浮，不再和图标挤在同一行，窄卡片也不会把百分比截断。
-        Box(
+        // 图标和命中率作为一组在卡片顶部水平居中；窄卡片也不会把百分比截断。
+        Row(
             Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 4.dp, top = 3.dp)
-                .size(16.dp),
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 3.dp, end = 3.dp, top = 3.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
-        }
-        if (rateTint != null && rate != null) {
-            Text(
-                rateLabel(rate),
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = rateTint,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Visible,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 4.dp, top = 3.dp)
-                    .wrapContentWidth(Alignment.End, unbounded = true),
-            )
+            Box(Modifier.size(16.dp)) {
+                Symbol(icon, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = accent)
+            }
+            if (rateTint != null && rate != null) {
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    rateLabel(rate),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = rateTint,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true),
+                )
+            }
         }
         Column(
             Modifier
