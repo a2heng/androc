@@ -1,34 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <path android:pathData="M0,0h108v108h-108z">
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="18"
-                android:startY="18"
-                android:endX="90"
-                android:endY="90"
-                android:startColor="#0A0A0B"
-                android:centerColor="#17171A"
-                android:endColor="#242428" />
-        </aapt:attr>
-    </path>
-
-    <path android:pathData="M54,48.2m-36,0a36,36 0 1,0 72,0a36,36 0 1,0 -72,0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="54"
-                android:centerY="48.2"
-                android:gradientRadius="36"
-                android:startColor="#1AFFFFFF"
-                android:endColor="#00FFFFFF" />
+            <gradient android:type="linear" android:startX="54" android:startY="0"
+                android:endX="54" android:endY="108">
+                <item android:color="@color/ic_launcher_screen_top" android:offset="0.0000" />
+                <item android:color="#3D5370" android:offset="0.1667" />
+                <item android:color="#2B3B50" android:offset="0.2267" />
+                <item android:color="#1A2534" android:offset="0.2817" />
+                <item android:color="#0F151E" android:offset="0.3417" />
+                <item android:color="#090B0F" android:offset="0.4067" />
+                <item android:color="#07080B" android:offset="0.8333" />
+                <item android:color="@color/ic_launcher_screen_bottom" android:offset="1.0000" />
+            </gradient>
         </aapt:attr>
     </path>
 </vector>
