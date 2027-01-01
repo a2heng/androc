@@ -28,6 +28,7 @@ No GPL source code from `reference/` is copied into `app/` or `scripts/`.
 | opencode (`libopencode2_bin.so`) | MIT | https://github.com/anomalyco/opencode |
 | musl libc loader (`libld_musl.so`) | MIT | https://musl.libc.org/ |
 | proot (`libproot.so`, `libproot_loader.so`) | GPL-2.0 | https://github.com/termux/proot |
+| linux syscall shim (`libsyscall_shim.so`, `third_party/linux-syscall-shim/`) | MIT | https://github.com/Soodok/Deepseek-Harness-Local-Android (adapted source `third_party/linux-syscall-shim/syscall_shim.c`) |
 | talloc (`libtalloc.so`) | LGPL-3.0 (or later) | https://talloc.samba.org/ |
 | ripgrep (`librg.so`) | MIT / Unlicense | https://github.com/BurntSushi/ripgrep |
 | libc++ (`libc++_shared.so`) | Apache-2.0 with LLVM exception | https://libcxx.llvm.org/ |

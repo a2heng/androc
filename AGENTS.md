@@ -82,7 +82,7 @@
     章节。CI 会把整个文件当作 Release 正文。
 12. **提交信息：ASCII 头之后全部用中文。** 格式 `type(scope): 中文摘要`，正文中文。
     `type` 只用：`feat`、`fix`、`perf`、`refactor`、`docs`、`test`、`build`、
-    `ci`、`chore`、`revert`。`scope` 只用：`ui`、`app`、`server`、`proot`、
+    `ci`、`chore`、`revert`。`scope` 只用：`ui`、`app`、`server`、`shim`、
     `toolbox`、`plugin`、`skill`、`model`、`conn`、`chat`、`fs`、`build`、
     `release`（可省略）。
 13. **临时调试接口只允许 debug 构建，release 必须没有监听。** 开发期可以用 App 内的
@@ -97,3 +97,4 @@
       `MobileFrontendActivity` 的 `DebugApi.start`、`AppModel` 的 `DebugState.attach`、
       `scripts/oc-debug.sh` 以及 `docs/development.md` 的调试 API 段落。
     - 这类接口是临时脚手架，不是产品功能；不要为了调试把用户内容接口带进 release。
+14. **命名直白，路径即提示词：** 文件名、目录、脚本、二进制、类和环境变量都要一眼说明用途，禁止黑话、缩写、来源代号（例如 `ikernel`、`dsh_alpine`）；路径和内容要互相印证。改动组件行为时同步修改路径、内容和文档/skills，保持双保险一致。

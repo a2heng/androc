@@ -1,0 +1,7 @@
+#ifndef _LINUX_AUDIT_H
+#define _LINUX_AUDIT_H
+#define __AUDIT_ARCH_64BIT 0x80000000
+#define __AUDIT_ARCH_LE    0x40000000
+#define AUDIT_ARCH_AARCH64 (0xc00000b7)
+#define AUDIT_ARCH_X86_64  (0xc000003e)
+#endif

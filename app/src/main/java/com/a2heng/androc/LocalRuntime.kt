@@ -237,23 +237,8 @@ object LocalRuntime {
         return null
     }
 
-    /** 唯一 runtime（proot）需要的二进制。 */
     @JvmStatic
-    fun prootAvailable(ctx: Context): Boolean {
-        val nd = File(ctx.applicationInfo.nativeLibraryDir)
-        return File(nd, "libopencode2_bin.so").isFile &&
-            File(nd, "libld_musl.so").isFile &&
-            File(nd, "libstdcxx.so").isFile &&
-            File(nd, "libgcc_s.so").isFile &&
-            File(nd, "libproot.so").isFile &&
-            File(nd, "libproot_loader.so").isFile &&
-            File(nd, "libtalloc.so").isFile &&
-            File(nd, "libandroid-shmem.so").isFile
-    }
-
-    /** 兼容旧调用：只有 proot 一种 runtime。 */
-    @JvmStatic
-    fun available(ctx: Context): Boolean = prootAvailable(ctx)
+    fun available(ctx: Context): Boolean = runtimeAvailable(ctx)
 
     private fun readAll(c: HttpURLConnection): String {
         c.inputStream.use { input: InputStream ->
@@ -334,39 +319,86 @@ object LocalRuntime {
             cleanManagedGit(app)
             pruneTransientCaches(app)
             pruneGeneratedRootfs(app)
-            // 项目根目录必须一直存在，proot 模式下也一样：
-            // 会话选择器把它当作规范化的 "/"。
             workspaceDir(app)
-            // 只有一条路：全部跑在 android 插件的 musl rootfs 里。
-            // 没有 Termux/bionic，也没有兜底。
-            if (!prootAvailable(app)) throw IOException("faltan binarios del runtime proot")
+            if (!runtimeAvailable(app)) throw IOException("faltan binarios del runtime syscall-shim")
             if (MuslRootfs.dir(app) == null) throw IOException("Android 插件（musl rootfs）未安装")
-            val ok = startProot(app, port)
-            if (ok) Log.i(TAG, "runtime proot iniciado en 127.0.0.1:$port")
+            val ok = startSyscallShim(app, port) || startProotFallback(app, port)
+            if (ok) Log.i(TAG, "runtime iniciado en 127.0.0.1:$port")
             return ok
         }
     }
 
+    private fun runtimeAvailable(ctx: Context): Boolean = SyscallShimRuntime.available(ctx)
+
+    // Temporary migration fallback: if syscall-shim cannot start under the app-domain
+    // seccomp policy, keep the old proot runtime until it is removed.
     @Throws(IOException::class)
-    private fun startProot(app: Context, port: Int): Boolean {
+    private fun startProotFallback(app: Context, port: Int): Boolean {
+        val nd = File(app.applicationInfo.nativeLibraryDir)
+        if (!File(nd, "libproot.so").isFile || !File(nd, "libproot_loader.so").isFile) return false
+        val rootfs = MuslRootfs.dir(app) ?: return false
+        val home = homeDir(app)
+        val tmp = File(app.cacheDir, "tmp")
+        val prootTmp = File(tmp, "proot")
+        val etc = File(home, ".oc-etc")
+        mkdirs(tmp); mkdirs(prootTmp); mkdirs(etc)
+        val env = buildEnv(app, home, nd)
+        env["TMPDIR"] = tmp.absolutePath
+        env["LD_LIBRARY_PATH"] = nd.absolutePath + ":/opt/androc/lib"
+        env["PROOT_LOADER"] = File(nd, "libproot_loader.so").absolutePath
+        env["PROOT_TMP_DIR"] = prootTmp.absolutePath
+        env["OC_ENGINE"] = "proot"
+        env["OPENCODE_RUNTIME"] = "proot"
+        val script = StringBuilder()
+        for ((k, v) in env) script.append("export ").append(k).append('=').append(shq(v)).append("; ")
+        script.append("exec \"\$@\"")
+        val cmd = ArrayList<String>()
+        cmd.add("/system/bin/sh")
+        cmd.add("-c")
+        cmd.add(script.toString())
+        cmd.add("opencode")
+        cmd.add(File(nd, "libproot.so").absolutePath)
+        cmd.add("--kill-on-exit")
+        cmd.add("-r")
+        cmd.add(rootfs.absolutePath)
+        fun bind(h: String, g: String) { cmd.add("-b"); cmd.add("$h:$g") }
+        File(rootfs.absolutePath + home.absolutePath).mkdirs()
+        File(rootfs.absolutePath + "/opt/androc/lib").mkdirs()
+        bind(home.absolutePath, home.absolutePath)
+        bind(nd.absolutePath, "/opt/androc/lib")
+        bind("/dev", "/dev"); bind("/proc", "/proc"); bind("/sys", "/sys"); bind("/system", "/system")
+        val hosts = File(etc, "hosts")
+        if (hosts.isFile) bind(hosts.absolutePath, "/etc/hosts")
+        val resolv = File(etc, "resolv.conf")
+        if (resolv.isFile) bind(resolv.absolutePath, "/etc/resolv.conf")
+        cmd.add("-w"); cmd.add(home.absolutePath)
+        cmd.add("/opt/androc/lib/libopencode2_bin.so")
+        cmd.add("serve"); cmd.add("--hostname"); cmd.add("127.0.0.1"); cmd.add("--port"); cmd.add(port.toString())
+        val pb = ProcessBuilder(cmd)
+        pb.directory(home)
+        pb.redirectErrorStream(true)
+        pb.environment().clear()
+        pb.environment().putAll(env)
+        spawn(pb, File(nd, "libopencode2_bin.so").absolutePath)
+        Log.w(TAG, "proot fallback started")
+        return true
+    }
+
+    private fun shq(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    @Throws(IOException::class)
+    private fun startSyscallShim(app: Context, port: Int): Boolean {
+        if (!SyscallShimRuntime.available(app)) throw IOException("syscall shim no disponible")
         val nd = File(app.applicationInfo.nativeLibraryDir)
         val home = homeDir(app)
         val config = File(home, ".config/opencode")
-        val tmp = File(app.cacheDir, "tmp")
-        val prootTmp = File(tmp, "proot")
-        val lib = File(home, "lib")
         val etc = File(home, ".oc-etc")
         mkdirs(home)
         mkdirs(config)
-        mkdirs(tmp)
-        mkdirs(prootTmp)
-        mkdirs(lib)
         mkdirs(etc)
         writeConfig(config)
         writeGitConfig(home)
         installTools(app, config)
-        // 服务端也跑在 proot 里。agent 的 shell 必须是前缀里的 bash；
-        // 没有 oc-shell，也不再按命令分摊。
         val nativeConfigDir = File(home, ".config/opencode-android")
         mkdirs(nativeConfigDir)
         installSkills(app, nativeConfigDir)
@@ -381,33 +413,50 @@ object LocalRuntime {
         if (bin == null) bin = File(nd, "libopencode2_bin.so")
         val rootfs = MuslRootfs.dir(app) ?: throw IOException("Android 插件（musl rootfs）未安装")
         prepareExtendedRootfs(app, rootfs, home)
-        val proot = File(nd, "libproot.so")
-        val loader = File(nd, "libproot_loader.so")
 
-        val env = buildEnv(app, home, tmp, etc, lib, nd, loader, prootTmp)
+        val env = buildEnv(app, home, nd)
         env["PWD"] = home.absolutePath
         env["SHELL"] = agentShell
-        env["OC_ENGINE"] = "proot"
         env["OPENCODE_CONFIG_DIR"] = nativeConfigDir.absolutePath
-        val cmd = prootCmd(app, home, tmp, etc, rootfs, nd, bin, proot, env, home.absolutePath)
-        cmd.add(muslBinPath(nd, bin))
-        cmd.add("serve")
-        cmd.add("--hostname")
-        cmd.add("127.0.0.1")
-        cmd.add("--port")
-        cmd.add(port.toString())
 
+        val guestBin = muslBinPath(nd, bin)
+        val guestArgs = listOf(guestBin, "serve", "--hostname", "127.0.0.1", "--port", port.toString())
+        val cmd = SyscallShimRuntime.command(app, rootfs, home, nd, bin, env, guestArgs)
+            ?: throw IOException("no se pudo construir el comando syscall-shim")
         val pb = ProcessBuilder(cmd)
         pb.directory(home)
         pb.redirectErrorStream(true)
         pb.environment().clear()
         pb.environment().putAll(env)
-        spawn(pb, bin.absolutePath)
-        return true
+        val p = spawn(pb, bin.absolutePath)
+        // Wait until the local server accepts connections; if the loader exits
+        // or never binds, report failure instead of leaving the UI offline.
+        val deadline = System.currentTimeMillis() + 12_000
+        while (System.currentTimeMillis() < deadline) {
+            if (!p.isAlive) {
+                Log.w(TAG, "syscall shim runtime exited rc=${p.exitValue()}")
+                break
+            }
+            try {
+                java.net.Socket("127.0.0.1", port).use { return true }
+            } catch (_: Exception) {
+            }
+            Thread.sleep(200)
+        }
+        Log.w(TAG, "syscall shim runtime did not listen on 127.0.0.1:$port")
+        runCatching { p.destroy() }
+        runCatching { if (!p.waitFor(1, TimeUnit.SECONDS)) p.destroyForcibly() }
+        synchronized(LOCK) {
+            if (process === p) {
+                process = null
+                activeBinPath = null
+            }
+        }
+        return false
     }
 
     /**
-     * 给内嵌前端的终端用：proot + prefix/bin/script（真 PTY + bash）。
+     * 给内嵌前端的终端用：syscall-shim + /usr/bin/script（真 PTY + bash）。
      * 这样 Androc 的终端不依赖 opencode 的 PTY（bun-pty 在 Android 上是坏的）。
      *
      * 如果 toolbox 比 util-linux 旧，会先从自己的 APK 里解出这个包再启动；
@@ -418,54 +467,31 @@ object LocalRuntime {
     @Throws(IOException::class)
     fun localShell(ctx: Context): Process {
         val app = ctx.applicationContext
-        if (!prootAvailable(app)) throw IOException("runtime proot no disponible")
+        if (!runtimeAvailable(app)) throw IOException("no hay runtime disponible")
         val rootfs = MuslRootfs.dir(app)
             ?: throw IOException("Android 插件（musl rootfs）未安装")
         val nd = File(app.applicationInfo.nativeLibraryDir)
         val home = homeDir(app)
         prepareExtendedRootfs(app, rootfs, home)
-        val tmp = File(app.cacheDir, "tmp")
         val etc = File(home, ".oc-etc")
-        val lib = File(home, "lib")
-        val prootTmp = File(tmp, "proot")
         mkdirs(home)
-        mkdirs(tmp)
         mkdirs(etc)
-        mkdirs(lib)
-        mkdirs(prootTmp)
         prepareNetworkOverrides(app, home, etc)
-        val proot = File(nd, "libproot.so")
-        val loader = File(nd, "libproot_loader.so")
-        val env = buildEnv(app, home, tmp, etc, lib, nd, loader, prootTmp)
+        val env = buildEnv(app, home, nd)
         env["SHELL"] = "/bin/bash"
         env["COLORTERM"] = "truecolor"
-        val cmd = prootCmd(
-            app, home, tmp, etc, rootfs, nd,
-            File(nd, "libopencode2_bin.so"), proot, env, home.absolutePath,
-        )
-        // 用 script 分配真 PTY，bash 才能正确处理提示符、行编辑和折行。
+        val inner = ". /opt/androc/env.sh 2>/dev/null; " +
+            "PATH=\$(printf \"%s\" \"\$PATH\" | awk -v RS=: '!seen[\$0]++' | paste -sd:); " +
+            "export PATH; exec /bin/bash -i"
         val script = File(rootfs, "usr/bin/script")
-        if (script.isFile) {
-            cmd.add(script.absolutePath)
-            cmd.add("-q")
-            cmd.add("-f")
-            cmd.add("-c")
-            // 打开终端就把统一环境带进来：不用再手输 source。
-            cmd.add(
-                ". /opt/androc/env.sh 2>/dev/null; " +
-                    "PATH=\$(printf \"%s\" \"\$PATH\" | awk -v RS=: '!seen[\$0]++' | paste -sd:); " +
-                    "export PATH; exec /bin/bash -i",
-            )
-            cmd.add("/dev/null")
+        val guestArgs = if (script.isFile) {
+            listOf("/usr/bin/script", "-q", "-f", "-c", inner, "/dev/null")
         } else {
-            cmd.add("/bin/sh")
-            cmd.add("-c")
-            cmd.add(
-                ". /opt/androc/env.sh 2>/dev/null; " +
-                    "PATH=\$(printf \"%s\" \"\$PATH\" | awk -v RS=: '!seen[\$0]++' | paste -sd:); " +
-                    "export PATH; exec /bin/bash -i",
-            )
+            listOf("/bin/sh", "-c", inner)
         }
+        val cmd = SyscallShimRuntime.command(
+            app, rootfs, home, nd, File(nd, "libopencode2_bin.so"), env, guestArgs,
+        ) ?: throw IOException("no se pudo construir el comando syscall-shim")
         return startShell(cmd, home, env)
     }
 
@@ -480,7 +506,7 @@ object LocalRuntime {
     }
 
     /**
-     * 在 agent 所在的同一个沙箱（proot）里执行命令并返回输出。
+     * 在 agent 所在的同一个 rootfs（syscall-shim）里执行命令并返回输出。
      * 工具服务用它检查环境，也给 "pkg" shim 用。
      */
     @JvmStatic
@@ -493,34 +519,23 @@ object LocalRuntime {
         try {
             val app = ctx.applicationContext
             val nd = File(app.applicationInfo.nativeLibraryDir)
-            if (!prootAvailable(app)) return "no hay runtime proot"
+            if (!runtimeAvailable(app)) return "no hay runtime"
             val rootfs = MuslRootfs.dir(app) ?: return "Android 插件（musl rootfs）未安装"
             val home = homeDir(app)
             prepareExtendedRootfs(app, rootfs, home)
-            val tmp = File(app.cacheDir, "tmp")
-            val prootTmp = File(tmp, "proot")
-            val lib = File(home, "lib")
             val etc = File(home, ".oc-etc")
             mkdirs(home)
-            mkdirs(tmp)
-            mkdirs(prootTmp)
-            mkdirs(lib)
             mkdirs(etc)
             prepareNetworkOverrides(app, home, etc)
-            val proot = File(nd, "libproot.so")
-            val loader = File(nd, "libproot_loader.so")
-            val env = buildEnv(app, home, tmp, etc, lib, nd, loader, prootTmp)
+            val env = buildEnv(app, home, nd)
             env["PWD"] = home.absolutePath
-            val cmd = prootCmd(
-                app, home, tmp, etc, rootfs, nd,
-                File(nd, "libopencode2_bin.so"), proot, env, home.absolutePath,
-            )
-            cmd.add("/bin/sh")
-            cmd.add("-c")
-            cmd.add(
+            val shellCmd =
                 "if [ -f /usr/local/lib/fixexec.so ] && [ -d /system ]; then " +
-                    "export LD_PRELOAD=/usr/local/lib/fixexec.so; fi; " + command,
-            )
+                    "export LD_PRELOAD=/usr/local/lib/fixexec.so; fi; " + command
+            val cmd = SyscallShimRuntime.command(
+                app, rootfs, home, nd, File(nd, "libopencode2_bin.so"), env,
+                listOf("/bin/sh", "-c", shellCmd),
+            ) ?: return "no se pudo construir el comando syscall-shim"
             val pb = ProcessBuilder(cmd)
             pb.directory(home)
             pb.redirectErrorStream(true)
@@ -577,20 +592,10 @@ object LocalRuntime {
     }
 
     @Throws(IOException::class)
-    private fun buildEnv(
-        app: Context,
-        home: File,
-        tmp: File,
-        etc: File,
-        lib: File,
-        nd: File,
-        loader: File,
-        prootTmp: File,
-    ): MutableMap<String, String> {
+    private fun buildEnv(app: Context, home: File, nd: File): MutableMap<String, String> {
         val env = LinkedHashMap<String, String>()
-        // proot 里的 musl DNS 不可靠：HTTP(S) 统一交给 LocalNetworkProxy，
-        // 由 App 进程用 Android netd 解析域名。模型域名虽然被 hosts 钉死，
-        // 但 fetch（原 webfetch）/ curl / git 访问任意域名时没有这层就会解析失败。
+        // Guest musl DNS 不可靠：HTTP(S) 统一交给 LocalNetworkProxy，
+        // 由 App 进程用 Android netd 解析域名。
         val proxy = "http://127.0.0.1:" + LocalNetworkProxy.start()
         env["HTTP_PROXY"] = proxy
         env["HTTPS_PROXY"] = proxy
@@ -601,7 +606,7 @@ object LocalRuntime {
         env["NO_PROXY"] = "127.0.0.1,localhost,::1"
         env["no_proxy"] = "127.0.0.1,localhost,::1"
         env["HOME"] = home.absolutePath
-        env["TMPDIR"] = tmp.absolutePath
+        env["TMPDIR"] = "/tmp"
         env["XDG_CONFIG_HOME"] = File(home, ".config").absolutePath
         env["XDG_DATA_HOME"] = File(home, ".local/share").absolutePath
         env["XDG_CACHE_HOME"] = File(home, ".cache").absolutePath
@@ -619,6 +624,7 @@ object LocalRuntime {
         } else {
             toolsPath + ":" + basePath
         }
+        env["ANDROC_EXEC_ID"] = "androc"
         env["SHELL"] = "/bin/bash"
         env["LANG"] = "C.UTF-8"
         env["LC_ALL"] = "C.UTF-8"
@@ -637,79 +643,17 @@ object LocalRuntime {
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
         // 旧内核（如 Kirin 960 / 4.9）上 fff 文件索引库初始化会死锁，导致本机 OpenCode 永远启动中。
         env["OPENCODE_DISABLE_FFF"] = "1"
-        env["OPENCODE_RUNTIME"] = "proot"
-        env["OC_ENGINE"] = "proot"
+        env["OPENCODE_RUNTIME"] = "syscall-shim"
+        env["OC_ENGINE"] = "syscall-shim"
         env["OPENCODE_NATIVE_LIB_DIR"] = "/opt/androc/lib"
         env["OPENCODE_SERVER_PASSWORD"] = serverPassword(app)
         env["OPENCODE_SERVER_USERNAME"] = "opencode"
         env["OPENCODE_PASSWORD"] = serverPassword(app)
-        // proot 本身跑在宿主上，需要 native lib 目录里的 libtalloc/libstdc++；
-        // guest 也需要 /opt/androc/lib。
-        env["LD_LIBRARY_PATH"] = nd.absolutePath + ":/opt/androc/lib"
-        // LD_PRELOAD=fixexec.so 只给 guest 的 JVM；设在宿主上会弄坏 proot/sh，
-        // 因为 /usr/local/lib/fixexec.so 在 rootfs 里面。
-        env["PROOT_LOADER"] = loader.absolutePath
-        env["PROOT_TMP_DIR"] = prootTmp.absolutePath
         mkdirs(File(home, ".local/share"))
         mkdirs(File(home, ".cache"))
         mkdirs(File(home, ".local/state"))
         mkdirs(File(home, ".run"))
         return env
-    }
-
-    @Throws(IOException::class)
-    private fun prootCmd(
-        app: Context,
-        home: File,
-        tmp: File,
-        etc: File,
-        rootfs: File,
-        nd: File,
-        bin: File,
-        proot: File,
-        env: Map<String, String>,
-        sandboxCwd: String?,
-    ): MutableList<String> {
-        val script = StringBuilder()
-        for ((k, v) in env) {
-            script.append("export ").append(k).append('=')
-                .append(quote(v)).append("; ")
-        }
-        script.append("exec \"\$@\"")
-        val cmd = ArrayList<String>()
-        cmd.add("/system/bin/sh")
-        cmd.add("-c")
-        cmd.add(script.toString())
-        cmd.add("opencode")
-        cmd.add(proot.absolutePath)
-        cmd.add("--kill-on-exit")
-        cmd.add("-r")
-        cmd.add(rootfs.absolutePath)
-        // proot 要求 guest 端的 bind 目标存在；在 rootfs 里建好 App home 路径，
-        // 绝对路径才能保持一致。
-        File(rootfs.absolutePath + home.absolutePath).mkdirs()
-        File(rootfs.absolutePath + "/opt/androc/lib").mkdirs()
-        File(rootfs.absolutePath + "/opt/androc/bin").mkdirs()
-        bindPath(cmd, home.absolutePath, home.absolutePath)
-        bindPath(cmd, nd.absolutePath, "/opt/androc/lib")
-        val binDir = bin.parentFile
-        if (binDir != null && binDir != nd) {
-            bindPath(cmd, binDir.absolutePath, "/opt/androc/bin")
-        }
-        bindPath(cmd, "/dev", "/dev")
-        bindPath(cmd, "/proc", "/proc")
-        bindPath(cmd, "/sys", "/sys")
-        bindPath(cmd, "/system", "/system")
-        bindPath(cmd, File(etc, "hosts").absolutePath, "/etc/hosts")
-        bindPath(cmd, File(etc, "resolv.conf").absolutePath, "/etc/resolv.conf")
-        cmd.add("-w")
-        cmd.add(sandboxCwd ?: home.absolutePath)
-        return cmd
-    }
-
-    private fun bindPath(cmd: MutableList<String>, host: String, guest: String) {
-        cmd.add("-b")
-        cmd.add("$host:$guest")
     }
 
     private fun muslBinPath(nd: File, bin: File): String {
@@ -1248,5 +1192,4 @@ object LocalRuntime {
         }
     }
 
-    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
