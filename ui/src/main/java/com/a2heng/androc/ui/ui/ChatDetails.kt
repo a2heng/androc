@@ -335,7 +335,7 @@ internal fun DetailCardDeck(
                 key = { page -> deck.getOrNull(page)?.key ?: page },
             ) { page ->
                 val card = deck.getOrNull(page) ?: return@HorizontalPager
-                // 整卡跟手翻页 + 相邻页轻微缩放的层叠效果；停稳后当前页 alpha=1，文字保持清晰。
+                // 整卡跟手翻页 + 相邻页轻微缩放的层叠效果（不做透明度淡化，文字始终清晰）。
                 // 在 graphicsLayer 里读 pager 状态：拖动时只更新图层，不重组卡片正文。
                 Box(
                     Modifier
@@ -347,7 +347,6 @@ internal fun DetailCardDeck(
                             val scale = lerp(0.92f, 1f, 1f - pageFraction)
                             scaleX = scale
                             scaleY = scale
-                            alpha = lerp(0.60f, 1f, 1f - pageFraction)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
