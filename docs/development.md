@@ -16,8 +16,8 @@ Gradle 属性：
 
 | 属性 | 默认 | 说明 |
 |---|---|---|
-| `-PandrocVersionName` | `app/build.gradle` 中的默认值（当前 `1.0.1-androc`） | 版本名；发版由 tag 推导 |
-| `-PandrocVersionCode` | `app/build.gradle` 中的默认值（当前 `10001`） | 版本号；本地默认步进 0.0.1 |
+| `-PandrocVersionName` | `app/build.gradle` 中的默认值（当前 `1.0.2-androc`） | 版本名；发版由 tag 推导 |
+| `-PandrocVersionCode` | `app/build.gradle` 中的默认值（当前 `10002`） | 版本号；本地默认步进 0.0.1 |
 | `-PandrocUiSuffix` | `.ui` | ui flavor applicationId 后缀 |
 | `-PandrocApkSuffix` | `.apk` | apk flavor applicationId 后缀 |
 | `-PandrocRequireSigning=1` | 关闭 | 没有签名材料时失败 |
@@ -259,7 +259,7 @@ scripts/vm-test.sh oc                 # 内置运行时在 x86_64 上跑不起�
    `python3 scripts/check-opencode-latest.py --strict`（本地网络失败可核对 GitHub Releases；
    发版 CI 会严格校验）。
 2. 本地默认版本号步进 **0.0.1**：改 `app/build.gradle` 的默认 `androcVersionCode` +1、
-   `androcVersionName` 更新小版本（当前 `1.0.1` / `10001`）。
+   `androcVersionName` 更新小版本（当前 `1.0.2` / `10002`）。
 3. 用中文重写 `RELEASE_NOTES.md`（只保留当前版本，CI 把它当 Release 正文），并同步文档里的版本号。
 4. 打 tag 并推送：`git tag -a vX.Y.Z -m "Androc X.Y.Z"` → `git push origin vX.Y.Z`，
    触发 `.github/workflows/release.yml` 按 tag 生成图标版本、下载固定 toolpacks、构建签名 APK、
