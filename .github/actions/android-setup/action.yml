@@ -12,5 +12,8 @@ runs:
     - name: Install SDK platforms
       shell: bash
       run: |
+        # composite action 的 bash 默认带 -o pipefail；sdkmanager 退出时 yes 收到
+        # SIGPIPE 会让整个管道返回非 0，这里只以 sdkmanager 的退出码为准。
+        set +o pipefail
         yes | sdkmanager "platforms;android-34" "platforms;android-36" "platforms;android-37.0" "build-tools;34.0.0" "build-tools;36.0.0" > /dev/null
     - uses: gradle/actions/setup-gradle@v6
