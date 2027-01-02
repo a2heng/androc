@@ -130,8 +130,31 @@ private val ruleRe = Regex("^\\s*(---+|\\*\\*\\*+|___+)\\s*$")
 /** 整行只有一张图（允许 alt 为空、允许 title）。 */
 private val imageLineRe = Regex("""^\s*!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)\s*$""")
 
-private fun splitRow(line: String): List<String> =
-    line.trim().trim('|').split('|').map { it.trim() }
+private fun splitRow(line: String): List<String> {
+    val s = line.trim()
+    val cells = mutableListOf<String>()
+    val cur = StringBuilder()
+    var i = 0
+    while (i < s.length) {
+        val ch = s[i]
+        if (ch == '\\' && i + 1 < s.length && s[i + 1] == '|') {
+            cur.append('|')
+            i += 2
+            continue
+        }
+        if (ch == '|') {
+            cells += cur.toString().trim()
+            cur.clear()
+        } else {
+            cur.append(ch)
+        }
+        i++
+    }
+    cells += cur.toString().trim()
+    if (cells.isNotEmpty() && cells.first().isEmpty() && s.startsWith("|")) cells.removeAt(0)
+    if (cells.isNotEmpty() && cells.last().isEmpty() && s.endsWith("|")) cells.removeAt(cells.lastIndex)
+    return cells
+}
 
 private fun isTableSeparator(line: String): Boolean {
     val t = line.trim()
@@ -250,11 +273,227 @@ private fun parseLines(text: String): List<Line> {
     return out
 }
 
+private val htmlEntityRe = Regex("&(#\\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
+
+private fun decodeHtmlEntities(text: String): String = htmlEntityRe.replace(text) { m ->
+    val e = m.groupValues[1]
+    val named = when (e.lowercase()) {
+        "amp" -> "&"
+        "lt" -> "<"
+        "gt" -> ">"
+        "quot" -> "\""
+        "apos" -> "'"
+        "nbsp" -> "\u00A0"
+        "ndash" -> "–"
+        "mdash" -> "—"
+        "hellip" -> "…"
+        "copy" -> "©"
+        "reg" -> "®"
+        "trade" -> "™"
+        "times" -> "×"
+        "divide" -> "÷"
+        "middot" -> "·"
+        "laquo" -> "«"
+        "raquo" -> "»"
+        "lsquo" -> "‘"
+        "rsquo" -> "’"
+        "ldquo" -> "“"
+        "rdquo" -> "”"
+        "bull" -> "•"
+        "deg" -> "°"
+        "plusmn" -> "±"
+        "sup2" -> "²"
+        "sup3" -> "³"
+        "frac12" -> "½"
+        "larr" -> "←"
+        "rarr" -> "→"
+        "uarr" -> "↑"
+        "darr" -> "↓"
+        "harr" -> "↔"
+        "check" -> "✓"
+        "cross" -> "✕"
+        else -> null
+    }
+    if (named != null) return@replace named
+    val code = when {
+        e.startsWith("#x", ignoreCase = true) -> e.drop(2).toIntOrNull(16)
+        e.startsWith("#") -> e.drop(1).toIntOrNull()
+        else -> null
+    }
+    if (code != null && code in 0..0x10FFFF && !(code in 0xD800..0xDFFF)) {
+        Character.toChars(code).concatToString()
+    } else {
+        m.value
+    }
+}
+
+private fun htmlAttr(attrs: String, name: String): String? {
+    val re = Regex(
+        "(?i)(?:^|\\s)" + Regex.escape(name) +
+            "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'=<>`]+))",
+    )
+    val m = re.find(attrs) ?: return null
+    return m.groups[1]?.value ?: m.groups[2]?.value ?: m.groups[3]?.value
+}
+
+private fun stripHtmlTagsKeepText(s: String): String = Regex("(?is)<[^>]+>").replace(s, "")
+
+private fun htmlTableToMarkdown(inner: String): String {
+    val rowRe = Regex("(?is)<tr\\b[^>]*>(.*?)</tr>")
+    val cellRe = Regex("(?is)<t[hd]\\b[^>]*>(.*?)</t[hd]>")
+    val rows = rowRe.findAll(inner).map { rm ->
+        cellRe.findAll(rm.groupValues[1]).map { cm ->
+            Regex("(?is)<br\\s*/?>").replace(cm.groupValues[1], " ")
+                .replace(Regex("(?is)<[^>]+>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .replace("|", "\\|")
+        }.toList()
+    }.filter { it.isNotEmpty() }.toList()
+    if (rows.isEmpty()) {
+        return "\n" + stripHtmlTagsKeepText(inner).trim() + "\n"
+    }
+    val cols = rows.maxOf { it.size }.coerceAtLeast(1)
+    fun row(cells: List<String>): String =
+        "| " + (0 until cols).joinToString(" | ") { cells.getOrElse(it) { "" } } + " |"
+    return buildString {
+        append('\n')
+        append(row(rows.first()))
+        append('\n')
+        append("| ").append((0 until cols).joinToString(" | ") { "---" }).append(" |\n")
+        rows.drop(1).forEach { append(row(it)).append('\n') }
+    }
+}
+
+/**
+ * 把模型输出里常见的 HTML 片段转成 Markdown 可渲染的文本。
+ * 保护已有的围栏代码块和行内代码，`<details>` 去壳保留内容，表格转成竖线表格，
+ * 链接/图片/标题/列表/换行/常见实体都做转换；不认识的标签只去掉标签保留文字。
+ */
+private fun normalizeHtmlBlock(block: String): String {
+    val held = mutableListOf<String>()
+    fun hold(s: String): String {
+        held += s
+        return "\uE000${held.size - 1}\uE001"
+    }
+    var s = block
+    s = Regex("(?s)<!--.*?-->").replace(s, "")
+    s = Regex("(?is)<(script|style)\\b[^>]*>.*?</\\1>").replace(s, "")
+    s = Regex("(?is)<pre\\b[^>]*>(.*?)</pre>").replace(s) { m ->
+        var code = m.groupValues[1]
+        code = Regex("(?is)</?(?:code|tt)\\b[^>]*>").replace(code, "")
+        code = Regex("(?is)<br\\s*/?>").replace(code, "\n")
+        code = Regex("(?s)<[^>]+>").replace(code, "")
+        code = decodeHtmlEntities(code).trim('\n')
+        val fence = if (code.contains("```")) "~~~" else "```"
+        hold("$fence\n$code\n$fence")
+    }
+    // 原始 Markdown 行内代码里出现 <...> 不能被当 HTML 改写
+    s = Regex("`[^`\\n]+`").replace(s) { hold(it.value) }
+    s = Regex("(?is)<table\\b[^>]*>(.*?)</table>").replace(s) { m ->
+        htmlTableToMarkdown(m.groupValues[1])
+    }
+    s = Regex("(?is)<summary\\b[^>]*>(.*?)</summary>").replace(s) { m ->
+        val t = stripHtmlTagsKeepText(m.groupValues[1]).trim()
+        if (t.isEmpty()) "\n" else "\n\n**$t**\n\n"
+    }
+    s = Regex("(?i)</?(?:details|div|section|article|center|font|body|html)\\b[^>]*>").replace(s, "\n")
+    s = Regex("(?is)<a\\b([^>]*)>(.*?)</a>").replace(s) { m ->
+        val href = htmlAttr(m.groupValues[1], "href")?.trim().orEmpty()
+        val label = stripHtmlTagsKeepText(m.groupValues[2]).trim()
+        if (href.isEmpty()) label else "[" + label.ifEmpty { href } + "](" + href + ")"
+    }
+    s = Regex("(?is)<img\\b([^>]*?)/?>").replace(s) { m ->
+        val src = htmlAttr(m.groupValues[1], "src")?.trim().orEmpty()
+        val alt = htmlAttr(m.groupValues[1], "alt")?.trim().orEmpty()
+        if (src.isEmpty()) "" else "![$alt]($src)"
+    }
+    s = Regex("(?is)<h([1-6])\\b[^>]*>(.*?)</h\\1>").replace(s) { m ->
+        val level = m.groupValues[1].toInt()
+        "\n" + "#".repeat(level) + " " + stripHtmlTagsKeepText(m.groupValues[2]).trim() + "\n"
+    }
+    s = Regex("(?i)<li\\b[^>]*>").replace(s, "\n- ")
+    s = Regex("(?i)</li>").replace(s, "\n")
+    s = Regex("(?i)</?(?:ul|ol)\\b[^>]*>").replace(s, "\n")
+    s = Regex("(?i)<hr\\s*/?>").replace(s, "\n---\n")
+    s = Regex("(?i)<br\\s*/?>").replace(s, "\n")
+    s = Regex("(?i)</p>").replace(s, "\n")
+    s = Regex("(?i)<p\\b[^>]*>").replace(s, "")
+    s = Regex("(?is)<(?:code|kbd)\\b[^>]*>(.*?)</(?:code|kbd)>").replace(s) { m ->
+        val inner = decodeHtmlEntities(stripHtmlTagsKeepText(m.groupValues[1])).trim().replace("`", "'")
+        if (inner.isEmpty()) "" else hold("`$inner`")
+    }
+    s = Regex("(?is)<(strong|b)\\b[^>]*>(.*?)</\\1>").replace(s) { "**" + it.groupValues[2] + "**" }
+    s = Regex("(?is)<(em|i)\\b[^>]*>(.*?)</\\1>").replace(s) { "*" + it.groupValues[2] + "*" }
+    s = Regex("(?is)<(del|s|strike)\\b[^>]*>(.*?)</\\1>").replace(s) { "~~" + it.groupValues[2] + "~~" }
+    s = Regex("(?is)<ins\\b[^>]*>(.*?)</ins>").replace(s) { "<u>" + stripHtmlTagsKeepText(it.groupValues[1]).trim() + "</u>" }
+    s = Regex("(?is)<u\\b[^>]*>(.*?)</u>").replace(s) { "<u>" + stripHtmlTagsKeepText(it.groupValues[1]).trim() + "</u>" }
+    s = Regex("(?is)<[^>]+>").replace(s) { m ->
+        val t = m.value.lowercase()
+        if (t == "<u>" || t == "</u>") m.value else ""
+    }
+    s = decodeHtmlEntities(s)
+    var pass = 0
+    while (pass < 4) {
+        var changed = false
+        s = Regex("\uE000(\\d+)\uE001").replace(s) { m ->
+            val idx = m.groupValues[1].toIntOrNull()
+            val v = idx?.let { held.getOrNull(it) }
+            if (v != null) {
+                changed = true
+                v
+            } else {
+                m.value
+            }
+        }
+        if (!changed) break
+        pass++
+    }
+    return s
+}
+
+internal fun normalizeMarkdownHtml(text: String): String {
+    val out = StringBuilder()
+    val plain = StringBuilder()
+    fun flushPlain() {
+        if (plain.isNotEmpty()) {
+            out.append(normalizeHtmlBlock(plain.toString()))
+            plain.clear()
+        }
+    }
+    var fenceChar = '\u0000'
+    var fenceLen = 0
+    for (line in text.split('\n')) {
+        val lead = line.trimStart()
+        val ch = lead.firstOrNull()
+        val run = if (ch == '`' || ch == '~') lead.takeWhile { it == ch }.length else 0
+        if (fenceLen == 0) {
+            if (run >= 3) {
+                flushPlain()
+                fenceChar = ch!!
+                fenceLen = run
+                out.append(line).append('\n')
+            } else {
+                plain.append(line).append('\n')
+            }
+        } else {
+            out.append(line).append('\n')
+            if (ch == fenceChar && run >= fenceLen && lead.drop(run).isBlank()) {
+                fenceLen = 0
+            }
+        }
+    }
+    flushPlain()
+    return out.toString().trimEnd('\n')
+}
+
 private fun splitBlocks(source: String): List<Block> {
     val blocks = mutableListOf<Block>()
     val buffer = StringBuilder()
     var code: StringBuilder? = null
     var lang = ""
+    var fenceChar = '\u0000'
+    var fenceLen = 0
 
     fun flushText() {
         val t = buffer.toString().trim('\n')
@@ -263,23 +502,27 @@ private fun splitBlocks(source: String): List<Block> {
     }
 
     for (line in source.split('\n')) {
-        val fence = line.trimStart()
-        if (fence.startsWith("```")) {
-            if (code == null) {
+        val lead = line.trimStart()
+        val ch = lead.firstOrNull()
+        val run = if (ch == '`' || ch == '~') lead.takeWhile { it == ch }.length else 0
+        if (code == null) {
+            if (run >= 3) {
                 flushText()
                 code = StringBuilder()
-                lang = fence.removePrefix("```").trim()
+                fenceChar = ch!!
+                fenceLen = run
+                lang = lead.drop(run).trim()
             } else {
-                blocks += Block.Code(lang, code.toString().trimEnd('\n'))
-                code = null
-                lang = ""
+                buffer.append(line).append('\n')
             }
-            continue
-        }
-        if (code != null) {
-            code.append(line).append('\n')
+        } else if (ch == fenceChar && run >= fenceLen && lead.drop(run).isBlank()) {
+            blocks += Block.Code(lang, code.toString().trimEnd('\n'))
+            code = null
+            lang = ""
+            fenceChar = '\u0000'
+            fenceLen = 0
         } else {
-            buffer.append(line).append('\n')
+            code.append(line).append('\n')
         }
     }
     if (code != null) {
@@ -292,7 +535,7 @@ private fun splitBlocks(source: String): List<Block> {
 }
 
 private val inlinePattern = Regex(
-    "(`[^`\\n]+`)|(\\*\\*[^*\\n]+\\*\\*)|(~~[^~\\n]+~~)|(\\*[^*\\n]+\\*)|(!?\\[[^\\]\\n]*\\]\\([^)\\n]+\\))|(https?://[^\\s<>()\\[\\]\\u3000-\\u303F\\uFF00-\\uFFEF]+)",
+    "(`[^`\\n]+`)|(\\*\\*[^*\\n]+\\*\\*)|(~~[^~\\n]+~~)|(\\*[^*\\n]+\\*)|(!?\\[[^\\]\\n]*\\]\\([^)\\n]+\\))|(<u>[^<\\n]+</u>)|(https?://[^\\s<>()\\[\\]\\u3000-\\u303F\\uFF00-\\uFFEF]+)",
 )
 
 /** 裸 URL 末尾常跟 ASCII 标点；从链接中剥掉，剩下的仍按普通文本追加。 */
@@ -384,6 +627,14 @@ private fun inline(
                 val label = token.substringAfter('[').substringBefore(']')
                 val href = token.substringAfter("](").substringBeforeLast(")")
                 appendLinked(label, href, linkStyle, onOpenPath)
+            }
+            token.startsWith("<u>") && token.endsWith("</u>") -> {
+                withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                    appendPlainWithMediaPaths(
+                        token.substring(3, token.length - 4),
+                        linkStyle, onOpenPath, verifiedInline,
+                    )
+                }
             }
             token.startsWith("http://", ignoreCase = true) ||
                 token.startsWith("https://", ignoreCase = true) -> {
@@ -995,9 +1246,9 @@ private fun MarkdownTextContent(
     compact: Boolean = false,
     onOpenPath: ((String) -> Unit)? = null,
 ) {
-    val blocks = remember(text) { splitBlocks(text) }
+    val blocks = remember(text) { splitBlocks(normalizeMarkdownHtml(text)) }
     val codeColor = MiuixTheme.colorScheme.primary
-    val linkColor = MiuixTheme.colorScheme.secondary
+    val linkColor = MiuixTheme.colorScheme.primary
     val mono = MiuixTheme.colorScheme.onSurface
 
     Column(modifier.fillMaxWidth()) {
