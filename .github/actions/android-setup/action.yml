@@ -1,0 +1,16 @@
+name: Android build setup
+description: JDK 17, Android SDK platforms/build-tools and Gradle cache
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+        cache: gradle
+    - uses: android-actions/setup-android@v4
+    - name: Install SDK platforms
+      shell: bash
+      run: |
+        yes | sdkmanager "platforms;android-34" "platforms;android-36" "platforms;android-37.0" "build-tools;34.0.0" "build-tools;36.0.0" > /dev/null
+    - uses: gradle/actions/setup-gradle@v6

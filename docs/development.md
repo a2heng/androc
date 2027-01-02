@@ -268,7 +268,7 @@ scripts/vm-test.sh oc                 # 内置运行时在 x86_64 上跑不起�
 
 `opencode.version` 由 `Tool Packs (arm64)` workflow 按计划检查上游并自动更新；
 工具链/包输入变化也会自动重建并回写 `toolpacks.version/sha256`，不需要手工复制校验和。
-CI 调试 APK 使用 artifact 覆盖模式只保留最新一份（1 天）。
+CI 只在 PR/手动触发时构建 `assembleUiDebug` 并上传 UI 调试 APK artifact（覆盖模式只保留最新一份，1 天）；push main 不再重复跑重型三 flavor 构建，完整三 flavor 签名包由 tag 触发的 Release workflow 构建。
 
 ### 已知缺口
 

@@ -1,14 +1,15 @@
 name: CI
 
+# 只在 PR 和手动触发时做快速 UI 编译检查；push main 不再重复跑重型三 flavor 构建。
+# 完整签名 APK、16 KB 检查和三 flavor 验证由 tag 触发的 Release workflow 负责。
+
 on:
-  push:
+  pull_request:
     branches: [main]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
       - "reference/**"
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,57 +22,31 @@ concurrency:
 
 jobs:
   build:
-    name: assembleDebug
+    name: assembleUiDebug
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
+      - uses: ./.github/actions/android-setup
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install SDK platforms
-        run: |
-          yes | sdkmanager "platforms;android-34" "platforms;android-36" "platforms;android-37.0" "build-tools;34.0.0" "build-tools;36.0.0" > /dev/null
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Check opencode pin (advisory)
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/check-opencode-latest.py
-
-      - name: Install zstd
-        run: sudo apt-get update -qq && sudo apt-get install -y zstd
-
-      - name: Fetch pinned toolpacks (prebuilt on arm64)
-        run: python3 scripts/fetch-toolpacks.py
-
-      - name: Build debug APK
+      - name: Build UI debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleUiDebug :app:assembleOcDebug :app:assembleApkDebug --console=plain --stacktrace --no-daemon
+          ./gradlew :app:assembleUiDebug --console=plain --stacktrace --no-daemon
 
       - name: 16 KB check
         env:
           ANDROC_16KB_STRICT: "1"
         run: |
           python3 scripts/check-16kb.py \
-            app/build/outputs/apk/*/debug/*.apk
+            app/build/outputs/apk/ui/debug/*.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: androc-debug
-          path: app/build/outputs/apk/*/debug/*.apk
+          name: androc-ui-debug
+          path: app/build/outputs/apk/ui/debug/*.apk
           if-no-files-found: error
           overwrite: true
           retention-days: 1
