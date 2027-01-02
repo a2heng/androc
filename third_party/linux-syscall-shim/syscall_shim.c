@@ -88,6 +88,9 @@
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
+#ifndef SYS_fchmodat2
+#define SYS_fchmodat2 452
+#endif
 static void cache_drop(void);   // R60：符号链接解析缓存失效（定义在文件后部）
 static int  rcache_off(void);   // R60：ANDROC_SHIM_RCACHE=0 时绕过缓存（A/B 对照）
 
@@ -4346,6 +4349,48 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
 
     // ---- 老式（无 dirfd）路径 syscall：path 在 a0 ----
     switch (nr) {
+    // ---- xattr 路径类（无 dirfd 变体）：path 在 r[0]，l* 不跟随末段链接 ----
+    //   漏拦时内核会按宿主根解析路径（guest 里存在的文件 getxattr/listxattr
+    //   直接 ENOENT，甚至可能读写宿主同名路径的 xattr）。与 statfs 同样用
+    //   guest 规范化 + bind 优先 + 符号链接逐段解析 + make_host 拼宿主路径。
+    case SYS_setxattr: case SYS_lsetxattr:
+    case SYS_getxattr: case SYS_lgetxattr:
+    case SYS_listxattr: case SYS_llistxattr:
+    case SYS_removexattr: case SYS_lremovexattr: {
+        const char *xp = (const char *)r[0];
+        char g_xp[PATH_MAX], xh[PATH_MAX];
+        if (xp && xp[0] == 0) {
+            // 空路径没有 xattr 语义：原样交给内核返回 ENOENT，避免被当成 cwd。
+            r[0] = (unsigned long long)raw6(nr, (long)xp, (long)a1, (long)a2, (long)a3, (long)a4, (long)a5);
+            return;
+        }
+        if (xp) {
+            int xg = guest_abs_path(-100, xp, g_xp);
+            if (xg == 2 || xg < 0) { r[0] = (unsigned long long)(long)-EACCES; return; }
+            if (xg == 0) xp = g_xp;
+        }
+        if (xp && xp[0] == (char)47) {
+            if (is_host_passthrough(xp)) {
+                r[0] = (unsigned long long)raw6(nr, (long)xp, (long)a1, (long)a2, (long)a3, (long)a4, (long)a5);
+                return;
+            }
+            if (!bind_map(xp, xh)) {
+                int follow = 1;
+                if (nr == SYS_lsetxattr || nr == SYS_lgetxattr ||
+                    nr == SYS_llistxattr || nr == SYS_lremovexattr) follow = 0;
+                if (ldr_trailing_slash(xp)) follow = 1;
+                int xr = guest_resolve_follow(xp, xh, follow);
+                if (xr == -2) { r[0] = (unsigned long long)(long)-ELOOP; return; }
+                if (xr < 0) { r[0] = (unsigned long long)(long)-ENAMETOOLONG; return; }
+                make_host(g_xp, xh);
+                xp = g_xp;
+            } else {
+                xp = xh;
+            }
+        }
+        r[0] = (unsigned long long)raw6(nr, (long)xp, (long)a1, (long)a2, (long)a3, (long)a4, (long)a5);
+        return;
+    }
     case SYS_chdir: {
         // chdir 只有 1 个参数（path）。先 openat(O_PATH|O_DIRECTORY) 拿 fd 再 fchdir。
         // ★先 guest 规范化 + /proc 宿主 pid 隔离（实测 cd /proc 后 ../etc/hosts 读到宿主文件）。
@@ -4879,6 +4924,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
     switch (nr) {
     case SYS_openat: case SYS_newfstatat: case SYS_faccessat: case SYS_readlinkat:
     case SYS_statx: case SYS_unlinkat: case SYS_mkdirat: case SYS_fchmodat:
+    case SYS_fchmodat2:
     case SYS_fchownat: case SYS_utimensat: case SYS_mknodat: {
         // ★guest 语义规范化 + /proc 宿主 pid 隔离（同 dsh-android）。
         // ★dirfd 相对路径先试快速路径（条件与安全论证见 ldr_dirfd_fast）
@@ -4966,6 +5012,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
                 if (nr == SYS_newfstatat) follow_last = !((long)a3 & 0x100) || ldr_trailing_slash((const char *)a1);
                 if (nr == SYS_statx)      follow_last = !((long)a2 & 0x100) || ldr_trailing_slash((const char *)a1);
                 if (nr == SYS_fchmodat)   follow_last = !((long)a3 & 0x100);
+                if (nr == SYS_fchmodat2) follow_last = !((long)a3 & 0x100);
                 if (nr == SYS_fchownat)   follow_last = !((long)a4 & 0x100);
                 if (nr == SYS_utimensat)  follow_last = !((long)a3 & 0x100);
                 // ★O_NOFOLLOW：末段不跟随，交给内核按 Linux 语义报 -ELOOP（2026-12-16 补：
@@ -4999,6 +5046,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
             case SYS_unlinkat:   rv = raw6(SYS_unlinkat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_mkdirat:    rv = raw6(SYS_mkdirat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_fchmodat:   rv = raw6(SYS_fchmodat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
+            case SYS_fchmodat2:  rv = raw6(SYS_fchmodat2, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_fchownat:   rv = raw6(SYS_fchownat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_utimensat:  rv = raw6(SYS_utimensat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
             case SYS_mknodat:    rv = raw6(SYS_mknodat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
@@ -5019,6 +5067,7 @@ static void sigsys_impl(siginfo_t *info, void *uc, unsigned long long *r) {
                 case SYS_unlinkat:   rv = raw6(SYS_unlinkat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
                 case SYS_mkdirat:    rv = raw6(SYS_mkdirat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
                 case SYS_fchmodat:   rv = raw6(SYS_fchmodat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
+                case SYS_fchmodat2:  rv = raw6(SYS_fchmodat2, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
                 case SYS_fchownat:   rv = raw6(SYS_fchownat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
                 case SYS_utimensat:  rv = raw6(SYS_utimensat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
                 case SYS_mknodat:    rv = raw6(SYS_mknodat, g_rootfs_fd, (long)buf, (long)a2, (long)a3, (long)a4, (long)a5); break;
@@ -5393,6 +5442,26 @@ static void install_filter(void) {
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, AUDIT_ARCH_AARCH64, 1, 0),
         BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, (unsigned)offsetof(struct seccomp_data, nr)),
+        // ★路径类补充：xattr 8 条 + fchmodat2。必须走统一的 TRAP 出口，
+        //   让 loader 自己 raw6 重发时按 IP 白名单放行，避免嵌套 SIGSYS。
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_setxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 208),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lsetxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 206),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_getxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 204),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lgetxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 202),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_listxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 200),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_llistxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 198),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_removexattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 196),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lremovexattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 194),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_fchmodat2, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 192),
         BPF_JUMP(BPF_JMP|BPF_JGT|BPF_K, SYS_tgkill, 2, 0),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_tgkill, 0, 94),
         BPF_STMT(BPF_JMP|BPF_JA, 189),
@@ -5594,6 +5663,26 @@ static void install_filter(void) {
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, AUDIT_ARCH_X86_64, 1, 0),
         BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, (unsigned)offsetof(struct seccomp_data, nr)),
+        // ★路径类补充：xattr 8 条 + fchmodat2。必须走统一的 TRAP 出口，
+        //   让 loader 自己 raw6 重发时按 IP 白名单放行，避免嵌套 SIGSYS。
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_setxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 312),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lsetxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 310),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_getxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 308),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lgetxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 306),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_listxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 304),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_llistxattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 302),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_removexattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 300),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_lremovexattr, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 298),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_fchmodat2, 0, 1),
+        BPF_STMT(BPF_JMP|BPF_JA, 296),
         BPF_JUMP(BPF_JMP|BPF_JGT|BPF_K, SYS_mknod, 2, 0),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_mknod, 0, 146),
         BPF_STMT(BPF_JMP|BPF_JA, 293),

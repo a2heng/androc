@@ -75,8 +75,8 @@ Android 工具链在同一个 rootfs 内通过 `/opt/androc/env.sh` 使用。
 会因为父级不存在把 `$HOME` 判成 `Location not found`。`/dev`、`/proc`、`/sys` 在 Android 上
 由系统提供或按需透传，shim 只翻译路径相关 syscall，其余 syscall 原生执行。
 
-`openat2`、`readlinkat` 等路径 syscall 也做 guest↔host 双向映射；在 rootfs 内无法解析的
-绝对路径可按 DSH 方式回落到宿主根路径。AF_UNIX 的 `sun_path` 上限 108 字节：翻译后的宿主路径
+`openat2`、`readlinkat`、xattr（set/get/list/remove 及 l* 变体）、`fchmodat2` 等路径 syscall
+也做 guest↔host 双向映射；在 rootfs 内无法解析的绝对路径可按 DSH 方式回落到宿主根路径。AF_UNIX 的 `sun_path` 上限 108 字节：翻译后的宿主路径
 过长时通过 `/proc/self/fd/<dirfd>/<basename>` 绑定/连接，避免截断导致 `opencode-pty` 建 socket
 后 `fchmodat` 报 ENOENT（终端 HTTP 503）。
 
@@ -150,6 +150,9 @@ OpenCode runtime 压缩约 128 MB、解压约 410 MB；Android 包压缩约 300 
 - 4 KB 页设备已验证；16 KB 页设备需要重新确认内置 ELF 对齐（CI 保留 `check-16kb.py` 静检）。
 - 当前 syscall-shim 沙箱实测（调试 API `/shell`）：Python/C/C++/CMake/Ninja/Make/Git/ssh/Node/npm/git-lfs/rg/fd/jq/yq/zip/tar/xz/zstd/rsync/openssl/curl/wget/adb/aapt2/apksigner 正常；`java`/`javac`/`jar`/`gradle` 需要 `LD_PRELOAD=/usr/local/lib/fixexec.so`，Android 构建使用 `JAVA_TOOL_OPTIONS=-Djdk.lang.Process.launchMechanism=FORK` 避开 seccomp 下 JDK spawn helper 崩溃（`android-build/scripts/build.sh` 自动设置），Gradle 构建可用；shim 在 aarch64 上也把 `accept(202)` 转成 `accept4(242)`，避免 musl accept/accept4(flags=0) 在 App seccomp 下返回 EPERM。`/etc/passwd` 的 guest uid 条目由 `ensureGuestUser` 维护。
 - Node/JS 脚本不要作为工具链必需依赖（改用 Python）；遇到上述已知限制不要反复重试或改系统文件。
+- root-only 系统调用（mount/chroot/unshare/ptrace 宿主进程等）、Android App seccomp 屏蔽的
+  `io_uring`/`fanotify` 返回 EPERM；内核 6.6 没有 `xattrat` 系列（ENOSYS）。这些是系统边界，
+  不是路径翻译缺漏。
 - Android 包首次安装耗时取决于网络与存储写入速度。
 - `/etc/resolv.conf` 优先当前网络 DNS，再追加 `223.5.5.5` / `119.29.29.29` 兜底
   （`options timeout:1 attempts:1`），不写死 `1.1.1.1` / `8.8.8.8`。
