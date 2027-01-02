@@ -199,6 +199,8 @@ internal fun DetailMosaicStrip(
     selectedIndex: Int,
     onSelect: (DetailCardRef) -> Unit,
     tile: @Composable (DetailCardRef, Boolean, () -> Unit) -> Unit,
+    /** 可选的连续位置（例如 Pager 的 currentPage + offsetFraction）：跟随手势实时移动，不做独立动画。 */
+    position: (() -> Float)? = null,
 ) {
     val tileSize = 30.dp
     val gap = 6.dp
@@ -206,12 +208,14 @@ internal fun DetailMosaicStrip(
     val itemPx = with(density) { (tileSize + gap).toPx() }
     BoxWithConstraints(Modifier.fillMaxWidth().height(tileSize)) {
         val sidePx = with(density) { ((maxWidth - tileSize) / 2).coerceAtLeast(0.dp).toPx() }
-        val offset = sidePx - selectedIndex * itemPx
+        val staticOffset = sidePx - selectedIndex * itemPx
         Box(Modifier.fillMaxWidth().height(tileSize).clipToBounds()) {
             Row(
                 Modifier
                     .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .graphicsLayer { translationX = offset },
+                    .graphicsLayer {
+                        translationX = position?.let { sidePx - it() * itemPx } ?: staticOffset
+                    },
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -318,11 +322,15 @@ internal fun DetailCardDeck(
             }
     }
     val footer: @Composable () -> Unit = {
+        // 高亮页用 pager 的 currentPage（过半即切换），位置用连续 offset 跟手移动：
+        // 马赛克和正文是同一个整体，拖动时同步移动，不会停在旧页等停稳后才跳。
+        val page = pagerState.currentPage
         DetailMosaicStrip(
             cards = deck,
-            selectedIndex = index,
+            selectedIndex = page,
             onSelect = { onSelect(it) },
             tile = tile,
+            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
         )
     }
     val content: @Composable (close: () -> Unit) -> Unit = { close ->
