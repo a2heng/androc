@@ -6,13 +6,14 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -209,9 +210,10 @@ internal fun DetailMosaicStrip(
     BoxWithConstraints(Modifier.fillMaxWidth().height(tileSize)) {
         val sidePx = with(density) { ((maxWidth - tileSize) / 2).coerceAtLeast(0.dp).toPx() }
         val target = sidePx - selectedIndex * itemPx
+        // 轻微的弹簧回弹，让底部马赛克滑动更有动感（不是线性平移）
         val offset by animateFloatAsState(
             targetValue = target,
-            animationSpec = tween(durationMillis = 240, easing = DeckBezier),
+            animationSpec = spring(dampingRatio = 0.58f, stiffness = 650f),
             label = "mosaicStripOffset",
         )
         Box(Modifier.fillMaxWidth().height(tileSize).clipToBounds()) {
@@ -239,14 +241,24 @@ internal fun DeckMosaicTile(
     onClick: () -> Unit,
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 0.82f,
-        animationSpec = tween(durationMillis = 200, easing = DeckBezier),
+        targetValue = if (selected) 1.14f else 0.80f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 650f),
         label = "mosaicTileScale",
     )
     val alpha by animateFloatAsState(
         targetValue = if (selected) 1f else 0.45f,
-        animationSpec = tween(durationMillis = 180, easing = DeckBezier),
+        animationSpec = tween(durationMillis = 190, easing = DeckBezier),
         label = "mosaicTileAlpha",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) MiuixTheme.colorScheme.primary else tint,
+        animationSpec = tween(durationMillis = 180, easing = DeckBezier),
+        label = "mosaicTileTint",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 180, easing = DeckBezier),
+        label = "mosaicTileBorder",
     )
     val base = MiuixTheme.colorScheme.secondaryContainer
     Box(
@@ -277,10 +289,7 @@ internal fun DeckMosaicTile(
                 drawRect(Color.Black.copy(alpha = 0.38f), Offset(0f, h - edge), androidx.compose.ui.geometry.Size(w, edge))
                 drawRect(Color.Black.copy(alpha = 0.30f), Offset(w - edge, 0f), androidx.compose.ui.geometry.Size(edge, h))
             }
-            .then(
-                if (selected) Modifier.border(1.dp, MiuixTheme.colorScheme.primary, RectangleShape)
-                else Modifier,
-            )
+            .border(1.dp, borderColor, RectangleShape)
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -288,7 +297,7 @@ internal fun DeckMosaicTile(
             icon,
             contentDescription = null,
             modifier = Modifier.size(17.dp),
-            tint = if (selected) MiuixTheme.colorScheme.primary else tint,
+            tint = iconTint,
         )
     }
 }
@@ -344,15 +353,17 @@ internal fun DetailCardDeck(
             Box(swipe) {
                 AnimatedContent(
                     targetState = current,
+                    modifier = Modifier.clipToBounds(),
+                    // 同一张卡片内容实时更新（例如流式文本）时不触发切换动画，避免文字闪动
+                    contentKey = { it.key },
                     transitionSpec = {
                         val from = deck.indexOfFirst { it.key == initialState.key }
                         val to = deck.indexOfFirst { it.key == targetState.key }
                         val dir = if (to >= from) 1 else -1
-                        val spec = tween<androidx.compose.ui.unit.IntOffset>(110, easing = DeckBezier)
-                        val fadeSpec = tween<Float>(80, easing = DeckBezier)
-                        // 贝塞尔曲线驱动的轻量位移 + 淡入淡出
-                        (slideInHorizontally(spec) { it * dir / 16 } + fadeIn(fadeSpec)) togetherWith
-                            (slideOutHorizontally(spec) { -it * dir / 16 } + fadeOut(fadeSpec))
+                        // 整卡同向滑动、不做透明度交叉淡入：旧卡与新卡首尾相接，文字不重叠不闪
+                        val spec = tween<androidx.compose.ui.unit.IntOffset>(240, easing = DeckBezier)
+                        slideInHorizontally(spec) { it * dir } togetherWith
+                            slideOutHorizontally(spec) { -it * dir }
                     },
                     label = "detailCardDeck",
                 ) { card ->
