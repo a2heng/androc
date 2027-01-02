@@ -6,14 +6,11 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -209,13 +206,7 @@ internal fun DetailMosaicStrip(
     val itemPx = with(density) { (tileSize + gap).toPx() }
     BoxWithConstraints(Modifier.fillMaxWidth().height(tileSize)) {
         val sidePx = with(density) { ((maxWidth - tileSize) / 2).coerceAtLeast(0.dp).toPx() }
-        val target = sidePx - selectedIndex * itemPx
-        // 轻微的弹簧回弹，让底部马赛克滑动更有动感（不是线性平移）
-        val offset by animateFloatAsState(
-            targetValue = target,
-            animationSpec = spring(dampingRatio = 0.58f, stiffness = 650f),
-            label = "mosaicStripOffset",
-        )
+        val offset = sidePx - selectedIndex * itemPx
         Box(Modifier.fillMaxWidth().height(tileSize).clipToBounds()) {
             Row(
                 Modifier
@@ -240,26 +231,11 @@ internal fun DeckMosaicTile(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.14f else 0.80f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 650f),
-        label = "mosaicTileScale",
-    )
-    val alpha by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.45f,
-        animationSpec = tween(durationMillis = 190, easing = DeckBezier),
-        label = "mosaicTileAlpha",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) MiuixTheme.colorScheme.primary else tint,
-        animationSpec = tween(durationMillis = 180, easing = DeckBezier),
-        label = "mosaicTileTint",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(durationMillis = 180, easing = DeckBezier),
-        label = "mosaicTileBorder",
-    )
+    // 底部只是随当前页变化的静态指示器，不单独做动画
+    val scale = if (selected) 1.12f else 0.82f
+    val alpha = if (selected) 1f else 0.45f
+    val iconTint = if (selected) MiuixTheme.colorScheme.primary else tint
+    val borderColor = if (selected) MiuixTheme.colorScheme.primary else Color.Transparent
     val base = MiuixTheme.colorScheme.secondaryContainer
     Box(
         Modifier
@@ -319,26 +295,27 @@ internal fun DetailCardDeck(
     val deck = if (cards.any { it.key == selected.key }) cards else cards + selected
     val index = deck.indexOfFirst { it.key == selected.key }.coerceAtLeast(0)
     val current = deck[index]
-    val goPrev by rememberUpdatedState { if (index > 0) onSelect(deck[index - 1]) }
-    val goNext by rememberUpdatedState { if (index < deck.lastIndex) onSelect(deck[index + 1]) }
-    val swipe = Modifier.pointerInput(deck, index) {
-        var total = 0f
-        val threshold = 34.dp.toPx()
-        detectHorizontalDragGestures(
-            onDragStart = { total = 0f },
-            onHorizontalDrag = { change, dragAmount ->
-                total += dragAmount
-                if (kotlin.math.abs(total) > threshold) change.consume()
-            },
-            onDragEnd = {
-                when {
-                    total <= -threshold -> goNext()
-                    total >= threshold -> goPrev()
+    val latestDeck by rememberUpdatedState(deck)
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val pagerState = rememberPagerState(initialPage = index, pageCount = { deck.size })
+    // 外部改选（点底部马赛克等）时平滑翻页；同一张卡片内容实时更新不会触发翻页
+    LaunchedEffect(selected?.key, deck.size) {
+        val target = deck.indexOfFirst { it.key == selected?.key }
+        if (target >= 0 && target != pagerState.currentPage) {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+    // 手势滑动停稳后再把新页写回 selected，避免和外部选择互相打架
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val ref = latestDeck.getOrNull(page)
+                if (ref != null && ref.key != latestSelected?.key) {
+                    latestOnSelect(ref)
                 }
-                total = 0f
-            },
-            onDragCancel = { total = 0f },
-        )
+            }
     }
     val footer: @Composable () -> Unit = {
         DetailMosaicStrip(
@@ -350,23 +327,30 @@ internal fun DetailCardDeck(
     }
     val content: @Composable (close: () -> Unit) -> Unit = { close ->
         CompositionLocalProvider(LocalDetailFooter provides footer) {
-            Box(swipe) {
-                AnimatedContent(
-                    targetState = current,
-                    modifier = Modifier.clipToBounds(),
-                    // 同一张卡片内容实时更新（例如流式文本）时不触发切换动画，避免文字闪动
-                    contentKey = { it.key },
-                    transitionSpec = {
-                        val from = deck.indexOfFirst { it.key == initialState.key }
-                        val to = deck.indexOfFirst { it.key == targetState.key }
-                        val dir = if (to >= from) 1 else -1
-                        // 整卡同向滑动、不做透明度交叉淡入：旧卡与新卡首尾相接，文字不重叠不闪
-                        val spec = tween<androidx.compose.ui.unit.IntOffset>(240, easing = DeckBezier)
-                        slideInHorizontally(spec) { it * dir } togetherWith
-                            slideOutHorizontally(spec) { -it * dir }
-                    },
-                    label = "detailCardDeck",
-                ) { card ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                pageSpacing = 0.dp,
+                key = { page -> deck.getOrNull(page)?.key ?: page },
+            ) { page ->
+                val card = deck.getOrNull(page) ?: return@HorizontalPager
+                // 整卡跟手翻页 + 相邻页轻微缩放的层叠效果；停稳后当前页 alpha=1，文字保持清晰。
+                // 在 graphicsLayer 里读 pager 状态：拖动时只更新图层，不重组卡片正文。
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val pageFraction = (
+                                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                ).let { kotlin.math.abs(it) }.coerceIn(0f, 1f)
+                            val scale = lerp(0.92f, 1f, 1f - pageFraction)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = lerp(0.60f, 1f, 1f - pageFraction)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     render(card, close)
                 }
             }
