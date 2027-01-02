@@ -355,6 +355,28 @@ private fun NoneSummary(segments: List<NoneSegment>) {
     }
 }
 
+/** 「更小」档错误马赛克：占一列宽度，其余列留空，和同排普通马赛克对齐。 */
+@Composable
+private fun MiniErrorTileRow(
+    preview: String,
+    raw: String,
+    onOpen: () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = capsuleColumns("mini", maxWidth)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(capsuleGap("mini")),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.weight(1f)) {
+                ErrorMosaicTile(preview = preview, shareText = raw) { onOpen() }
+            }
+            repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
 @Composable
 internal fun ConversationCard(
     title: String,
@@ -503,13 +525,19 @@ internal fun MessageItem(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     if (msg.isError) {
-        ConversationCard(
-            title = "错误",
-            body = friendlyError(msg.error ?: msg.text.ifBlank { "请求失败" }),
-            icon = MiuixIcons.Symbol.Error,
-            isError = true,
-            onOpen = { onOpenCard("错误", msg.error ?: msg.text, true) },
-        )
+        val raw = msg.error ?: msg.text.ifBlank { "请求失败" }
+        val body = friendlyError(raw)
+        if (detail == "mini") {
+            MiniErrorTileRow(body, raw) { onOpenCard("错误", raw, true) }
+        } else {
+            ConversationCard(
+                title = "错误",
+                body = body,
+                icon = MiuixIcons.Symbol.Error,
+                isError = true,
+                onOpen = { onOpenCard("错误", raw, true) },
+            )
+        }
         return
     }
     if (msg.isCompaction) {
@@ -590,13 +618,17 @@ internal fun MessageItem(
         // 出错的 assistant 消息通常还带着 reasoning/工具部分，不能要求「内容为空」才显示错误卡，
         // 否则错误就整条消失（只有那一小段思考卡）。
         if (errText != null) {
-            ConversationCard(
-                title = "错误",
-                body = friendlyError(errText),
-                icon = MiuixIcons.Symbol.Error,
-                isError = true,
-                onOpen = { onOpenCard("错误", errText, true) },
-            )
+            if (detail == "mini") {
+                MiniErrorTileRow(friendlyError(errText), errText) { onOpenCard("错误", errText, true) }
+            } else {
+                ConversationCard(
+                    title = "错误",
+                    body = friendlyError(errText),
+                    icon = MiuixIcons.Symbol.Error,
+                    isError = true,
+                    onOpen = { onOpenCard("错误", errText, true) },
+                )
+            }
         }
         val entries = buildList {
             msg.parts.forEach {

@@ -42,6 +42,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Error
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.basic.Surface
@@ -604,6 +605,28 @@ private fun MosaicPartChip(
             }
         }
     }
+}
+
+/**
+ * 「更小」档的错误卡：与工具/思考马赛克同尺寸、同材质，红图标 + 右下「失败」角标。
+ * 点击进错误详情，长按分享错误正文。
+ */
+@Composable
+internal fun ErrorMosaicTile(
+    preview: String,
+    shareText: String = preview,
+    onClick: () -> Unit,
+) {
+    MosaicPartChip(
+        icon = MiuixIcons.Symbol.Error,
+        tint = MiuixTheme.colorScheme.error,
+        preview = preview,
+        statusLabel = "失败",
+        statusColor = MiuixTheme.colorScheme.error,
+        shareText = shareText,
+        shareName = "错误",
+        onClick = onClick,
+    )
 }
 
 /** 单行预览：不换行，能显示多少显示多少；右侧可留出图标位置。 */
