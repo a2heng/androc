@@ -116,4 +116,26 @@ class ChatLayoutTest {
         assertEquals("模型不可用（未开放或没有权限）", localizeError("Model unavailable: opencode-go/x"))
         assertEquals("网络连接中断，请重试", localizeError("ECONNRESET: socket closed"))
     }
+
+    @Test
+    fun `mini mode merges error messages and cards into one grid row`() {
+        val e1 = Msg(id = "e1", role = "error", created = 0, error = "网络连接中断，请重试")
+        val e2 = Msg(id = "e2", role = "error", created = 0, error = "网络连接中断，请重试")
+        val a = Msg(id = "a", role = "assistant", created = 0, parts = listOf(tool("shell")))
+        val runs = buildRuns(listOf(e1, e2, a), mergeErrors = true)
+        assertEquals(1, runs.size)
+        assertEquals(3, runs[0].messages.size)
+        val entries = runEntries(runs[0].messages)
+        assertEquals(2, entries.count { it.errorText != null })
+        val rows = flattenEntries(entries, "mini", 6).filterIsInstance<RunRow.Cards>()
+        assertEquals(3, rows.first().entries.size)
+    }
+
+    @Test
+    fun `normal mode keeps error messages separate`() {
+        val e = Msg(id = "e", role = "error", created = 0, error = "boom")
+        val a = Msg(id = "a", role = "assistant", created = 0, parts = listOf(tool("shell")))
+        val runs = buildRuns(listOf(e, a))
+        assertEquals(2, runs.size)
+    }
 }

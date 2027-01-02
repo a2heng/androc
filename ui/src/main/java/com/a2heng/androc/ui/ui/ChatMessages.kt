@@ -57,7 +57,12 @@ import com.a2heng.androc.ui.data.formatTokens
 import com.a2heng.androc.ui.data.rateLabel
 import kotlinx.coroutines.delay
 
-internal data class PartEntry(val part: Part, val rate: Double?)
+internal data class PartEntry(
+    val part: Part,
+    val rate: Double?,
+    /** 非 null 时表示一条错误马赛克条目（用于「更小」档并入卡片网格）；part 仅占位。 */
+    val errorText: String? = null,
+)
 
 /** 一个网格段：text 非空表示正文段，否则是一串要放进贪吃蛇网格的卡片。 */
 
@@ -79,7 +84,9 @@ internal fun entryGroups(entries: List<PartEntry>): List<EntryGroup> {
     }
     for (entry in entries) {
         val part = entry.part
-        if (part is Part.Text) {
+        if (entry.errorText != null) {
+            run += entry
+        } else if (part is Part.Text) {
             flush()
             out += EntryGroup(part.text, emptyList())
         } else if (part is Part.Tool && isSubagentTool(part.name)) {
@@ -115,6 +122,17 @@ internal data class MsgRun(val messages: List<Msg>)
 /** 一个 run 里所有要画的条目，按时间正序（旧→新）。 */
 internal fun runEntries(messages: List<Msg>): List<PartEntry> = buildList {
     messages.reversed().forEach { msg ->
+        if (msg.isError) {
+            add(PartEntry(
+                Part.Text(""),
+                msg.tokens?.hitRate,
+                errorText = msg.error ?: msg.text.ifBlank { "请求失败" },
+            ))
+            return@forEach
+        }
+        if (msg.error != null) {
+            add(PartEntry(Part.Text(""), msg.tokens?.hitRate, errorText = msg.error))
+        }
         msg.parts.forEach {
             // 模型隐藏思考时 text 为空：不占位、不画空白思考胶囊
             if (it is Part.Reasoning && it.text.isBlank()) return@forEach
@@ -199,8 +217,12 @@ internal fun chatRows(
     if (detail == "none") return noneRows(runs)
     return runs.flatMap { run ->
         val key = run.messages.last().id
-        val plain = run.messages.all {
-            it.isAssistant && it.error == null && !it.isCompaction && !it.isError
+        val plain = if (detail == "mini") {
+            run.messages.all { it.isError || (it.isAssistant && !it.isCompaction) }
+        } else {
+            run.messages.all {
+                it.isAssistant && it.error == null && !it.isCompaction && !it.isError
+            }
         }
         if (plain && key != liveRunKey) {
             // LazyColumn 是反向布局（0 在底部）：run 内的行要倒着发，最新的行离底部最近
@@ -261,9 +283,7 @@ internal fun liveRunKey(runs: List<MsgRun>, liveAssistantID: String): String? {
         ?.messages?.last()?.id
 }
 
-internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
-    fun hasText(msg: Msg) = msg.parts.any { it is Part.Text } || (msg.parts.isEmpty() && msg.text.isNotBlank())
-
+internal fun buildRuns(messages: List<Msg>, mergeErrors: Boolean = false): List<MsgRun> {
     val out = mutableListOf<MsgRun>()
     var run = mutableListOf<Msg>()
     var runParts = 0
@@ -279,9 +299,14 @@ internal fun buildRuns(messages: List<Msg>): List<MsgRun> {
     }
     for (msg in messages) {
         // 连续的 assistant 消息都合并；正文在 PartsMasonry 里单独占一行断开，
-        // 正文后面的卡片继续和下一批卡片共用同一个行流，不会被拆成两段
-        val plain = msg.isAssistant && msg.error == null
-        if (plain) {
+        // 正文后面的卡片继续和下一批卡片共用同一个行流，不会被拆成两段。
+        // 「更小」档额外把错误消息也合并进来，错误马赛克才能和前后卡片排进同一张网格。
+        val mergeable = if (mergeErrors) {
+            msg.isError || (msg.isAssistant && !msg.isCompaction)
+        } else {
+            msg.isAssistant && msg.error == null
+        }
+        if (mergeable) {
             val cost = msg.parts.size.coerceAtLeast(1)
             if (run.isNotEmpty() && runParts + cost > maxRunParts) flush()
             run += msg
@@ -617,20 +642,20 @@ internal fun MessageItem(
         val errText = msg.error
         // 出错的 assistant 消息通常还带着 reasoning/工具部分，不能要求「内容为空」才显示错误卡，
         // 否则错误就整条消失（只有那一小段思考卡）。
-        if (errText != null) {
-            if (detail == "mini") {
-                MiniErrorTileRow(friendlyError(errText), errText) { onOpenCard("错误", errText, true) }
-            } else {
-                ConversationCard(
-                    title = "错误",
-                    body = friendlyError(errText),
-                    icon = MiuixIcons.Symbol.Error,
-                    isError = true,
-                    onOpen = { onOpenCard("错误", errText, true) },
-                )
-            }
+        // 「更小」档把错误本身当成网格里的一个马赛克条目，和同一消息的卡片排在一起。
+        if (errText != null && detail != "mini") {
+            ConversationCard(
+                title = "错误",
+                body = friendlyError(errText),
+                icon = MiuixIcons.Symbol.Error,
+                isError = true,
+                onOpen = { onOpenCard("错误", errText, true) },
+            )
         }
         val entries = buildList {
+            if (detail == "mini" && errText != null) {
+                add(PartEntry(Part.Text(""), msg.tokens?.hitRate, errorText = errText))
+            }
             msg.parts.forEach {
                 // 空 reasoning（text 为空串）不渲染：否则界面上会多出一个空白「思考」胶囊，
                 // 而且它总跟在正在运行的 Shell 后面，看起来像卡住。（2026-12-06 用户报告）
@@ -649,6 +674,7 @@ internal fun MessageItem(
             onBackground = onBackground,
             onOpenPath = onOpenPath,
             onOpenSubagent = onOpenSubagent,
+            onOpenCard = onOpenCard,
         )
     }
 }
@@ -666,6 +692,7 @@ private fun PartsMasonry(
     onBackground: () -> Unit = {},
     onOpenPath: ((String) -> Unit)? = null,
     onOpenSubagent: ((Part.Tool) -> Unit)? = null,
+    onOpenCard: (String, String, Boolean) -> Unit = { _, _, _ -> },
 ) {
     // 多个分组（正文/网格段）必须有 Column 容器，否则会全部叠在同一个位置
     Column(Modifier.fillMaxWidth()) {
@@ -709,7 +736,13 @@ private fun PartsMasonry(
                         ) {
                             rowEntries.forEach { entry ->
                                 Box(Modifier.weight(1f)) {
-                                    when (val part = entry.part) {
+                                    val err = entry.errorText
+                                    if (err != null) {
+                                        ErrorMosaicTile(
+                                            preview = friendlyError(err),
+                                            shareText = err,
+                                        ) { onOpenCard("错误", err, true) }
+                                    } else when (val part = entry.part) {
                                         is Part.Reasoning -> ReasoningBlock(
                                             part.text,
                                             detail,
@@ -756,6 +789,7 @@ internal fun AssistantRunItem(
     onOpenTool: (Part.Tool) -> Unit,
     onOpenPath: ((String) -> Unit)? = null,
     onOpenSubagent: ((Part.Tool) -> Unit)? = null,
+    onOpenCard: (String, String, Boolean) -> Unit = { _, _, _ -> },
 ) {
     // 「无」档：整段只留一行数量汇总
     if (detail == "none") {
@@ -781,6 +815,7 @@ internal fun AssistantRunItem(
         onBackground = onBackground,
         onOpenPath = onOpenPath,
         onOpenSubagent = onOpenSubagent,
+        onOpenCard = onOpenCard,
     )
 }
 
@@ -835,7 +870,13 @@ internal fun ChatRowContent(
         ) {
             row.entries.forEach { entry ->
                 Box(Modifier.weight(1f)) {
-                    when (val part = entry.part) {
+                    val err = entry.errorText
+                    if (err != null) {
+                        ErrorMosaicTile(
+                            preview = friendlyError(err),
+                            shareText = err,
+                        ) { onOpenCard("错误", err, true) }
+                    } else when (val part = entry.part) {
                         is Part.Reasoning -> ReasoningBlock(
                             part.text,
                             detail,
@@ -888,6 +929,7 @@ internal fun ChatRowContent(
                     onOpenTool = onOpenTool,
                     onOpenPath = onOpenPath,
                     onOpenSubagent = onOpenSubagent,
+                    onOpenCard = onOpenCard,
                 )
             }
         }

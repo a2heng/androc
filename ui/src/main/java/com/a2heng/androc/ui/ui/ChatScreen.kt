@@ -829,8 +829,11 @@ fun ChatScreen(
                         // 只读「有没有 live 内容」的布尔；具体的流式文本在 live item 内部读，
                         // 这样每个 token 只重组那一项，不会把整页列表都标记为失效。
                         // 流式文本每个 token 都会重组，消息列表没变时不重复分组
-                        val runs = remember(model.messages) {
-                            buildRuns(model.messages.asReversed())
+                        val runs = remember(model.messages, model.detailLevel) {
+                            buildRuns(
+                                model.messages.asReversed(),
+                                mergeErrors = model.detailLevel == "mini",
+                            )
                         }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                         // LazyColumn 的 contentPadding 左右各 12dp 会吃掉可用宽度；
